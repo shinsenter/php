@@ -61,13 +61,13 @@ invoiceshelf:min=8.2 base=laravel
 joomla:min=8.3 latest=8.5 server=apache
 
 # https://getkirby.com/docs/cookbook/setup/composer
-kirby:min=8.3 latest=8.5 server=apache
+kirby:min=8.3 server=apache
 
 # https://laravel.com/docs/master/installation
-laravel:min=8.3 server=nginx
+laravel:min=8.0 server=nginx
 
 # https://experienceleague.adobe.com/en/docs/commerce-operations/installation-guide/system-requirements
-magento:min=8.3 latest=8.4 server=nginx
+magento:min=8.3 latest=8.5 server=nginx
 
 # https://matomo.org/faq/on-premise/installing-matomo/
 matomo:min=8.1 server=apache

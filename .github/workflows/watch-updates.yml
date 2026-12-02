@@ -11,7 +11,7 @@ name: Watch updates
 ################################################################################
 ################################################################################
 
-# Compare the published images with their inputs every 10 minutes (registry manifests only).
+# Compare the published images with their inputs every hour (registry manifests only).
 # Start "Build all" for the PHP versions that changed.
 # Composer, IPE and s6-overlay rebuild the maintained versions only.
 # Outdated versions rebuild when their own PHP image changes.
@@ -19,9 +19,9 @@ name: Watch updates
 
 on:
   schedule:
-    # Every 10 minutes, off-peak: GitHub delays or drops runs queued at :00 and :30.
-    # Lost runs are covered by the short period, and overlaps queue behind the concurrency group.
-    - cron: "5-59/10 * * * *"
+    # Every hour at :05, off-peak: GitHub delays or drops runs queued at :00 and :30.
+    # Overlaps queue behind the concurrency group.
+    - cron: "5 * * * *"
   workflow_dispatch:
     inputs:
       keep_days:
