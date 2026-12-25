@@ -22,7 +22,6 @@ ARG  DEBUG
 
 ################################################################################
 ADD --link ./rootfs/ /
-ADD https://raw.githubusercontent.com/magento/magento2/2.4/nginx.conf.sample /etc/nginx/custom.d/magento.conf
 
 ################################################################################
 # https://experienceleague.adobe.com/en/docs/commerce-operations/installation-guide/system-requirements
@@ -38,7 +37,8 @@ echo 'Install PHP extensions'
 # Install PHP modules
 phpaddmod ftp soap sodium sockets xsl
 
-# Override nginx config
+# Override nginx config, download retries on errors
+CURL_OPTIONS=-f download https://raw.githubusercontent.com/magento/magento2/2.4/nginx.conf.sample >/etc/nginx/custom.d/magento.conf
 \rm -f /etc/nginx/custom.d/00-ext-*.conf
 \rm -f /etc/nginx/custom.d/*common.conf
 sed -i 's|MAGE_ROOT|APP_PATH|g' /etc/nginx/custom.d/magento.conf
