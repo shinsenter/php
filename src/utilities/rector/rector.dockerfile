@@ -33,6 +33,9 @@ ENV DISABLE_AUTORUN_COMPOSER_INSTALL=1
 # The squash cleanup removes git unless this is 0
 ENV CLEANUP_DEV_PACKAGES=0
 
+# The banner would push the result off the screen
+ENV DISABLE_GREETING=1
+
 ################################################################################
 ARG RECTOR_VERSION=""
 RUN pkg-add git

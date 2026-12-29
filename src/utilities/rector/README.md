@@ -14,7 +14,15 @@ Built on [shinsenter/php](https://hub.docker.com/r/shinsenter/php) (`8.6-cli`) w
 
 ## Quick start
 
-Mount your project at `/app`, say which PHP version you want, and run:
+Mount your project at `/app` and answer the questions:
+
+```shell
+docker run --rm -it -v ./my-project:/app shinsenter/rector:latest
+```
+
+It asks for the PHP version your code runs on (read from `composer.json`), the version to upgrade to (the newest one the image has), and whether to preview first or apply now. Press Enter to take the value in brackets. Ctrl+C stops at any question with your code unchanged.
+
+For scripts and CI, set the target and nothing is asked:
 
 ```shell
 docker run --rm \
@@ -23,12 +31,12 @@ docker run --rm \
     shinsenter/rector:latest
 ```
 
-The container asks nothing. It does these steps and exits:
+It does these steps and exits:
 
 1. Checks that `/app` is a PHP project (a `composer.json`, or `.php` files).
 2. Stops with "nothing to upgrade" when `composer.json` already requires the target PHP version or higher.
-3. Creates the branch `migration-to-php-8.6` from the current commit.
-4. Runs Rector in dry-run mode and saves the diff and the JSON result in `.rector-report/`.
+3. Runs Rector in dry-run mode, saves the diff and the JSON result in `.rector-report/`, and lists the files with the rules used.
+4. Creates the branch `migration-to-php-8.6` from the current commit.
 5. Applies the changes to your files.
 6. Raises `require.php` in `composer.json` to `^8.6`.
 
@@ -52,8 +60,8 @@ git checkout - && git branch -D migration-to-php-8.6
 
 - With git: the working tree must be clean. Commit or stash your work first, or set `RECTOR_ALLOW_DIRTY=1` to carry the uncommitted changes onto the new branch. The branch name must not exist yet. Set `RECTOR_BRANCH` to use another name.
 - Without git (no repository, or Subversion): the container changes your files in place and saves the originals first. See "No git" below.
-- Rector reads your code, it does not run it. You do not need your `vendor/` folder or a database.
-- The container writes files as the owner of the mounted folder, so files on the host keep their owner. Set `APP_UID` and `APP_GID` to choose another owner.
+- Rector reads your code, it does not run it. You do not need a database. Run `composer install` first so Rector also knows the types of your packages.
+- git and the reports run as the owner of the mounted folder, so files on the host keep their owner. Set `APP_UID` and `APP_GID` to choose another owner.
 
 
 ## Settings
@@ -62,7 +70,10 @@ Set them with `-e NAME=value`.
 
 | Variable | What it does | Default |
 |---|---|---|
-| `RECTOR_TARGET_PHP` | PHP version to upgrade to, `<major>.<minor>` from 5.6 to 8.6. Required. | not set |
+| `RECTOR_TARGET_PHP` | PHP version to upgrade to, `<major>.<minor>` from 5.6 to 8.6. Required without a terminal. | asked |
+| `RECTOR_SOURCE_PHP` | PHP version your code runs on. Only used to say "nothing to upgrade". | read from `composer.json` |
+| `RECTOR_MODE` | `preview` writes the reports only, `apply` changes the code. Same as `rector-upgrade --preview` or `--apply`. | `apply`, or asked |
+| `RECTOR_SETS` | Rule sets of the default config, comma-separated: `php`, `deadCode`, `codeQuality`, `composer`. `composer` adds the Symfony, Doctrine, PHPUnit and Twig rules for your installed versions, so it needs `composer install`. | `php,deadCode,codeQuality` |
 | `RECTOR_PROJECT_PATH` | Folder of your project inside the container | `/app` |
 | `RECTOR_BRANCH` | Name of the new branch | `migration-to-php-<version>` |
 | `RECTOR_ALLOW_DIRTY` | `1` runs on a working tree with uncommitted changes | `0` |
@@ -75,7 +86,7 @@ Set them with `-e NAME=value`.
 | `RECTOR_BACKUP_EXISTING` | No git only. A backup from an earlier run exists: `keep` leaves the originals it holds, `recreate` deletes it and saves the files again from the working folder. | `keep` |
 | `RECTOR_REPORT_DIR` | Where the reports are saved | `<project>/.rector-report` |
 
-The report folder is added to `.git/info/exclude`, so `git status` shows only the upgrade.
+When the changes are applied, the report folder is added to `.git/info/exclude`, so `git status` shows only the upgrade.
 
 
 ## No git
@@ -140,8 +151,9 @@ Exit codes:
 | Code | Meaning |
 |---|---|
 | `0` | Done, or nothing to upgrade |
-| `1` | Stopped before changing anything: wrong version, not a PHP project, dirty tree, branch exists, or the list of files to back up is missing |
-| other | Rector failed. The branch and files stay as they are, so you can look at them. |
+| `1` | Error: wrong setting, not a PHP project, dirty tree, branch exists, or Rector failed. When a failed run changed nothing, the new branch is removed. |
+| `2` | Changes pending: preview mode, or you answered no |
+| `130` | Stopped with Ctrl+C. During the apply, the undo command is printed. |
 
 
 ## Examples
@@ -189,7 +201,7 @@ To run it again on the same project, delete the old branch first, because its na
 
 | Message | What to do |
 |---|---|
-| `set RECTOR_TARGET_PHP to <major>.<minor>` | Pass `-e RECTOR_TARGET_PHP=8.6` |
+| `set RECTOR_TARGET_PHP to <major>.<minor>` | Pass `-e RECTOR_TARGET_PHP=8.6`, or run with `-it` |
 | `is not a PHP project` | The mount is wrong or points to the wrong level of a monorepo. Check the `-v` path. |
 | `RECTOR_PATHS has no PHP files` | A folder in `RECTOR_PATHS` is empty or does not exist |
 | `nothing to upgrade` | `composer.json` already requires this version or higher. Set `RECTOR_FORCE=1` to run anyway. |

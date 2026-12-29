@@ -7,7 +7,7 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# Helper of rector-upgrade. Usage: rector-helper detect|constraint|bump|files|config ...
+# Helper of rector-upgrade. Usage: rector-helper detect|constraint|source|latest|bump|files|summary|config ...
 # The syntax stays valid from PHP 5.6 up:
 # no scalar types, no arrow functions, no match.
 
@@ -152,6 +152,69 @@ function cmd_constraint($file, $target)
     return version_compare($low, "$target.0", '>=') ? 0 : 1;
 }
 
+// Lowest <major>.<minor> that require.php allows, exit 2 when unknown
+function cmd_source($file)
+{
+    $json       = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+    $constraint = is_array($json) && isset($json['require']['php']) ? $json['require']['php'] : null;
+    $low        = is_string($constraint) ? lower_bound($constraint) : null;
+    if ($low === null) {
+        return 2;
+    }
+    $parts = explode('.', $low);
+    echo "$parts[0].$parts[1]\n";
+
+    return 0;
+}
+
+// Newest PHP that both this image and its Rector have
+function cmd_latest()
+{
+    $autoload = (getenv('APP_ROOT') ? getenv('APP_ROOT') : '/var/www/html') . '/vendor/autoload.php';
+    $image    = PHP_MAJOR_VERSION * 10 + PHP_MINOR_VERSION;
+    $newest   = 0;
+    if (is_file($autoload)) {
+        require $autoload;
+        $method = new ReflectionMethod('Rector\Configuration\RectorConfigBuilder', 'withPhpSets');
+        foreach ($method->getParameters() as $param) {
+            if (preg_match('/^php(\d+)$/', $param->getName(), $m) && $m[1] <= $image) {
+                $newest = max($newest, (int) $m[1]);
+            }
+        }
+    }
+    if (!$newest) {
+        return 1;
+    }
+    echo (int) ($newest / 10) . '.' . ($newest % 10) . "\n";
+
+    return 0;
+}
+
+// Changed files with the rules used, and the errors, from the JSON result
+function cmd_summary($json, $project)
+{
+    $data  = is_file($json) ? json_decode((string) file_get_contents($json), true) : null;
+    $diffs = isset($data['file_diffs']) ? $data['file_diffs'] : [];
+    foreach ($diffs as $entry) {
+        $rules = [];
+        foreach (isset($entry['applied_rectors']) ? $entry['applied_rectors'] : [] as $class) {
+            $rules[] = preg_replace('/^.*\\\\|Rector$/', '', $class);
+        }
+        $file = isset($entry['file']) ? $entry['file'] : '?';
+        if (strpos($file, "$project/") === 0) {
+            $file = substr($file, strlen($project) + 1);
+        }
+        echo "  $file   " . implode(', ', array_unique($rules)) . "\n";
+    }
+    echo count($diffs) . " PHP file(s) to change\n";
+    $errors = isset($data['errors']) ? count($data['errors']) : 0;
+    if ($errors) {
+        echo "$errors error(s), see $json\n";
+    }
+
+    return 0;
+}
+
 // Set require.php to ^<target> in place,
 // so the rest of the file keeps its format
 function cmd_bump($file, $target)
@@ -216,7 +279,11 @@ $builder = RectorConfig::configure()
     ->withPaths(__PATHS__)
     ->withPhpVersion(__VERSION_ID__)
     ->withSkip(array_merge(__SKIP__, [Rector\TypeDeclaration\Rector\StmtsAwareInterface\SafeDeclareStrictTypesRector::class]))
-    ->withPreparedSets(deadCode: true, codeQuality: true);
+    ->withPreparedSets(deadCode: __DEAD_CODE__, codeQuality: __CODE_QUALITY__);
+__COMPOSER__
+if (!__PHP_SETS__) {
+    return $builder;
+}
 
 // withPhpSets takes one php<MajorMinor> flag per version
 // and adds every set up to it.
@@ -254,6 +321,16 @@ function cmd_config($target, $out, $project)
 
     $skip = array_merge(['vendor', 'node_modules'], env_list('RECTOR_SKIP'));
 
+    $sets    = env_list('RECTOR_SETS');
+    $sets    = $sets ? $sets : ['php', 'deadCode', 'codeQuality'];
+    $unknown = array_diff($sets, ['php', 'deadCode', 'codeQuality', 'composer']);
+    if ($unknown) {
+        return fail('unknown RECTOR_SETS ' . implode(', ', $unknown) . ', use php, deadCode, codeQuality, composer');
+    }
+    if (in_array('composer', $sets, true) && !is_file("$project/vendor/composer/installed.json")) {
+        return fail('RECTOR_SETS=composer reads your installed packages, run composer install in the project first');
+    }
+
     // 8.6 becomes 80600, the id that Rector uses for a PHP version
     $parts      = explode('.', $target);
     $version_id = (int) $parts[0] * 10000 + (int) (isset($parts[1]) ? $parts[1] : 0) * 100;
@@ -264,6 +341,11 @@ function cmd_config($target, $out, $project)
         '__LEVEL__'      => (int) str_replace('.', '', $target),
         '__TARGET__'     => $target,
         '__VERSION_ID__' => $version_id,
+        '__PHP_SETS__'     => var_export(in_array('php', $sets, true), true),
+        '__DEAD_CODE__'    => var_export(in_array('deadCode', $sets, true), true),
+        '__CODE_QUALITY__' => var_export(in_array('codeQuality', $sets, true), true),
+        '__COMPOSER__'     => in_array('composer', $sets, true)
+            ? "\n\$builder->withComposerBased(twig: true, doctrine: true, phpunit: true, symfony: true);\n" : '',
     ]);
 
     return file_put_contents($out, $config) === false ? fail("cannot write $out") : 0;
@@ -279,6 +361,15 @@ switch ($command) {
     case 'constraint':
         $code = cmd_constraint($args[0], $args[1]);
         break;
+    case 'source':
+        $code = cmd_source($args[0]);
+        break;
+    case 'latest':
+        $code = cmd_latest();
+        break;
+    case 'summary':
+        $code = cmd_summary($args[0], $args[1]);
+        break;
     case 'bump':
         $code = cmd_bump($args[0], $args[1]);
         break;
@@ -289,7 +380,7 @@ switch ($command) {
         $code = cmd_config($args[0], $args[1], $args[2]);
         break;
     default:
-        $code = fail('usage: rector-helper detect|constraint|bump|files|config');
+        $code = fail('usage: rector-helper detect|constraint|source|latest|bump|files|summary|config');
 }
 
 exit($code);

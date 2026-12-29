@@ -6,28 +6,80 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# One-step PHP upgrade with Rector.
+# One-step PHP upgrade with Rector. Usage: rector-upgrade [--preview|--apply]
 # Settings come from RECTOR_* environment variables, see the README
 set -euo pipefail
 
 PROJECT="${RECTOR_PROJECT_PATH:-/app}"
 TARGET="${RECTOR_TARGET_PHP:-}"
-BRANCH="${RECTOR_BRANCH:-migration-to-php-$TARGET}"
+SOURCE="${RECTOR_SOURCE_PHP:-}"
+MODE="${RECTOR_MODE:-}"
 REPORT="${RECTOR_REPORT_DIR:-$PROJECT/.rector-report}"
 RECTOR="php ${APP_ROOT:-/var/www/html}/vendor/bin/rector"
 HELPER="rector-helper"
 
 die() { echo "rector-upgrade: $*" >&2; exit 1; }
 
-# Ignore OS junk files that the host hides with a global ignore
-git_changes() {
-    git status --porcelain --untracked-files=all | grep -Ev '^\?\? (.*/)?(\.DS_Store|Thumbs\.db|desktop\.ini)$' || true
+valid_version() {
+    case "$1" in 5.[3-6]|7.[0-4]|8.[0-6]) return 0 ;; esac
+    return 1
 }
 
-case "$TARGET" in
-    5.6|7.[0-4]|8.[0-6]) ;;
-    *) die "set RECTOR_TARGET_PHP to <major>.<minor> from 5.6 to 8.6, for example 8.4" ;;
+valid_target() {
+    case "$1" in 5.6|7.[0-4]|8.[0-6]) return 0 ;; esac
+    return 1
+}
+
+# Question and default, the answer goes to REPLY. Not for use in $( )
+ask() {
+    local answer
+    if [ -n "$2" ]; then printf '%s [%s]: ' "$1" "$2"; else printf '%s: ' "$1"; fi
+    read -r -t 600 answer || { echo; die "no answer, nothing was changed"; }
+    REPLY="${answer:-$2}"
+}
+
+# Ignore OS junk files that the host hides with a global ignore
+git_changes() {
+    git status --porcelain --untracked-files=all -- . ${REPORT_PATHSPEC:+"$REPORT_PATHSPEC"} \
+        | grep -Ev '^\?\? (.*/)?(\.DS_Store|Thumbs\.db|desktop\.ini)$' || true
+}
+
+check_clean() {
+    if [ -n "$(git_changes)" ] && ! is-true "${RECTOR_ALLOW_DIRTY:-0}"; then
+        die "uncommitted changes found, commit them first or set RECTOR_ALLOW_DIRTY=1"
+    fi
+}
+
+check_branch() {
+    ! git show-ref --verify --quiet "refs/heads/$BRANCH" || die "branch $BRANCH already exists"
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        --preview) MODE=preview ;;
+        --apply) MODE=apply ;;
+        *) die "unknown argument $arg, use --preview or --apply" ;;
+    esac
+done
+case "$MODE" in
+    ''|preview|apply) ;;
+    *) die "set RECTOR_MODE to preview or apply" ;;
 esac
+
+# Run as the owner of the project (see the 05-rector-owner hook), so the user can still commit
+if [ "$(id -u)" = 0 ] && [ -d "$PROJECT" ] && [ "$(stat -c %u "$PROJECT")" != 0 ] \
+    && web-do test -w "$PROJECT" && { [ ! -e "$REPORT" ] || web-do test -w "$REPORT"; }; then
+    HOME=/tmp exec web-do "$0" "$@"
+fi
+
+# Questions only on a terminal and without a target
+INTERACTIVE=0
+if [ -z "$TARGET" ] && [ -t 0 ] && [ -t 1 ]; then
+    INTERACTIVE=1
+else
+    valid_target "$TARGET" || die "set RECTOR_TARGET_PHP to <major>.<minor> from 5.6 to 8.6, for example 8.4"
+fi
+[ -z "$SOURCE" ] || valid_version "$SOURCE" || die "set RECTOR_SOURCE_PHP to <major>.<minor>, for example 7.4"
 
 BACKUP_MODE="${RECTOR_BACKUP_EXISTING:-keep}"
 case "$BACKUP_MODE" in
@@ -35,16 +87,91 @@ case "$BACKUP_MODE" in
     *) die "set RECTOR_BACKUP_EXISTING to keep or recreate" ;;
 esac
 
+APPLYING=0
+UNDO=""
+interrupted() {
+    echo ""
+    if [ "$APPLYING" = 1 ]; then
+        echo "rector-upgrade: stopped while applying, some files may be changed. $UNDO" >&2
+    else
+        echo "rector-upgrade: stopped, your code was not changed" >&2
+    fi
+    exit 130
+}
+trap interrupted INT
+
 marker="$($HELPER detect "$PROJECT")" || exit 1
-echo "Project: $PROJECT ($marker)"
+
+# safe.directory counts only from a config file
+GIT_CONFIG_GLOBAL="$(mktemp)"
+printf '[safe]\ndirectory = *\n' >"$GIT_CONFIG_GLOBAL"
+export GIT_CONFIG_GLOBAL
+cd "$PROJECT"
+USE_GIT=1
+has-cmd git || die "git is missing in this image"
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || USE_GIT=0
+
+# The reports of an earlier preview do not make the tree dirty
+REPORT_PATHSPEC=""
+case "$REPORT/" in
+    "$PROJECT"/?*) REPORT_PATHSPEC=":(exclude)${REPORT#"$PROJECT"/}" ;;
+esac
+
+if [ "$INTERACTIVE" = 1 ]; then
+    state=""
+    if [ "$USE_GIT" = 1 ]; then
+        [ -n "$(git_changes)" ] && state=", with uncommitted changes" || state=", clean"
+        state=", git branch $(git symbolic-ref -q --short HEAD || echo detached)$state"
+    fi
+    echo "Project: $PROJECT ($marker)$state"
+    if [ "$USE_GIT" = 1 ] && [ "$MODE" != preview ]; then check_clean; fi
+
+    detected="$($HELPER source "$PROJECT/composer.json")" || detected=""
+    while [ -z "$SOURCE" ]; do
+        [ -n "$detected" ] || echo "composer.json does not say which PHP version you use."
+        ask "PHP your code runs on now" "$detected"
+        if valid_version "$REPLY"; then SOURCE="$REPLY"; else echo "Type a version like 7.4."; fi
+    done
+
+    latest="$($HELPER latest)" || latest=""
+    while [ -z "$TARGET" ]; do
+        ask "PHP to upgrade to" "$latest"
+        if valid_target "$REPLY"; then TARGET="$REPLY"; else echo "Type a version from 5.6 to 8.6."; fi
+    done
+else
+    echo "Project: $PROJECT ($marker)"
+    MODE="${MODE:-apply}"
+fi
+BRANCH="${RECTOR_BRANCH:-migration-to-php-$TARGET}"
 
 if ! is-true "${RECTOR_FORCE:-0}"; then
-    rc=0
-    constraint="$($HELPER constraint "$PROJECT/composer.json" "$TARGET")" || rc=$?
-    case "$rc" in
-        0) echo "composer.json requires php $constraint: nothing to upgrade to PHP $TARGET."; exit 0 ;;
-        2) echo "WARN: cannot read the PHP version of the project, going on." >&2 ;;
-    esac
+    if [ -n "$SOURCE" ]; then
+        if [ "${SOURCE/./}" -ge "${TARGET/./}" ]; then
+            echo "The code runs on PHP $SOURCE already: nothing to upgrade to PHP $TARGET."
+            exit 0
+        fi
+    else
+        rc=0
+        constraint="$($HELPER constraint "$PROJECT/composer.json" "$TARGET")" || rc=$?
+        case "$rc" in
+            0) echo "composer.json requires php $constraint: nothing to upgrade to PHP $TARGET."; exit 0 ;;
+            2) echo "WARN: cannot read the PHP version of the project, going on." >&2 ;;
+        esac
+    fi
+fi
+
+if [ "$USE_GIT" = 1 ] && [ "$MODE" != preview ]; then
+    check_branch
+    check_clean
+fi
+
+if [ -z "$MODE" ]; then
+    printf '\nHow do you want to run it?\n  1) Preview the changes first, then decide\n  2) Apply now, no more questions\n'
+    while [ -z "$MODE" ]; do
+        ask "Choice" 1
+        case "$REPLY" in 1) MODE=confirm ;; 2) MODE=apply ;; *) echo "Type 1 or 2." ;; esac
+    done
+    echo ""
 fi
 
 composer_bump=0
@@ -61,33 +188,7 @@ if [ ! -f "$CONFIG" ]; then
 fi
 echo "Config: $CONFIG"
 
-# safe.directory counts only from a config file
-GIT_CONFIG_GLOBAL="$(mktemp)"
-printf '[safe]\ndirectory = *\n' >"$GIT_CONFIG_GLOBAL"
-export GIT_CONFIG_GLOBAL
-cd "$PROJECT"
-USE_GIT=1
-has-cmd git || die "git is missing in this image"
-git rev-parse --is-inside-work-tree >/dev/null 2>&1 || USE_GIT=0
 mkdir -p "$REPORT"
-if [ "$USE_GIT" = 1 ]; then
-    git show-ref --verify --quiet "refs/heads/$BRANCH" && die "branch $BRANCH already exists"
-    if [ -n "$(git_changes)" ] && ! is-true "${RECTOR_ALLOW_DIRTY:-0}"; then
-        die "uncommitted changes found, commit them first or set RECTOR_ALLOW_DIRTY=1"
-    fi
-    git checkout -q -b "$BRANCH"
-    echo "Branch: $BRANCH"
-
-    case "$(realpath "$REPORT")/" in
-        "$(realpath "$PROJECT")"/*)
-            exclude="$(git rev-parse --git-path info/exclude)"
-            mkdir -p "$(dirname "$exclude")"
-            grep -qxF "${REPORT#"$PROJECT"/}/" "$exclude" 2>/dev/null || echo "${REPORT#"$PROJECT"/}/" >>"$exclude"
-            ;;
-    esac
-else
-    echo "WARN: $PROJECT is not a git repository, running in place. Originals are saved in $REPORT/backup." >&2
-fi
 
 args=(process --config="$CONFIG" --no-progress-bar --no-ansi)
 [ -n "${RECTOR_MEMORY_LIMIT:-}" ] && args+=(--memory-limit="$RECTOR_MEMORY_LIMIT")
@@ -102,6 +203,45 @@ for format in console json; do
     $RECTOR "${args[@]}" --dry-run --output-format="$format" >"$REPORT/rector.${format/console/diff}" || rc=$?
     case "$rc" in 0) ;; 2) changes=1 ;; *) die "Rector failed with exit code $rc, see $REPORT" ;; esac
 done
+
+$HELPER summary "$REPORT/rector.json" "$PROJECT" || true
+[ "$composer_bump" = 0 ] || echo "  composer.json   require.php -> ^$TARGET"
+pending=0
+if [ "$changes" = 1 ] || [ "$composer_bump" = 1 ]; then pending=1; fi
+
+if [ "$MODE" = preview ] || [ "$MODE" = confirm ]; then
+    if [ "$pending" = 0 ]; then
+        echo "Nothing to change."
+        exit 0
+    fi
+    echo "Your code was not changed. Full diff: $REPORT/rector.diff"
+    [ "$MODE" = confirm ] || exit 2
+    echo ""
+    if [ "$USE_GIT" = 1 ]; then
+        ask "Apply on the new branch $BRANCH? [y/N]" ""
+    else
+        ask "Files change in place, the originals are saved in $REPORT/backup. Apply? [y/N]" ""
+    fi
+    case "$REPLY" in [Yy]|[Yy][Ee][Ss]) ;; *) echo "Nothing applied."; exit 2 ;; esac
+fi
+
+previous=""
+if [ "$USE_GIT" = 1 ]; then
+    case "$(realpath "$REPORT")/" in
+        "$(realpath "$PROJECT")"/*)
+            exclude="$(git rev-parse --git-path info/exclude)"
+            mkdir -p "$(dirname "$exclude")"
+            grep -qxF "${REPORT#"$PROJECT"/}/" "$exclude" 2>/dev/null || echo "${REPORT#"$PROJECT"/}/" >>"$exclude"
+            ;;
+    esac
+    previous="$(git symbolic-ref -q --short HEAD || git rev-parse HEAD 2>/dev/null || true)"
+    git checkout -q -b "$BRANCH"
+    echo "Branch: $BRANCH"
+    UNDO="Undo: git checkout -f ${previous:--} && git branch -D $BRANCH"
+else
+    echo "WARN: $PROJECT is not a git repository, running in place. Originals are saved in $REPORT/backup." >&2
+    UNDO="Undo: sh $REPORT/backup/restore"
+fi
 
 files=""
 if [ "$USE_GIT" = 0 ] && { [ "$changes" = 1 ] || [ "$composer_bump" = 1 ]; }; then
@@ -137,9 +277,21 @@ RESTORE
     chmod +x "$backup/restore"
 fi
 
+# What the working tree holds, to know whether a failed run changed anything
+snapshot() { git_changes; git diff HEAD 2>/dev/null | cksum; }
+
+before=""
+[ "$USE_GIT" = 0 ] || before="$(snapshot)"
+APPLYING=1
 rc=0
 $RECTOR "${args[@]}" >"$REPORT/rector-apply.log" || rc=$?
-[ "$rc" -eq 0 ] || { echo "rector-upgrade: Rector failed with exit code $rc, see $REPORT" >&2; exit "$rc"; }
+if [ "$rc" -ne 0 ]; then
+    if [ "$USE_GIT" = 1 ] && [ -n "$previous" ] && [ "$(snapshot)" = "$before" ] \
+        && git checkout -q "$previous" && git branch -q -D "$BRANCH"; then
+        die "Rector failed with exit code $rc and changed nothing, see $REPORT"
+    fi
+    die "Rector failed with exit code $rc, see $REPORT. $UNDO"
+fi
 
 if [ "$composer_bump" = 1 ]; then $HELPER bump "$PROJECT/composer.json" "$TARGET" || composer_bump=0; fi
 
