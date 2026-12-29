@@ -62,7 +62,7 @@ volumes:
   acme:
 ```
 
-For RoadRunner use `healthcheck.path=/health?plugin=http`. FrankenPHP and Apache use `/readyz` as shown.
+Every web image (nginx, Apache, FrankenPHP and RoadRunner) answers `/readyz`, so the path above works for all of them.
 
 
 ## What each setting does

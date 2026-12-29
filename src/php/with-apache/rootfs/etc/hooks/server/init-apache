@@ -10,6 +10,13 @@ export APACHE_PID="${APACHE_PID:-/run/apache2.pid}"
 
 if [ -f /etc/apache2/envvars ]; then source /etc/apache2/envvars; fi
 
+if [ "$(id -u)" != 0 ]; then
+    # Apache ignores these when not root, yet rejects a user with no passwd entry
+    for conf in /etc/apache2/apache2.conf /etc/apache2/httpd.conf; do
+        if [ -f "$conf" ]; then sed -i -E 's/^([[:space:]]*)(User|Group) /\1# \2 /' "$conf" || true; fi
+    done
+fi
+
 if [ -n "$PHP_MAX_EXECUTION_TIME" ] && [ "$PHP_MAX_EXECUTION_TIME" -gt "0" ]; then
     echo "
 Timeout ${PHP_MAX_EXECUTION_TIME}

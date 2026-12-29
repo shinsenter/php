@@ -12,7 +12,7 @@
 
 ## Purpose
 
-Run-time contract of the web images (`fpm-nginx`, `fpm-apache`, `roadrunner`, `frankenphp`) behind a load balancer. Usage and platform examples are in `README.md` and `docs/traefik.md`. Checks: `tests/run.sh defaults` (trusted proxies only).
+Run-time contract of the web images (`fpm-nginx`, `fpm-apache`, `roadrunner`, `frankenphp`) behind a load balancer. Usage and platform examples are in `README.md` and `docs/traefik.md`. Checks: `tests/run.sh defaults` (trusted proxies and health URLs).
 
 ## Requirements
 
@@ -25,7 +25,9 @@ Web images SHALL answer health checks on `HEALTH_PORT` (default `2020`), on all 
 |---|---|---|
 | nginx, apache | `/healthz`, no PHP | `/readyz`, PHP-FPM ping |
 | frankenphp | `/healthz` | `/readyz` |
-| roadrunner | `/health?plugin=http` | `/ready?plugin=http` |
+| roadrunner | `/healthz`, HTTP plugin | `/readyz`, HTTP plugin ready |
+
+RoadRunner has no `/healthz`, so a small `s6-tcpserver` service answers on `HEALTH_PORT` and forwards to the RoadRunner status server on `127.0.0.1:2114`. The older `/health?plugin=http` and `/ready?plugin=http` URLs SHALL keep answering with the same status codes.
 
 Why a separate port: it does not depend on `Host`, HTTPS redirects or app routes, and a public load balancer cannot reach it.
 

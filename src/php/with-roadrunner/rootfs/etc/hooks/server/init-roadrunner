@@ -8,8 +8,10 @@
 ################################################################################
 set -e
 
-roadrunner-conf 'server.user'  "$APP_USER"
-roadrunner-conf 'server.group' "$APP_GROUP"
+if [ "$(id -u)" = 0 ]; then
+    roadrunner-conf 'server.user'  "$APP_USER"
+    roadrunner-conf 'server.group' "$APP_GROUP"
+fi
 
 # Full list: it replaces RoadRunner's default private ranges
 if has-cmd yq; then

@@ -13,7 +13,7 @@ echo 'Configure RoadRunner'
 [ -z "$DEBUG" ] || set -x; set -e
 
 env-default HEALTH_PORT '2020'
-env-default HEALTH_CHECK_URL 'http://127.0.0.1:${HEALTH_PORT}/health?plugin=http'
+env-default HEALTH_CHECK_URL 'http://127.0.0.1:${HEALTH_PORT}/healthz'
 
 # No worker runs until the first request in debug mode,
 # so accept any answer then
@@ -23,8 +23,7 @@ if has-cmd s6-service; then
     s6-service roadrunner longrun '#!/usr/bin/env bash
 exec in-app /usr/local/bin/rr \
     -w "$APP_PATH" \
-    -o server.user="$APP_USER" \
-    -o server.group="$APP_GROUP" \
+    $([ "$(id -u)" != 0 ] || echo "-o server.user=$APP_USER -o server.group=$APP_GROUP") \
     -o http.address=0.0.0.0:80 \
     -o http.ssl.address=0.0.0.0:443 \
     -o http.ssl.cert=/etc/ssl/site/server.crt \
@@ -33,12 +32,18 @@ exec in-app /usr/local/bin/rr \
     -o logs.mode=$(if is-debug; then echo development; else echo production; fi) \
     -o logs.output=$(log-path stdout) \
     -o rpc.listen=tcp://127.0.0.1:6001 \
-    -o status.address=0.0.0.0:${HEALTH_PORT:-2020} \
+    -o status.address=$(roadrunner-health backend) \
     $ROADRUNNER_COMMAND_OPTIONS \
+    $(roadrunner-health override) \
     $(if is-debug; then echo "-o http.pool.debug=1 -d"; fi) \
     serve
 '
     s6-service shutdown-delay requires roadrunner
+
+    s6-service roadrunner-health longrun '#!/usr/bin/env bash
+exec in-app roadrunner-health serve
+'
+    s6-service shutdown-delay requires roadrunner-health
 fi
 
 EOF
