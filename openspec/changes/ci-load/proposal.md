@@ -27,7 +27,7 @@
 
 | # | Change | Gain | Risk | Publish behaviour |
 |---|---|---|---|---|
-| 1 | Pull helper images from mirrors: `buildkit` and syft scanner from `mirror.gcr.io`, `registry:2` from `public.ecr.aws`, binfmt from `mirror.gcr.io` (all four resolve today) | removes the failure seen | low | none |
+| 1 | Pull helper images from mirrors: `buildkit`, syft scanner, `registry:2`, `busybox` and binfmt from `mirror.gcr.io` (`public.ecr.aws` fails anonymous pulls with `Data limit exceeded`) | removes the failure seen | low | none |
 | 2 | Retry the push steps once, and `imagetools create` / `cosign sign` three times with backoff | fewer red runs | low | none |
 | 3 | `download-digests`: print the API error and retry; fail the job on 403/429 | no silent unpublished tags | low | a throttled run turns red instead of green |
 | 4 | One README job at the end instead of 72 | about 70 fewer jobs, fewer Docker Hub API calls | low | README updates after the builds |

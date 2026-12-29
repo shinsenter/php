@@ -151,7 +151,7 @@ jobs:
       id-token: write
     services:
       registry:
-        image: public.ecr.aws/docker/library/registry:2
+        image: mirror.gcr.io/library/registry:2
         ports:
           - '5000:5000'
     env:
@@ -195,7 +195,7 @@ jobs:
         env:
           MATRIX_PLATFORM: ${{ matrix.platform }}
         run: |
-          if arch="$(docker run --rm --platform "$MATRIX_PLATFORM" public.ecr.aws/docker/library/busybox:stable uname -m 2>/dev/null)"; then
+          if arch="$(docker run --rm --platform "$MATRIX_PLATFORM" mirror.gcr.io/library/busybox:stable uname -m 2>/dev/null)"; then
             echo "$MATRIX_PLATFORM runs natively ($arch), QEMU is not needed"
             echo "native=1" >> "$GITHUB_OUTPUT"
           else
