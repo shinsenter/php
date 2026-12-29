@@ -160,7 +160,7 @@ test_config() {
             "$(grep '^BUILD_TAG=' <<<"$output")"
     done
 
-    for case in app-invoiceshelf:8.2:1 app-invoiceshelf:8.3:0 app-sulu:8.3:1 app-sulu:8.4:0; do
+    for case in app-invoiceshelf:8.3:1 app-invoiceshelf:8.4:0 app-sulu:8.3:1 app-sulu:8.4:0; do
         IFS=: read -r app version want <<<"$case"
         check_eq "$app $version: SKIP_BUILD" "SKIP_BUILD='$want'" \
             "$(config_value '' "$app" "$version" | grep '^SKIP_BUILD=')"

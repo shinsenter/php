@@ -55,7 +55,7 @@ grav:min=8.3 server=apache
 hyperf:min=8.2 latest=8.5 server=nginx platform=linux/amd64,linux/arm64
 
 # https://docs.invoiceshelf.com/install/manual.html
-invoiceshelf:min=8.2 latest=8.5 base=laravel
+invoiceshelf:min=8.4 latest=8.5 base=laravel
 
 # https://manual.joomla.org/docs/next/get-started/technical-requirements
 joomla:min=8.3 latest=8.5 server=apache

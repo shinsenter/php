@@ -16,6 +16,7 @@ All notable changes to this project are documented in this file.
 - Remove `systemd` from the Debian trixie and Ubuntu 26.04 images. A Dockerfile that runs `systemctl` or `journalctl` there fails.
 - `shinsenter/dockerfile-x` is now a `scratch` image with no shell. `# syntax=` works as before.
 - `latest` moves to PHP 8.6. The 8.6 images get `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. CodeIgniter, Craft CMS, Hyperf, InvoiceShelf, Mautic, Tempest and Yii stay on 8.5 until their dependencies accept 8.6.
+- InvoiceShelf images need PHP 8.4 or newer. The 8.2 and 8.3 tags are no longer built: InvoiceShelf does not run on them.
 - `phpaddmod` reports the modules it cannot install and still installs the others. A failed IPE list download now fails the image build.
 - RoadRunner images answer `/healthz` and `/readyz` like the other web images, and `HEALTH_CHECK_URL` points to `/healthz`. The `?plugin=http` URLs still work.
 - Laravel containers no longer log an error when `public/storage` is already linked.
