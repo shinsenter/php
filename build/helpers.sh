@@ -66,11 +66,11 @@ fetch_with_cache() {
         echo "Fetching $url" >&2
         content="$(
             if [ "$TOKEN" != "" ]; then
-                curl --retry 3 --retry-delay 5 -ksSLRJ $@ \
+                curl --retry 3 --retry-delay 5 -sSLRJ $@ \
                     --header "Authorization: Bearer $TOKEN" \
                     "$url"
             else
-                curl --retry 3 --retry-delay 5 -ksSLRJ $@ "$url"
+                curl --retry 3 --retry-delay 5 -sSLRJ $@ "$url"
             fi
         )"
 
