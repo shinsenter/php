@@ -14,7 +14,7 @@ All notable changes to this project are documented in this file.
 - Drop the Nginx brotli config when Nginx is built without brotli.
 - Remove `systemd` from the Debian trixie and Ubuntu 26.04 images. A Dockerfile that runs `systemctl` or `journalctl` there fails.
 - `shinsenter/dockerfile-x` is now a `scratch` image with no shell. `# syntax=` works as before.
-- `latest` moves to PHP 8.6. The 8.6 images get `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. CodeIgniter, Craft CMS, Hyperf, Tempest and Yii stay on 8.5 until their dependencies accept 8.6.
+- `latest` moves to PHP 8.6. The 8.6 images get `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. CodeIgniter, Craft CMS, Hyperf, Mautic, Tempest and Yii stay on 8.5 until their dependencies accept 8.6.
 - `phpaddmod` reports the modules it cannot install and still installs the others. A failed IPE list download now fails the image build.
 - Containers start faster: Composer and PHP boot fewer times, and package installs no longer run three processes per log line.
 

@@ -12,7 +12,7 @@ Where an entry says "cause not recorded", the issue thread does not say what was
 
 ### Some modules are not ready for PHP 8.6
 
-The `8.6` images have `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. docker-php-extension-installer (IPE) does not list every module for 8.6 yet, so `phpaddmod` can fail for one that installs on 8.5.
+The `8.6` images have `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. docker-php-extension-installer (IPE) does not list every module for 8.6 yet, so `phpaddmod` can fail for one that installs on 8.5. `imap` does not build on 8.6, so Mautic stays on 8.5.
 
 - Cause: IPE lacks 8.6 support for the module, and the official `php:8.6` images no longer ship `pecl`.
 - Fix: partial. `phpaddmod` installs `pecl`, and builds `igbinary`, `msgpack` and `yaml` from pinned upstream commits until IPE lists them for 8.6. Other failures are reported by name and no longer stop the rest.
