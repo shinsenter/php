@@ -35,7 +35,7 @@ if command -v composer &>/dev/null; then
                 else
                     global_bin="$(composer config bin-dir --global --absolute 2>/dev/null)"
                 fi
-                printf '%s:%s' "$user_bin" "$global_bin"
+                printf '%s:%s%s' "$user_bin" "$global_bin" "${COMPOSER_HOME:+:${COMPOSER_HOME%/}/vendor/bin}"
             )"
             { printf '%s\n' "$CACHED_COMPOSER_BIN_DIR" >/run/composer-bin-dir; } 2>/dev/null
         fi

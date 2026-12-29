@@ -56,6 +56,11 @@ debian() {
 }
 
 ################################################################################
+if [ "$(id -u)" != 0 ] && { [ -n "$APK_PACKAGES$APT_PACKAGES$packages" ] || [ "$upgrade" -eq 1 ]; }; then
+    debug-echo -e "${0##*/} needs root. Install the packages in a derived image." >&2
+    exit 1
+fi
+
 if has-cmd apk; then
     alpine $APK_PACKAGES $packages 2>&1 | debug-echo -m
 fi

@@ -25,7 +25,7 @@ mkdir -p "/usr/local/sbin" "/usr/local/aliases"
 if [ "$allow_root" -eq 1 ]; then
     target="/usr/local/aliases/$name"
     command="$@"
-    touch "$target" && chmod 4755 "$target"
+    touch "$target"
 else
     target="/usr/local/sbin/$name"
     command="web-do $@"

@@ -59,6 +59,11 @@ flag_path="${s6}/user/contents.d/${name}"
 
 [ -n "$1" ] && [ -f "$1" ] && set -- "$(cat "$1")"
 
+# Services cannot be switched without root
+case "$type" in
+enable|disable) [ -w "$s6" ] || exit 0 ;;
+esac
+
 case "$type" in
 enable)
     if [ -d "${disabled_s6}/${name}" ]; then

@@ -7,6 +7,10 @@
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
 if ! is-true "$ENABLE_SSHD"; then s6-service sshd disable; exit 0; fi
+if [ "$(id -u)" != 0 ]; then
+    debug-echo -w "ENABLE_SSHD needs root, sshd does not start."
+    exit 0
+fi
 debug-echo -d "\$ENABLE_SSHD is set to true. Container will try starting sshd service."
 
 has-cmd sshd || pkg-add openssh-server

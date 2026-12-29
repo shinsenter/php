@@ -2,6 +2,21 @@
 usage() { du -sh / 2>/dev/null | awk '{print $1}'; }
 before="$(usage)"
 hook cleanup || true
+
+# Any UID in group 0 can run the image, see "Run as non-root" in the README
+if [ "$(id -u)" = 0 ]; then
+    for path in /usr/local/etc /etc/nginx /etc/apache2 /etc/caddy /config/caddy /data/caddy \
+        /var/lib/nginx /var/lib/apache2 /var/log /var/lock/apache2 /run /var/local \
+        /etc/ssl/site /.composer "${WP_CLI_DIR:-/.wp-cli}"; do
+        [ -n "$path" ] && [ -d "$path" ] || continue
+        find "$path" ! -type l \( ! -group 0 -o ! -perm -g=rw -o -type d ! -perm -g=x \) \
+            -exec chgrp 0 {} + -exec chmod g+rwX {} + 2>/dev/null || true
+    done
+    # An empty volume copies this directory, its content keeps its own owner
+    for path in /var/www "${APP_PATH:-/var/www/html}"; do
+        [ ! -d "$path" ] || { chgrp 0 "$path" && chmod g+rwx "$path"; } || true
+    done
+fi
 echo
 echo "Cleanup completed!"
 debug-echo -w "Before cleanup: $before"

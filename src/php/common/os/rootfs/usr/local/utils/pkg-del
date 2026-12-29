@@ -24,6 +24,11 @@ debian() {
 }
 
 ################################################################################
+if [ "$(id -u)" != 0 ]; then
+    debug-echo -e "${0##*/} needs root. Remove the packages in a derived image." >&2
+    exit 1
+fi
+
 if has-cmd apk; then
     alpine $APK_PACKAGES "$@" 2>&1 | while IFS= read -r line || [ -n "$line" ]; do
         echo "$line" | grep -vF 'No such package' | debug-echo -m

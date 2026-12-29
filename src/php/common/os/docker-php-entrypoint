@@ -6,7 +6,26 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-if [ "$(id -u)" != "0" ]; then debug-echo -c "Please run this container as the root user!" >&2; exit 1; fi
+uid="$(id -u)"
+if [ "$uid" != 0 ]; then
+    if [ ! -w /usr/local/etc ]; then
+        debug-echo -c "Run as root, or add group 0: docker run --user $uid:0" >&2
+        exit 1
+    fi
+    # GNU id prints the number and also fails for a user with no passwd entry
+    user="$(id -un 2>/dev/null)" || user="$uid"
+    group="$(id -gn 2>/dev/null)" || group="$(id -g)"
+    if { [ -n "$APP_UID" ] && [ "$APP_UID" != "$uid" ]; } ||
+        { [ "${APP_USER:-www-data}" != www-data ] && [ "$APP_USER" != "$user" ]; }; then
+        debug-echo -w "Not root: APP_USER, APP_GROUP, APP_UID and APP_GID are ignored."
+    fi
+    export APP_USER="$user"
+    export APP_GROUP="$group"
+    if [ ! -d "$HOME" ] || [ ! -w "$HOME" ]; then
+        export HOME=/tmp/home
+        mkdir -p "$HOME"
+    fi
+fi
 
 [ -z "$DEBUG$DEBUG_MODE" ] || debug-echo -d "Starting container ${DOCKER_NAME:-$(hostname)}."
 
@@ -24,7 +43,7 @@ fi
 set -e
 
 export TZ="${TZ:=UTC}"
-if [ -n "$TZ" ] && [ -f "/usr/share/zoneinfo/$TZ" ]; then
+if [ "$uid" = 0 ] && [ -n "$TZ" ] && [ -f "/usr/share/zoneinfo/$TZ" ]; then
     ln -nsf "/usr/share/zoneinfo/$TZ" /etc/localtime
     echo "$TZ" >/etc/timezone
 fi

@@ -31,8 +31,10 @@ if [ "$#" -eq 0 ]; then
     print_env | debug-echo -l
 else
     if [ "$1" = "@" ]; then
-        mkdir -pm 0755 /etc/default
-        print_env > /etc/default/locale
+        if [ "$(id -u)" = 0 ]; then
+            mkdir -pm 0755 /etc/default
+            print_env > /etc/default/locale
+        fi
         shift
     fi
 

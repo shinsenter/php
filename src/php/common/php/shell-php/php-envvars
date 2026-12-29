@@ -379,6 +379,11 @@ final class DockerPHP
             return array_key_exists($key, $defaults) || array_key_exists($this->env_key($key), $_ENV);
         }, ARRAY_FILTER_USE_BOTH);
 
+        // Without root, FPM cannot change the socket owner
+        if (trim((string) shell_exec('id -u')) !== '0') {
+            unset($settings['listen.owner'], $settings['listen.group']);
+        }
+
         // export the settings
         if (!empty($settings)) {
             foreach ($settings as $key => $val) {

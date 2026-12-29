@@ -16,6 +16,11 @@ if [ "$#" -eq 0 ]; then
     exit 1
 fi
 
+if [ "$(id -u)" != 0 ]; then
+    debug-echo -e "${0##*/} needs root. Install the modules in a derived image." >&2
+    exit 1
+fi
+
 if ! has-cmd install-php-extensions; then
     source="https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions"
     target="/usr/local/bin/install-php-extensions"

@@ -10,6 +10,11 @@ s6-service crontab $(is-true "$ENABLE_CRONTAB" && echo enable || echo disable)
 
 if ! has-cmd crond; then exit 0; fi
 
+if [ "$(id -u)" != 0 ]; then
+    ! is-true "$ENABLE_CRONTAB" || debug-echo -w "ENABLE_CRONTAB needs root, cron does not run."
+    exit 0
+fi
+
 APP_USER="${APP_USER:-root}"
 CRONTAB="/var/spool/cron/crontabs/$APP_USER"
 CRONTAB_DIR="${CRONTAB_DIR:-/etc/crontab.d}"

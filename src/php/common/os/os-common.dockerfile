@@ -59,8 +59,6 @@ if [ -x "$BASH_PATH" ]; then
     ln -nsf "$BASH_PATH" "$SH_PATH"
 fi
 
-chmod 4755 "$(command -v autorun)" "$(command -v ownership)" /usr/local/utils/web-*
-
 if [ ! -e /sbin/nologin ] && has-cmd nologin; then
     ln -nsf "$(command -v nologin)" /sbin/nologin
 fi
@@ -161,7 +159,7 @@ if [ -f "$DOCKER_ENTRYPOINT" ]; then mv -f "$DOCKER_ENTRYPOINT" /init; fi
 EOF
 
 ################################################################################
-COPY --chmod=4755 --link ./common/os/docker-php-entrypoint "$DOCKER_ENTRYPOINT"
+COPY --chmod=0755 --link ./common/os/docker-php-entrypoint "$DOCKER_ENTRYPOINT"
 
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php

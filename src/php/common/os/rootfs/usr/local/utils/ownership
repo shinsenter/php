@@ -10,6 +10,7 @@
 # Requires root; Debian/Ubuntu or Alpine with shadow
 
 ################################################################################
+[ "$(id -u)" = 0 ] || exit 0
 OLD_GROUP="${DEFAULT_GROUP:-www-data}"
 OLD_USER="${DEFAULT_USER:-www-data}"
 DEFAULT_SHELL="$(type -P nologin)"
