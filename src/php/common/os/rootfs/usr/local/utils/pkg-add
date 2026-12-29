@@ -57,12 +57,8 @@ debian() {
 
 ################################################################################
 if has-cmd apk; then
-    alpine $APK_PACKAGES $packages 2>&1 | while IFS= read -r line || [ -n "$line" ]; do
-        echo "$line" | debug-echo -m
-    done
+    alpine $APK_PACKAGES $packages 2>&1 | debug-echo -m
 fi
 if has-cmd apt; then
-    debian $APT_PACKAGES $packages 2>&1 | while IFS= read -r line || [ -n "$line" ]; do
-        echo "$line" | grep -v ' warning:\|GPG error' | debug-echo -m
-    done
+    debian $APT_PACKAGES $packages 2>&1 | grep -a --line-buffered -v ' warning:\|GPG error' | debug-echo -m
 fi

@@ -58,7 +58,9 @@ hook bootstrap ${s6_suffix:+bootstrap$s6_suffix}
 
 if [ -z "$CACHED_COMPOSER_BIN_DIR" ] && command -v composer &>/dev/null; then
     # A composer error must not stop the container under set -e
-    CACHED_COMPOSER_BIN_DIR="$(composer -d "$app_path" config bin-dir --absolute 2>/dev/null || true):$(composer config bin-dir --global --absolute 2>/dev/null || true)"
+    # The env script computes it: asking Composer here would do the work twice
+    rm -f /run/composer-bin-dir
+    CACHED_COMPOSER_BIN_DIR="$(in-app printenv CACHED_COMPOSER_BIN_DIR || true)"
     export CACHED_COMPOSER_BIN_DIR
 fi
 

@@ -27,8 +27,14 @@ if command -v composer &>/dev/null; then
         else
             export CACHED_COMPOSER_BIN_DIR="$(
                 user_bin=""
-                [ -f "$APP_PATH/composer.json" ] && user_bin="$(composer -d "$APP_PATH" config bin-dir --absolute 2>/dev/null)"
-                global_bin="$(composer config bin-dir --global --absolute 2>/dev/null)"
+                { [ -f "$APP_PATH/composer.json" ] || [ -n "$COMPOSER" ]; } && user_bin="$(composer -d "$APP_PATH" config bin-dir --absolute 2>/dev/null)"
+                # Without a Composer setting the default is known, no need to boot Composer
+                if [ -n "$COMPOSER_HOME" ] && [ -z "$COMPOSER_BIN_DIR$COMPOSER_VENDOR_DIR" ] \
+                    && ! grep -qsE '"(bin|vendor)-dir"' "$COMPOSER_HOME/config.json"; then
+                    global_bin="${COMPOSER_HOME%/}/vendor/bin"
+                else
+                    global_bin="$(composer config bin-dir --global --absolute 2>/dev/null)"
+                fi
                 printf '%s:%s' "$user_bin" "$global_bin"
             )"
             { printf '%s\n' "$CACHED_COMPOSER_BIN_DIR" >/run/composer-bin-dir; } 2>/dev/null

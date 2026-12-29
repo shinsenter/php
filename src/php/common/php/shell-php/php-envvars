@@ -83,6 +83,7 @@ final class DockerPHP
     protected $fpm_settings;
     protected $php_conf_path;
     protected $php_settings;
+    private $loaded = false;
 
     public function __construct(
         $php_env_file  = '',
@@ -99,8 +100,6 @@ final class DockerPHP
             $this->php_conf_path = "/etc/php/conf.d/$php_conf_file";
             $this->fpm_conf_path = "/etc/php/php-fpm.d/$fpm_conf_file";
         }
-
-        $this->build_env_vars();
     }
 
     public function __set($key, $val)
@@ -149,6 +148,7 @@ final class DockerPHP
 
     public function export_envvars($override = false)
     {
+        $this->build_env_vars();
         $this->recreate_env_file();
         $command = "env-default {$this->php_env_file}";
 
@@ -182,6 +182,7 @@ final class DockerPHP
 
     public function write_config($dynamic = false)
     {
+        $this->build_env_vars();
         $defaults = self::PHP_DEFAULTS;
 
         $php_conf = array_merge(['[PHP]'], $this->build_conf($this->php_settings, $defaults, $dynamic), ['']);
@@ -228,6 +229,7 @@ final class DockerPHP
 
     public function list_env()
     {
+        $this->build_env_vars();
         foreach ($this->all_env_vars as $env_key => $env_val) {
             echo "$env_key='$env_val'\n";
         }
@@ -235,6 +237,7 @@ final class DockerPHP
 
     public function dump()
     {
+        $this->build_env_vars();
         dd([
             'php_conf_path' => $this->php_conf_path,
             'fpm_conf_path' => $this->fpm_conf_path,
@@ -343,8 +346,13 @@ final class DockerPHP
         return addcslashes((string) $val, "'");
     }
 
+    // Reads every setting, so only the commands that use them call it
     private function build_env_vars()
     {
+        if ($this->loaded) {
+            return;
+        }
+        $this->loaded       = true;
         $this->php_settings = $this->get_php_ini();
         $this->fpm_settings = $this->get_fpm_ini();
         $this->all_env_vars = [];
