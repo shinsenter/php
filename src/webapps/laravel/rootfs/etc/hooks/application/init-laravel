@@ -13,15 +13,27 @@ fi
 if is-true "$LARAVEL_AUTO_MIGRATION"; then
     LARAVEL_AUTO_MIGRATION_COMMAND="${LARAVEL_AUTO_MIGRATION_COMMAND:-"migrate"}"
     MIGRATION_CMD="artisan $LARAVEL_AUTO_MIGRATION_COMMAND --force -n"
+    ISOLATED=""
 
     if artisan "$LARAVEL_AUTO_MIGRATION_COMMAND" --help | grep -qF -- '--isolated'; then
-        MIGRATION_CMD="$MIGRATION_CMD --isolated"
+        ISOLATED="--isolated"
     fi
 
-    $MIGRATION_CMD $LARAVEL_AUTO_MIGRATION_OPTIONS || true
+    # The lock of --isolated may live in a cache table that a new database
+    # does not have yet, so migrate without it until the first run is done
+    $MIGRATION_CMD $ISOLATED $LARAVEL_AUTO_MIGRATION_OPTIONS ||
+        { [ -n "$ISOLATED" ] && ! artisan migrate:status &>/dev/null &&
+            $MIGRATION_CMD $LARAVEL_AUTO_MIGRATION_OPTIONS; } || true
 fi
 
-artisan storage:link || true
+# existing links are skipped, which is normal on a restart or a shared folder
+artisan storage:link 2>&1 | grep -vE 'link already exists|^[[:space:]]*$' || true
+
+# after migrations and links, so the cache sees the final state
+if is-true "$LARAVEL_AUTO_OPTIMIZE"; then
+    artisan optimize -n $LARAVEL_AUTO_OPTIMIZE_OPTIONS ||
+        debug-echo -w "artisan optimize failed, the app may run without a full cache."
+fi
 
 s6-service queue_worker $(is-true "$LARAVEL_ENABLE_QUEUE_WORKER" && echo enable || echo disable)
 s6-service scheduler    $(is-true "$LARAVEL_ENABLE_SCHEDULER"    && echo enable || echo disable)

@@ -35,6 +35,7 @@ echo 'Configure Laravel'
 [ -z "$DEBUG" ] || set -x; set -e
 
 env-default LARAVEL_AUTO_MIGRATION      '1'
+env-default LARAVEL_AUTO_OPTIMIZE       '0'
 env-default LARAVEL_ENABLE_QUEUE_WORKER '0'
 env-default LARAVEL_ENABLE_SCHEDULER    '1'
 env-default LARAVEL_ENABLE_HORIZON      '0'
