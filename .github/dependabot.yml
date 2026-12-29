@@ -11,7 +11,7 @@ updates:
   - package-ecosystem: github-actions
     directories:
       - /
-      - /.github/actions/registry-login
+      - /.github/actions/*
     schedule:
       interval: weekly
     groups:

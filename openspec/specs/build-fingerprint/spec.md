@@ -42,3 +42,11 @@ After a workflow change `tests/tools/workflow-check.sh` MUST exit 0.
 #### Scenario: Image already up to date
 - **WHEN** the published fingerprint matches
 - **THEN** the image is not built
+
+### Requirement: Newest versions
+
+Actions and upstream images SHALL follow a tag that moves to new releases, not a digest. Where an action has no major tag (`sigstore/cosign-installer`), use the exact latest tag; Dependabot raises it, also inside `.github/actions/*`.
+
+#### Scenario: Scanner asks for a pinned digest
+- **WHEN** a scan suggests pinning an image to a digest
+- **THEN** it is declined, so that rebuilds keep picking up upstream fixes
