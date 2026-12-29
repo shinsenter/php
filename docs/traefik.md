@@ -12,7 +12,7 @@
 
 This page shows a working setup of the web images (`fpm-nginx`, `fpm-apache`, `frankenphp`, `roadrunner`) behind [Traefik](https://traefik.io) v3 with Docker. It lists what each setting does, so you can change it with confidence, and what is verified and what is not.
 
-If you want a tool that sets all of this up for you, see [muken](https://github.com/shinsenter/muken).
+If you want a tool that sets all of this up for you, see [muken](https://github.com/shinsenter/muken) (in development).
 
 - [A working Compose file](#a-working-compose-file)
 - [What each setting does](#what-each-setting-does)

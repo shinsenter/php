@@ -11,10 +11,17 @@ Lightweight images for PHP 5.6 to 8.6, on Debian and Alpine, ready to run.
 
 [![Build all](https://code.shin.company/php/actions/workflows/build-all.yml/badge.svg)](https://code.shin.company/php/actions/workflows/build-all.yml)
 [![Watch updates](https://code.shin.company/php/actions/workflows/watch-updates.yml/badge.svg)](https://code.shin.company/php/actions/workflows/watch-updates.yml)
+[![Docker-Sponsored OSS](https://img.shields.io/badge/Docker-Sponsored_OSS-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/php)
+[![Docker pulls](https://img.shields.io/docker/pulls/shinsenter/php?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/php)
+[![Image size](https://img.shields.io/docker/image-size/shinsenter/php/latest?label=image%20size)](https://hub.docker.com/r/shinsenter/php/tags)
+[![Signed with cosign](https://img.shields.io/badge/signed-cosign-5D3FD3?logo=sigstore&logoColor=white)](https://code.shin.company/php/pkgs/container/php)
+[![GitHub stars](https://img.shields.io/github/stars/shinsenter/php?logo=github)](https://code.shin.company/php)
+[![License](https://img.shields.io/github/license/shinsenter/php)](https://code.shin.company/php/blob/main/LICENSE)
+[![Sponsor](https://img.shields.io/badge/sponsor-GitHub-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter)
 
 
-> [!IMPORTANT]
-> **Sponsors open in 2027.** The project plans to open a sponsors program in 2027. Details will be announced here before it starts. Until then you can already [support the project](#support-the-project) with a donation or a GitHub sponsorship.
+> [!NOTE]
+> **Free and open source.** No paid tiers and no paid services. If these images save you time, you can [support the project](#support-the-project).
 
 ## Introduction
 
@@ -493,7 +500,7 @@ The most used variables are below. Every other setting, with its default, is in 
 
 ## Deploy to your own server
 
-[muken](https://github.com/shinsenter/muken) is a separate command-line tool that deploys these images to a VPS with no downtime and rolls back on a failed health check. It can also create the server and the DNS records (DigitalOcean, Hetzner, Cloudflare). Start with `muken init`. See [docs/muken.md](https://code.shin.company/php/blob/main/docs/muken.md) and the guide in the muken repository.
+[muken](https://github.com/shinsenter/muken) (in development) is a separate command-line tool that deploys these images to a VPS with no downtime and rolls back on a failed health check. It can also create the server and the DNS records (DigitalOcean, Hetzner, Cloudflare). Start with `muken init`. See [docs/muken.md](https://code.shin.company/php/blob/main/docs/muken.md) and the guide in the muken repository.
 
 
 ## About This Project
@@ -503,7 +510,7 @@ The platforms, stable tags, update process and security updates are in [docs/pro
 
 ### Support the project
 
-Keeping these images rebuilt for every PHP release takes work. If they save you time, you can help:
+Keeping these images rebuilt for every PHP release takes work. The images are free for everyone, with or without a donation. If they save you time, you can help:
 
 - ☕ [Donate via PayPal](https://www.paypal.me/shinsenter)
 - 💖 [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
