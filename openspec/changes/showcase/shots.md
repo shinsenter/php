@@ -40,5 +40,14 @@ Set `DISABLE_GREETING=1` in every run. Check that no token, email or private pat
 | `migrate-official.png` | build of the "after" Dockerfile and `php -m` | intl installed |
 | `migrate-serversideup.png` | `docker run` of the matching tag and `curl -I` | served on 80 |
 | `migrate-webdevops.png` | the same with `APP_PATH=/app` | served from `/app/public` |
+| `multi-container-ps.png` | `docker compose up -d --scale queue=3 && sleep 30 && docker compose ps` with the file in production.md, "Web, queue workers and scheduler" | one web, three workers, one scheduler |
+| `multi-container-jobs.png` | dispatch 9 jobs (below), then `docker compose logs queue scheduler \| grep -E 'done\|tick'` | jobs split across workers, one tick a minute |
+
+For `multi-container-jobs.png`, add to the new project an `App\Jobs\Ping` queued job that logs `job N done on <hostname>` to the `stderr` channel, and a `Schedule::call` in `routes/console.php` that logs `tick from <hostname>` every minute. Then run:
+
+```shell
+docker compose exec -e XDG_CONFIG_HOME=/tmp web web-do php artisan tinker \
+    --execute='foreach (range(1,9) as $n) { App\Jobs\Ping::dispatch($n); }'
+```
 
 Non-root and `LARAVEL_AUTO_OPTIMIZE` get their shots after they pass their own checks.

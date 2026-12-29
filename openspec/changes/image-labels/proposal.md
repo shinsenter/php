@@ -39,7 +39,7 @@ Prefix `org.shinsenter.deploy.`, our own namespace like `org.shinsenter.image.ll
 |---|---|---|
 | `http-port` | `80` | web images. `EXPOSE` lists several ports, so it cannot say which |
 | `health-port` | `2020` | web images |
-| `health-path` | `/readyz` | web images; RoadRunner `/health?plugin=http` |
+| `health-path` | `/readyz` | web images |
 | `app-user` | `www-data` | all. The user the application runs as |
 | `app-path` | `/var/www/html` | all |
 | `migrate` | `artisan migrate --force` | `laravel` and its children |

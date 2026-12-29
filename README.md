@@ -265,6 +265,19 @@ docker run -p 80:80 -p 443:443 -p 443:443/udp \
     shinsenter/php:8.6-fpm-nginx
 ```
 
+#### Run as non-root
+
+Root is the default. To run the whole container as another user, give it group `0`:
+
+```shell
+docker run --user 1000:0 -p 80:80 -p 443:443 shinsenter/php:8.6-fpm-nginx
+```
+
+- Your project folder must be writable by that user or by group `0`. The image does not change its owner.
+- `APP_USER`, `APP_GROUP`, `APP_UID` and `APP_GID` are ignored.
+- Cron, SSH, `phpaddmod` and package installs need root. Add them in a derived image. An application that needs `npm` or `git` at first start, such as Laravel for its front-end assets, skips that step.
+- Where ports 80 and 443 are refused, set the sysctl `net.ipv4.ip_unprivileged_port_start=0`.
+
 
 ## Extending the Images
 
@@ -358,11 +371,11 @@ Traefik: see [docs/traefik.md](https://code.shin.company/php/blob/main/docs/trae
 
 Each web image answers health checks on a separate port, `HEALTH_PORT` (default `2020`). The port is not published by default and does not depend on the `Host` header, HTTPS redirects or your app.
 
-| Image | Liveness | Readiness |
+| Image | `/healthz` (liveness) | `/readyz` (readiness) |
 |---|---|---|
-| `fpm-nginx`, `fpm-apache` | `/healthz` (web server only) | `/readyz` (PHP-FPM ping, path set by `PHP_PING_PATH`) |
-| `frankenphp` | `/healthz` | `/readyz` |
-| `roadrunner` | `/health?plugin=http` | `/ready?plugin=http` |
+| `fpm-nginx`, `fpm-apache` | web server only | PHP-FPM ping (path set by `PHP_PING_PATH`) |
+| `frankenphp` | web server only | web server only |
+| `roadrunner` | RoadRunner HTTP plugin | RoadRunner HTTP plugin is ready for requests |
 
 `HEALTH_CHECK_URL` holds the full liveness address inside the container. The images define no `HEALTHCHECK`, because a first start can clone a project or run `composer install`, and nothing answers until it ends. Set a long `start_period` (Docker) or a `startupProbe` (Kubernetes).
 

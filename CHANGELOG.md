@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 
 ## [Unreleased]
+- Run any image as non-root with `--user <uid>:0`. Root stays the default. Cron, SSH and package installs still need root.
 - Security: `su-exec` is no longer setuid. Non-root users cannot switch users with it, and `web-do` and the app commands run as the current user. Use `docker exec -u root` when you need root.
 - Add `shinsenter/rector`: upgrade a mounted PHP project to a newer PHP with Rector, in one step. Run it with `-it` to pick the versions and preview the changes.
 - Fix images built but not published when a run had over 1000 artifacts.
@@ -14,8 +15,13 @@ All notable changes to this project are documented in this file.
 - Drop the Nginx brotli config when Nginx is built without brotli.
 - Remove `systemd` from the Debian trixie and Ubuntu 26.04 images. A Dockerfile that runs `systemctl` or `journalctl` there fails.
 - `shinsenter/dockerfile-x` is now a `scratch` image with no shell. `# syntax=` works as before.
-- `latest` moves to PHP 8.6. The 8.6 images get `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. CodeIgniter, Craft CMS, Hyperf, Mautic, Tempest and Yii stay on 8.5 until their dependencies accept 8.6.
+- `latest` moves to PHP 8.6. The 8.6 images get `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. CodeIgniter, Craft CMS, Hyperf, InvoiceShelf, Mautic, Tempest and Yii stay on 8.5 until their dependencies accept 8.6.
 - `phpaddmod` reports the modules it cannot install and still installs the others. A failed IPE list download now fails the image build.
+- RoadRunner images answer `/healthz` and `/readyz` like the other web images, and `HEALTH_CHECK_URL` points to `/healthz`. The `?plugin=http` URLs still work.
+- Laravel containers no longer log an error when `public/storage` is already linked.
+- Fix Laravel auto migration doing nothing on a new database when the cache store is the database.
+- Fix `/readyz` answering 403 in the Apache images.
+- Add `LARAVEL_AUTO_OPTIMIZE` (default `0`): run `artisan optimize` at every start of the Laravel images.
 - Containers start faster: Composer and PHP boot fewer times, and package installs no longer run three processes per log line.
 
 

@@ -37,7 +37,9 @@ Upstream README, "USER directive": limited support; `fix-attrs`, `logutil-servic
 
 At build, before the squash, `chgrp -R 0` and `chmod -R g+rwX` on:
 
-`/usr/local/etc` `/etc/nginx` `/etc/apache2` `/etc/caddy` `/config/caddy` `/data/caddy` `/var/lib/nginx` `/var/lib/apache2` `/var/log` `/var/lock/apache2` `/run` `/var/local` `/etc/ssl/site` `/.composer`
+`/usr/local/etc` `/etc/nginx` `/etc/apache2` `/etc/caddy` `/config/caddy` `/data/caddy` `/var/lib/nginx` `/var/lib/apache2` `/var/log` `/var/lock/apache2` `/run` `/var/local` `/etc/ssl/site` `/.composer` `/.wp-cli`
+
+`/var/www` and `APP_PATH` get group `0` and `g+rwx` without recursion, so an empty named volume is writable.
 
 - Group only. Do not give these to `www-data` or to everyone: a PHP process in a root container could then rewrite server config or service scripts.
 - `/etc/s6-overlay` stays read-only; non-root does not enable or disable services.
@@ -57,11 +59,12 @@ At build, before the squash, `chgrp -R 0` and `chmod -R g+rwX` on:
 | `web-mkdir` | `mkdir -p`, no `-o`/`-g` |
 | `php-envvars` config | Remove `listen.owner` and `listen.group` |
 | nginx `user`, RoadRunner `server.user`/`group` | Not set |
+| Apache `User`/`Group` | Commented out: Apache rejects a UID with no passwd entry even where it ignores them |
 | Shell profiles, `with-env @` | Skipped |
 | Crontab, SSHD | Skipped with a warning |
 | Runtime `pkg-add`, `phpaddmod` | Fail with a message: build a derived image |
 
-The app volume must be writable by the chosen UID or by group 0. The image does not chown it.
+A mounted app volume must be writable by the chosen UID or by group 0. The image does not chown it at start.
 
 ## Ports, per server
 

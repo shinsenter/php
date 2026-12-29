@@ -33,7 +33,7 @@ Median of 10 on a quiet host: `php -r` through the entrypoint of `php:8.4-cli` f
 | # | Change | Images | Gain | Risk |
 |---|---|---|---|---|
 | 1 | The entrypoint takes `CACHED_COMPOSER_BIN_DIR` from the env script instead of asking Composer again (4 boots become 2) | every image with Composer | about 0.15 s per start | low |
-| 2 | `pkg-add` sends its output through one pipe, not one `echo`, `grep` and `debug-echo` per line | every image, build and start | about 2 s per install | low |
+| 2 | `pkg-add` sends its output through one pipe, not one `echo`, `grep` and `debug-echo` per line | every image, build and start | not reproduced in review | low |
 | 3 | `php-envvars` reads the settings only when a command needs them, so `php_conf` and `fpm_conf` just print a path | every FPM image | two or three runs of 30 to 50 ms | low |
 | 4 | Without `composer.json` and without a global Composer config, use the default paths without booting Composer | cli, fpm, servers and apps | about 0.2 s | medium: custom `bin-dir` or `vendor-dir` |
 

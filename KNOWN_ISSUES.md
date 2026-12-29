@@ -12,11 +12,19 @@ Where an entry says "cause not recorded", the issue thread does not say what was
 
 ### Some modules are not ready for PHP 8.6
 
-The `8.6` images have `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. docker-php-extension-installer (IPE) does not list every module for 8.6 yet, so `phpaddmod` can fail for one that installs on 8.5. `imap` does not build on 8.6, so Mautic stays on 8.5.
+The `8.6` images have `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. docker-php-extension-installer (IPE) does not list every module for 8.6 yet, so `phpaddmod` can fail for one that installs on 8.5. `imap` does not build on 8.6, so Mautic stays on 8.5. InvoiceShelf stays on 8.5: its Laravel `FileSessionHandler` lacks `create_sid()` on 8.6 and every page returns HTTP 500.
 
 - Cause: IPE lacks 8.6 support for the module, and the official `php:8.6` images no longer ship `pecl`.
 - Fix: partial. `phpaddmod` installs `pecl`, and builds `igbinary`, `msgpack` and `yaml` from pinned upstream commits until IPE lists them for 8.6. Other failures are reported by name and no longer stop the rest.
 - Tested: arm64, Debian and Alpine. amd64 and arm/v7 not run.
+
+### `bagisto`, `coolify` and `drupal` do not finish their first-run setup
+
+A new container answers HTTP 500 (`drupal`: 404) because the dependencies are not installed.
+
+- Cause: Composer refuses to install package versions that have security advisories.
+- Fix: not fixed. It depends on the upstream projects.
+- Tested: arm64, `bagisto:latest` and `coolify:latest` as published, `coolify` on PHP 8.6, and a `drupal` 8.5 local build (Drupal 12.0, SA-CORE-2026-020).
 
 ### `hyperf` and `mautic` have no `linux/arm/v7` image
 

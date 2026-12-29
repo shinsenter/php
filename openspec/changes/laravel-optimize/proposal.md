@@ -39,4 +39,11 @@ It applies to `laravel` and the images built on it (`bagisto`, `coolify`, `invoi
 
 ## Checked
 
-On Laravel 13.49.0 in `shinsenter/frankenphp` (PHP 8.4), `php artisan optimize` cached config, events, routes and views. Not yet checked: the hook itself, the `laravel` image (nginx), PHP 8.6, and the images built on it.
+arm64, 2026-12-30.
+
+| Image | Result |
+|---|---|
+| `laravel` (PHP 8.6, newest Laravel) | caches written by the app user, `/` 200, new environment value used after restart, `0` writes no cache, a bad option warns and the app still starts |
+| `statamic` (8.6) | `/` 200 with `0` and `1` |
+| `invoiceshelf` (published, 8.5, hook mounted) | config, events and routes cached, `/installation` 200 |
+| `bagisto`, `coolify` | not provable: first-run setup fails with or without the switch, see `KNOWN_ISSUES.md` |
