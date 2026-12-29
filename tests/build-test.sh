@@ -41,7 +41,8 @@ if [ "$SKIP_BUILD" = "1" ]; then
     exit 0
 fi
 
-if [ -n "${RECURSIVE:-1}" ] && [ -n "$BUILD_FROM_IMAGE" ]; then
+# base-os and base-s6 have no PHP version, so no PHP image to build first
+if [ -n "${RECURSIVE:-1}" ] && [ -n "$BUILD_FROM_IMAGE" ] && [ -n "$PHP_VERSION" ]; then
     deps=""
     case "$BUILD_FROM_IMAGE" in
         */php)              deps="${PHP_VARIANT/-$1/}"; deps="${deps:-cli}" ;;
@@ -64,13 +65,23 @@ if [ -n "${RECURSIVE:-1}" ] && [ -n "$BUILD_FROM_IMAGE" ]; then
     fi
 fi
 
-{
-    if [ "$SKIP_SQUASH" = "1" ]; then
-        command="docker buildx build -f $BUILD_DOCKERFILE $BUILD_CONTEXT"
-    else
-        command="$SQUASH_SCRIPT $BUILD_DOCKERFILE"
+if [ "$SKIP_SQUASH" = "1" ]; then
+    command="docker buildx build -f $BUILD_DOCKERFILE $BUILD_CONTEXT"
+else
+    dockerfile="$BUILD_DOCKERFILE"
+    if [ "$(dirname "$dockerfile")" != "$BUILD_CONTEXT" ]; then
+        dockerfile="$BUILD_CONTEXT/${BUILD_DOCKERFILE##*/}"
+        cp -f "$BUILD_DOCKERFILE" "$dockerfile"
+        trap 'rm -f "$dockerfile"' EXIT
     fi
+    command="$SQUASH_SCRIPT $dockerfile"
+fi
 
+# The pipe to tee hides the exit status, so it goes through a file
+status_file="$(mktemp)"
+
+{
+    status=0
     echo ""
     echo "-------------------------------------------------"
     echo "📦 $BUILD_DATE Build: $BUILD_TAG"
@@ -93,25 +104,17 @@ fi
         --build-arg PHP_VARIANT=$PHP_VARIANT \
         --build-arg PHP_VERSION=$PHP_VERSION \
         --build-arg S6_PATH=$S6_PATH \
-        --build-arg S6_VERSION=$S6_VERSION
-    exit_code=$?
+        --build-arg S6_VERSION=$S6_VERSION || status=$?
+    echo "$status" >"$status_file"
 } 2>&1 | tee "$LOG_DIR/$(date +%Y%m%d)-build-$(slugify "${BUILD_TAG/shinsenter\//}").txt"
+
+exit_code="$(cat "$status_file")"
+rm -f "$status_file"
 
 if [ "$BUILD_CONTEXT" != "$BASE_DIR/src/php" ]; then
     rm -rf "$BUILD_CONTEXT/meta.dockerfile"
 fi
 
-exit $exit_code
+exit "${exit_code:-1}"
 
-# Build examples
-# PLATFORM=amd64 ./tests/build-test.sh '' 'base-os'
-# PLATFORM=amd64 ./tests/build-test.sh 'alpine' 'base-os'
-
-# PLATFORM=amd64 ./tests/build-test.sh '' 'with-nginx' 8.5
-# PLATFORM=amd64 ./tests/build-test.sh 'alpine' 'with-nginx' 8.5
-
-# PLATFORM=amd64 ./tests/build-test.sh '' 'app-laravel' 8.5
-# PLATFORM=amd64 ./tests/build-test.sh 'alpine' 'app-laravel' 8.5
-
-# PLATFORM=amd64 ./tests/build-test.sh '' 'utl-rector' 8.6
-# PLATFORM=amd64 ./tests/build-test.sh 'alpine' 'utl-rector' 8.6
+# Example: PLATFORM=amd64 ./tests/build-test.sh alpine with-nginx 8.5

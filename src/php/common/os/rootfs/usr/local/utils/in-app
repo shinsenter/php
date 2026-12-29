@@ -1,0 +1,3 @@
+#!/usr/bin/env sh
+[ "$#" -eq 0 ] && exit 0
+cd "${WEBHOME:-${APP_PATH:-/var/www/html}}" && exec with-env "$@"

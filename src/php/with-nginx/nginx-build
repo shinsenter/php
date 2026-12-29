@@ -6,18 +6,10 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# Build Nginx $NGINX_VERSION from https://nginx.org with the configure flags of the OS package.
-# It only compiles into /usr/src/nginx and installs nothing.
-# with-nginx/nginx-install.dockerfile runs "make install" when this script succeeds,
-# so a failure stops the image build.
-# Mounted into a RUN step from the build context, not part of any image.
 ################################################################################
 set -e
 echo "Build Nginx $NGINX_VERSION"
 
-# Configure flags of the OS package, without the parts that cannot be rebuilt here:
-# third-party modules, modules that need extra libraries (geoip, image_filter, perl, xslt),
-# options removed from Nginx, and --without-pcre2 (old Alpine packages use PCRE, only PCRE2 is here)
 eval "set -- $(nginx -V 2>&1 | sed -n 's/^configure arguments: //p')"
 [ "$#" -gt 0 ]
 n=$#
@@ -33,17 +25,14 @@ while [ "$n" -gt 0 ]; do
     esac
     set -- "$@" "$arg"
 done
-# Debian leaves --sbin-path to its packaging scripts
 [ -n "$has_sbin" ] || set -- "$@" --sbin-path=/usr/sbin/nginx
 
-# "error_log ... debug" (DEBUG mode) logs nothing without this flag
+# "error_log ... debug" logs nothing without this flag
 case " $* " in
     *" --with-debug "*) ;;
     *) set -- "$@" --with-debug ;;
 esac
 
-# fetch_source <url> <name>: extract a source tarball into the current directory
-# the workflow puts the sources in /tmp/helper_cache
 fetch_source() {
     if [ -f "/tmp/helper_cache/$2" ]; then
         tar -xzf "/tmp/helper_cache/$2" --strip-components=1
@@ -52,18 +41,14 @@ fetch_source() {
     fi
 }
 
-# The brotli module is built in when the OS has the brotli headers.
-# ngx_brotli has no release, so the latest commit of its default branch is used.
+# ngx_brotli has no release: same commit as in build/helpers.sh
 add_brotli() {
     [ -f /usr/include/brotli/encode.h ] || return 1
     mkdir -p /usr/src/nginx/ngx_brotli
-    (cd /usr/src/nginx/ngx_brotli && fetch_source "https://github.com/google/ngx_brotli/archive/HEAD.tar.gz" "ngx_brotli.tar.gz") || return 1
-    # The module only looks for the library in its own deps folder,
-    # so point that folder to the headers of the OS and let the linker find the OS library
+    (cd /usr/src/nginx/ngx_brotli && fetch_source "https://github.com/google/ngx_brotli/archive/53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1.tar.gz" "ngx_brotli.tar.gz") || return 1
     mkdir -p /usr/src/nginx/ngx_brotli/deps/brotli/c
     ln -s /usr/include /usr/src/nginx/ngx_brotli/deps/brotli/c/include
-    # middleware-patch replaces the brotli library on old Alpine,
-    # which leaves the links of brotli-dev pointing to the removed version
+    # middleware-patch breaks the brotli-dev links on old Alpine
     for lib in /usr/lib/libbrotli*.so; do
         [ -e "$lib" ] || [ ! -L "$lib" ] || ln -sf "${lib##*/}.1" "$lib"
     done
@@ -77,10 +62,9 @@ mkdir -p /usr/src/nginx
 cd /usr/src/nginx
 fetch_source "https://nginx.org/download/nginx-$NGINX_VERSION.tar.gz" "nginx-$NGINX_VERSION.tar.gz"
 
-# Modules that the OS package may not have
 extras=""
 
-# HTTP/3: old OS packages do not enable it, and configure refuses it when OpenSSL is too old
+# Configure refuses HTTP/3 when OpenSSL is too old
 case " $* " in
     *" --with-http_v3_module "*) ;;
     *) if ./configure "$@" --with-http_v3_module >/dev/null 2>&1; then extras="--with-http_v3_module"; fi ;;

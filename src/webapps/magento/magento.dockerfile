@@ -34,11 +34,9 @@ RUN <<'EOF'
 echo 'Install PHP extensions'
 [ -z "$DEBUG" ] || set -x; set -e
 
-# Install PHP modules
 phpaddmod ftp soap sodium sockets xsl
 
-# Override nginx config, download retries on errors
-CURL_OPTIONS=-f download https://raw.githubusercontent.com/magento/magento2/2.4/nginx.conf.sample >/etc/nginx/custom.d/magento.conf
+CURL_OPTIONS='-f --no-insecure' download https://raw.githubusercontent.com/magento/magento2/2.4/nginx.conf.sample >/etc/nginx/custom.d/magento.conf
 \rm -f /etc/nginx/custom.d/00-ext-*.conf
 \rm -f /etc/nginx/custom.d/*common.conf
 sed -i 's|MAGE_ROOT|APP_PATH|g' /etc/nginx/custom.d/magento.conf
@@ -47,7 +45,6 @@ if grep -qF -- 'location / {' /etc/nginx/custom.d/magento.conf; then
     sed -i 's#location / {#location @old {#' /etc/nginx/sites-enabled/00-default.conf
 fi
 
-# make aliases
 web-cmd magento 'php "$APP_PATH"/bin/magento'
 
 EOF

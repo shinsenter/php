@@ -6,7 +6,8 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# One-step PHP upgrade with Rector. Settings come from RECTOR_* environment variables, see the README
+# One-step PHP upgrade with Rector.
+# Settings come from RECTOR_* environment variables, see the README
 set -euo pipefail
 
 PROJECT="${RECTOR_PROJECT_PATH:-/app}"
@@ -18,25 +19,22 @@ HELPER="rector-helper"
 
 die() { echo "rector-upgrade: $*" >&2; exit 1; }
 
-# Changes in the git tree. The OS junk files that the host hides with a global ignore do not count
+# Ignore OS junk files that the host hides with a global ignore
 git_changes() {
     git status --porcelain --untracked-files=all | grep -Ev '^\?\? (.*/)?(\.DS_Store|Thumbs\.db|desktop\.ini)$' || true
 }
 
-# Target version: <major>.<minor> from 5.6 to 8.6
 case "$TARGET" in
     5.6|7.[0-4]|8.[0-6]) ;;
     *) die "set RECTOR_TARGET_PHP to <major>.<minor> from 5.6 to 8.6, for example 8.4" ;;
 esac
 
-# What to do with a backup left by an earlier run (no git only): keep it or recreate it
 BACKUP_MODE="${RECTOR_BACKUP_EXISTING:-keep}"
 case "$BACKUP_MODE" in
     keep|recreate) ;;
     *) die "set RECTOR_BACKUP_EXISTING to keep or recreate" ;;
 esac
 
-# Is it a PHP project, and is it older than the target?
 marker="$($HELPER detect "$PROJECT")" || exit 1
 echo "Project: $PROJECT ($marker)"
 
@@ -49,7 +47,6 @@ if ! is-true "${RECTOR_FORCE:-0}"; then
     esac
 fi
 
-# Raise require.php of composer.json to the target after the run, unless RECTOR_UPDATE_COMPOSER=0
 composer_bump=0
 if is-true "${RECTOR_UPDATE_COMPOSER:-1}"; then
     rc=0
@@ -57,7 +54,6 @@ if is-true "${RECTOR_UPDATE_COMPOSER:-1}"; then
     [ "$rc" = 1 ] && composer_bump=1
 fi
 
-# Config: rector.php of the project, else a generated one
 CONFIG="$PROJECT/rector.php"
 if [ ! -f "$CONFIG" ]; then
     CONFIG="$(mktemp -d)/rector.php"
@@ -65,8 +61,7 @@ if [ ! -f "$CONFIG" ]; then
 fi
 echo "Config: $CONFIG"
 
-# Git: a clean tree and a new branch. Without git the originals are backed up before the change
-# safe.directory counts only from a config file, not from -c or GIT_CONFIG_COUNT
+# safe.directory counts only from a config file
 GIT_CONFIG_GLOBAL="$(mktemp)"
 printf '[safe]\ndirectory = *\n' >"$GIT_CONFIG_GLOBAL"
 export GIT_CONFIG_GLOBAL
@@ -83,7 +78,6 @@ if [ "$USE_GIT" = 1 ]; then
     git checkout -q -b "$BRANCH"
     echo "Branch: $BRANCH"
 
-    # Keep the report folder out of git when it is inside the project
     case "$(realpath "$REPORT")/" in
         "$(realpath "$PROJECT")"/*)
             exclude="$(git rev-parse --git-path info/exclude)"
@@ -95,14 +89,13 @@ else
     echo "WARN: $PROJECT is not a git repository, running in place. Originals are saved in $REPORT/backup." >&2
 fi
 
-# Rector options: process, config, memory limit and the extra flags of the user
 args=(process --config="$CONFIG" --no-progress-bar --no-ansi)
 [ -n "${RECTOR_MEMORY_LIMIT:-}" ] && args+=(--memory-limit="$RECTOR_MEMORY_LIMIT")
 # shellcheck disable=SC2206
 args+=(${RECTOR_ARGS:-})
 $RECTOR --version | tee "$REPORT/rector-version.txt"
 
-# Dry run first: the diff and the JSON result go to the report folder (exit 2 means changes found)
+# Exit 2 means changes found
 changes=0
 for format in console json; do
     rc=0
@@ -110,7 +103,6 @@ for format in console json; do
     case "$rc" in 0) ;; 2) changes=1 ;; *) die "Rector failed with exit code $rc, see $REPORT" ;; esac
 done
 
-# No git: save the original of every file that Rector will change, and a script to put them back
 files=""
 if [ "$USE_GIT" = 0 ] && { [ "$changes" = 1 ] || [ "$composer_bump" = 1 ]; }; then
     backup="$REPORT/backup"
@@ -124,7 +116,6 @@ if [ "$USE_GIT" = 0 ] && { [ "$changes" = 1 ] || [ "$composer_bump" = 1 ]; }; th
     fi
     if [ "$composer_bump" = 1 ]; then files="${files:+$files$'\n'}composer.json"; fi
     while IFS= read -r file; do
-        # An original saved by an earlier run stays as it is
         [ -e "$backup/files/$file" ] && continue
         mkdir -p "$backup/files/$(dirname "$file")"
         cp -p "$PROJECT/$file" "$backup/files/$file"
@@ -132,7 +123,8 @@ if [ "$USE_GIT" = 0 ] && { [ "$changes" = 1 ] || [ "$composer_bump" = 1 ]; }; th
 
     cat >"$backup/restore" <<'RESTORE'
 #!/bin/sh
-# Put the saved files back. Usage: restore [project-folder] (default: two levels above this folder)
+# Put the saved files back.
+# Usage: restore [project-folder] (default: two levels above this folder)
 here="$(cd "$(dirname "$0")" && pwd)"
 project="${1:-$(cd "$here/../.." && pwd)}"
 cd "$here/files" || exit 1
@@ -145,7 +137,6 @@ RESTORE
     chmod +x "$backup/restore"
 fi
 
-# Apply the changes
 rc=0
 $RECTOR "${args[@]}" >"$REPORT/rector-apply.log" || rc=$?
 [ "$rc" -eq 0 ] || { echo "rector-upgrade: Rector failed with exit code $rc, see $REPORT" >&2; exit "$rc"; }

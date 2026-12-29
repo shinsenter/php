@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+has-cmd dpkg-query || exit 0
+
+debug-echo "Remove toolchain leftovers."
+
+installed() {
+    dpkg-query -Wf '${db:Status-Status} ${Package}\n' "$@" 2>/dev/null \
+        | awk '$1 == "installed" {print $2}' | tr '\n' ' '
+}
+
+# Remove a group only when apt takes nothing else with it,
+# or removing perl removes Apache
+safe() {
+    local extra
+    extra="$(apt-get -s --purge remove "$@" 2>&1 | awk '/^Purg/ {print $2}' \
+        | grep -vxF -f <(printf '%s\n' "$@") | tr '\n' ' ' || true)"
+    [ -z "$extra" ] && return 0
+    debug-echo -w "Keep: removing it would also remove $extra"
+    return 1
+}
+
+toolchain="$(installed \
+    'binutils*' libbinutils libctf0 libctf-nobfd0 libsframe1 libgprofng0 libjansson4 \
+    'libasan*' 'libtsan*' libhwasan0 liblsan0 libubsan1 libitm1 libgomp1 libcc1-0 \
+    'libisl*' libmpc3 libmpfr6 libc-dev-bin m4 patch pkgconf rpcsvc-proto)"
+perl_group="$(installed perl 'libperl5*' 'perl-modules-*' libdpkg-perl)"
+
+leftovers=""
+for group in "$toolchain" "$perl_group"; do
+    [ -n "$group" ] || continue
+    if safe $group; then leftovers="$leftovers $group"; fi
+done
+
+[ -z "$leftovers" ] || APT_PACKAGES="$leftovers" exec pkg-del

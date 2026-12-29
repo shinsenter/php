@@ -1,3 +1,0 @@
-#!/usr/bin/env sh
-# Falls back to old $WEBHOME if it is set
-echo "${WEBHOME:-${APP_PATH:=/var/www/html}}"

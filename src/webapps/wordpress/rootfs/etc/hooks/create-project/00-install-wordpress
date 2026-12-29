@@ -2,7 +2,7 @@
 source=https://raw.githubusercontent.com/docker-library/wordpress/master/wp-config-docker.php
 
 debug-echo -i "Install Wordpress to $APP_PATH."
-# wp runs as the web user, and an existing project folder can still belong to root
+# An existing project folder can belong to root
 web-chown fix "$APP_PATH" "$WP_CLI_DIR" "$WP_CLI_CACHE_DIR" "$WP_CLI_PACKAGES_DIR"
 
 cd "$APP_PATH"
@@ -15,13 +15,5 @@ if [ -f "$APP_PATH/wp-config-sample.php" ]; then
 fi
 
 php -r "copy('$source', '$APP_PATH/wp-config-sample.php');"
-
-# wp core install \
-#     --url=${WORDPRESS_URL:-localhost} \
-#     --title=${WORDPRESS_TITLE:-New Website} \
-#     --admin_user=${WORDPRESS_ADMIN_USER:-admin} \
-#     --admin_password=${WORDPRESS_ADMIN_PASSWORD:-admin} \
-#     --admin_email=${WORDPRESS_ADMIN_EMAIL:-admin@localhost} \
-#     --skip-email --quiet
 
 debug-echo -s "Wordpress $(wp core version) is downloaded to $APP_PATH."

@@ -36,8 +36,7 @@ RUN <<'EOF'
 echo 'Find the latest PrestaShop release'
 [ -z "$DEBUG" ] || set -x; set -e
 
-# The API lists releases newest first and mixes in release candidates, so take the first stable one
-url="$(download https://api.prestashop-project.org/prestashop | php -r '
+url="$(CURL_OPTIONS='-f --no-insecure' download https://api.prestashop-project.org/prestashop | php -r '
 foreach (json_decode(stream_get_contents(STDIN), true) as $release) {
     if ($release["stability"] === "stable") {
         echo $release["zip_download_url"];
@@ -46,7 +45,7 @@ foreach (json_decode(stream_get_contents(STDIN), true) as $release) {
 }')"
 [ -n "$url" ] || { echo 'No PrestaShop download URL'; exit 1; }
 
-# The zip holds prestashop.zip, which hook post-create-project unpacks
+# The zip holds prestashop.zip, unpacked by hook post-create-project
 env-default INITIAL_PROJECT "$url"
 EOF
 

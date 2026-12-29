@@ -1,8 +1,0 @@
-#!/usr/bin/env sh
-target="$DOCUMENT_ROOT"
-
-# Check if the document root is an existing absolute path
-case "$target" in
-    /*) [ -d "$target" ] && { realpath -mqs "$target"; exit 0; } ;;
-esac
-realpath -mqs "$(app-path)/$target"

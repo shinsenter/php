@@ -26,7 +26,14 @@ ADD --link ./rootfs/ /
 ################################################################################
 # https://docs.invoiceshelf.com/install/manual.html
 ENV LARAVEL_ENABLE_SCHEDULER=1
-RUN env-default INITIAL_PROJECT "$(download https://api.github.com/repos/InvoiceShelf/InvoiceShelf/releases/latest | grep "browser_download_url.*InvoiceShelf.*zip" | cut -d \" -f 4)"
+RUN <<'EOF'
+[ -z "$DEBUG" ] || set -x; set -e
+
+# Fail the build instead of publishing an image with a broken INITIAL_PROJECT
+url="$(CURL_OPTIONS='-f --no-insecure' download https://api.github.com/repos/InvoiceShelf/InvoiceShelf/releases/latest | grep "browser_download_url.*InvoiceShelf.*zip" | cut -d \" -f 4)"
+[ -n "$url" ] || { echo 'No InvoiceShelf download URL'; exit 1; }
+env-default INITIAL_PROJECT "$url"
+EOF
 
 ################################################################################
 INCLUDE ./meta

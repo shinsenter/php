@@ -2,6 +2,8 @@
 
 ♻️ (PHP) Upgrade your project to a newer PHP version with Rector, in one step
 
+_Production-ready PHP. Pull, code, ship - no Dockerfile homework._
+
 - Docker Hub: https://hub.docker.com/r/shinsenter/rector
 - GitHub Packages: https://code.shin.company/php/pkgs/container/rector
 - Main documentation (all environment variables, PHP extensions, hooks, cron): [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
@@ -61,17 +63,17 @@ Set them with `-e NAME=value`.
 | Variable | What it does | Default |
 |---|---|---|
 | `RECTOR_TARGET_PHP` | PHP version to upgrade to, `<major>.<minor>` from 5.6 to 8.6. Required. | not set |
-| `RECTOR_PROJECT_PATH` | Folder of your project inside the container. | `/app` |
-| `RECTOR_BRANCH` | Name of the new branch. | `migration-to-php-<version>` |
-| `RECTOR_ALLOW_DIRTY` | `1` runs on a working tree with uncommitted changes. | `0` |
+| `RECTOR_PROJECT_PATH` | Folder of your project inside the container | `/app` |
+| `RECTOR_BRANCH` | Name of the new branch | `migration-to-php-<version>` |
+| `RECTOR_ALLOW_DIRTY` | `1` runs on a working tree with uncommitted changes | `0` |
 | `RECTOR_UPDATE_COMPOSER` | `0` leaves `composer.json` alone. By default `require.php` becomes `^<version>` when it allows an older PHP. | `1` |
-| `RECTOR_FORCE` | `1` skips the check "project already requires this PHP version". | `0` |
+| `RECTOR_FORCE` | `1` skips the check "project already requires this PHP version" | `0` |
 | `RECTOR_PATHS` | Folders or files to upgrade, comma-separated, relative to the project. Default config only. | existing folders among `app`, `src`, `lib`, `config`, `public`, `tests`; the project root when none exist |
 | `RECTOR_SKIP` | Folders or files to skip, comma-separated, relative to the project. Default config only. | `vendor`, `node_modules` |
 | `RECTOR_ARGS` | Extra flags for `rector process`, for example `--debug`. Split on spaces. | not set |
-| `RECTOR_MEMORY_LIMIT` | Rector memory limit, for example `2G`. | Rector default |
+| `RECTOR_MEMORY_LIMIT` | Rector memory limit, for example `2G` | Rector default |
 | `RECTOR_BACKUP_EXISTING` | No git only. A backup from an earlier run exists: `keep` leaves the originals it holds, `recreate` deletes it and saves the files again from the working folder. | `keep` |
-| `RECTOR_REPORT_DIR` | Where the reports are saved. | `<project>/.rector-report` |
+| `RECTOR_REPORT_DIR` | Where the reports are saved | `<project>/.rector-report` |
 
 The report folder is added to `.git/info/exclude`, so `git status` shows only the upgrade.
 
@@ -124,10 +126,10 @@ After a run, `.rector-report/` holds:
 
 | File | Content |
 |---|---|
-| `rector-version.txt` | The Rector version that ran. |
-| `rector.diff` | The planned changes as a diff, from the dry run. |
-| `rector.json` | The same result as JSON, for tools. |
-| `rector-apply.log` | The output of the run that changed your files. |
+| `rector-version.txt` | The Rector version that ran |
+| `rector.diff` | The planned changes as a diff, from the dry run |
+| `rector.json` | The same result as JSON, for tools |
+| `rector-apply.log` | The output of the run that changed your files |
 
 `composer.json` is changed in place, so its format stays. Only `require.php` changes. `require-dev`, `config.platform.php` and `composer.lock` are not touched: run `composer update` yourself and check that your packages support the new PHP.
 
@@ -137,8 +139,8 @@ Exit codes:
 
 | Code | Meaning |
 |---|---|
-| `0` | Done, or nothing to upgrade. |
-| `1` | Stopped before changing anything: wrong version, not a PHP project, dirty tree, branch exists, or the list of files to back up is missing. |
+| `0` | Done, or nothing to upgrade |
+| `1` | Stopped before changing anything: wrong version, not a PHP project, dirty tree, branch exists, or the list of files to back up is missing |
 | other | Rector failed. The branch and files stay as they are, so you can look at them. |
 
 
@@ -187,16 +189,16 @@ To run it again on the same project, delete the old branch first, because its na
 
 | Message | What to do |
 |---|---|
-| `set RECTOR_TARGET_PHP to <major>.<minor>` | Pass `-e RECTOR_TARGET_PHP=8.6`. |
+| `set RECTOR_TARGET_PHP to <major>.<minor>` | Pass `-e RECTOR_TARGET_PHP=8.6` |
 | `is not a PHP project` | The mount is wrong or points to the wrong level of a monorepo. Check the `-v` path. |
-| `RECTOR_PATHS has no PHP files` | A folder in `RECTOR_PATHS` is empty or does not exist. |
+| `RECTOR_PATHS has no PHP files` | A folder in `RECTOR_PATHS` is empty or does not exist |
 | `nothing to upgrade` | `composer.json` already requires this version or higher. Set `RECTOR_FORCE=1` to run anyway. |
 | `cannot read the PHP version` (warning) | There is no `require.php` in `composer.json`, or the constraint has no lower bound. The run goes on. |
 | `is not a git repository` (warning) | The run goes on in place, with a backup. See "No git". |
 | `cannot list the files to back up` | Rector found changes but the container could not read which files. Nothing was changed. Open `.rector-report/rector.diff` and report it. |
-| `uncommitted changes found` | Commit or stash, or set `RECTOR_ALLOW_DIRTY=1`. |
-| `branch ... already exists` | Delete the old branch or set `RECTOR_BRANCH`. |
-| Rector runs out of memory | Raise `RECTOR_MEMORY_LIMIT`. |
+| `uncommitted changes found` | Commit or stash, or set `RECTOR_ALLOW_DIRTY=1` |
+| `branch ... already exists` | Delete the old branch or set `RECTOR_BRANCH` |
+| Rector runs out of memory | Raise `RECTOR_MEMORY_LIMIT` |
 
 What the image does not do: change `composer.lock` or the other packages, run your tests, fix problems that Rector has no rule for, commit or push. Review the diff and run your tests before you merge.
 

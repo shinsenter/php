@@ -8,7 +8,8 @@
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
 # Helper of rector-upgrade. Usage: rector-helper detect|constraint|bump|files|config ...
-# The syntax stays valid from PHP 5.6 up: no scalar types, no arrow functions, no match.
+# The syntax stays valid from PHP 5.6 up:
+# no scalar types, no arrow functions, no match.
 
 // Print an error and return the exit code 1
 function fail($message)
@@ -101,7 +102,8 @@ function cmd_detect($project)
     );
 }
 
-// Lowest PHP version that a composer constraint allows, or null when it has no lower bound
+// Lowest PHP version that a composer constraint allows,
+// or null when it has no lower bound
 function lower_bound($constraint)
 {
     $min = null;
@@ -134,7 +136,8 @@ function lower_bound($constraint)
     return $min;
 }
 
-// Exit 0 when require.php is at or above the target, 1 when below, 2 when unknown
+// Exit 0 when require.php is at or above the target,
+// 1 when below, 2 when unknown
 function cmd_constraint($file, $target)
 {
     $json       = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
@@ -149,7 +152,8 @@ function cmd_constraint($file, $target)
     return version_compare($low, "$target.0", '>=') ? 0 : 1;
 }
 
-// Set require.php to ^<target> in place, so the rest of the file keeps its format
+// Set require.php to ^<target> in place,
+// so the rest of the file keeps its format
 function cmd_bump($file, $target)
 {
     $raw     = (string) file_get_contents($file);
@@ -171,7 +175,8 @@ function cmd_bump($file, $target)
     return 0;
 }
 
-// Print the files Rector will change, relative to the project: from the JSON result, else from the diff
+// Print the files Rector will change, relative to the project:
+// from the JSON result, else from the diff
 function cmd_files($json, $diff, $project)
 {
     $data  = is_file($json) ? json_decode((string) file_get_contents($json), true) : null;
@@ -195,22 +200,26 @@ function cmd_files($json, $diff, $project)
     return 0;
 }
 
-// The default Rector config. The nowdoc end marker stays in column 0, older PHP needs that
+// The default Rector config.
+// The nowdoc end marker stays in column 0, older PHP needs that
 function config_template()
 {
     return <<<'PHP'
 <?php
 use Rector\Config\RectorConfig;
 
-// SafeDeclareStrictTypesRector is skipped: strict_types changes how PHP checks types at run time
-// withPhpVersion tells Rector the project is already on the target, or it skips the rules of that version
+// SafeDeclareStrictTypesRector is skipped:
+// strict_types changes how PHP checks types at run time.
+// withPhpVersion tells Rector the project is already on the target,
+// or it skips the rules of that version
 $builder = RectorConfig::configure()
     ->withPaths(__PATHS__)
     ->withPhpVersion(__VERSION_ID__)
     ->withSkip(array_merge(__SKIP__, [Rector\TypeDeclaration\Rector\StmtsAwareInterface\SafeDeclareStrictTypesRector::class]))
     ->withPreparedSets(deadCode: true, codeQuality: true);
 
-// withPhpSets takes one php<MajorMinor> flag per version and adds every set up to it.
+// withPhpSets takes one php<MajorMinor> flag per version
+// and adds every set up to it.
 // Use the target, or the highest flag this Rector knows.
 $known = [];
 foreach ((new ReflectionMethod($builder, 'withPhpSets'))->getParameters() as $param) {

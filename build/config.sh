@@ -141,7 +141,6 @@ yii:server=apache
 # Functions
 ################################################################################
 
-# Build platforms of an OS
 set_platforms() {
     case "$1" in
         ubuntu)        echo "linux/amd64,linux/arm/v7,linux/arm64/v8,linux/ppc64le,linux/s390x" ;;
@@ -150,7 +149,6 @@ set_platforms() {
     esac
 }
 
-# Apply the rules of APP_RULES (above) and the server choice to the build variables of an app
 apply_app_rules() {
     app="$1"
     rules=$(printf '%s\n' "$APP_RULES" | awk -F: -v a="$app" '$1==a {sub($1":",""); print}')
@@ -162,7 +160,7 @@ apply_app_rules() {
             latest)   LATEST_PHP="$val" ;;
             base)
                 BUILD_FROM_IMAGE="$DEFAULT_REPO/$val"; USE_SERVER="" PREFER_SERVER=""
-                # Below the minimum of its base app nothing rebuilds the base, so the app would sit on a stale one
+                # Below the base app minimum nothing rebuilds the base
                 base_min="$(printf '%s\n' "$APP_RULES" | sed -n "s/^$val:.*min=\([0-9.]*\).*/\1/p")"
                 if [ -n "$base_min" ] && verlt "$PHP_VERSION" "$base_min"; then SKIP_BUILD=1; fi
                 ;;
@@ -173,7 +171,6 @@ apply_app_rules() {
         esac
     done
 
-    # Override the default server variant
     case "${PREFER_SERVER:-$USE_SERVER}" in
         httpd|apache*)
             PREFER_SERVER="apache"
@@ -194,7 +191,6 @@ apply_app_rules() {
         *) PREFER_SERVER="" ;;
     esac
 
-    # Exception for hyperf, spiral
     case "$app" in
         hyperf)
             if verlte "8.3" "$PHP_VERSION"; then
@@ -207,13 +203,10 @@ apply_app_rules() {
     esac
 }
 
-# A value that never matches the previous run, for a lookup that failed
 unknown_now() {
     echo "unknown-$(date +%s)"
 }
 
-# Resolve a "latest" version into the variable $1 from the newest tag of the GitHub repo $2
-# Usage: resolve_latest <variable> <owner/repo> <name for the error message>
 resolve_latest() {
     local version
     version="$(get_github_latest_tag "$2" 1)"
@@ -224,9 +217,7 @@ resolve_latest() {
     printf -v "$1" '%s' "$version"
 }
 
-# Digest of an upstream image tag into the variable $1, or unknown-<time> when the lookup fails.
-# A tag that Docker Hub reports as missing skips the build, with no extra request on a normal run.
-# Usage: upstream_digest <variable> <namespace/repo> <tag>
+# A tag that Docker Hub reports as missing skips the build
 upstream_digest() {
     local digest
     if ! digest="$(get_dockerhub_tag_digest "$2" "$3")"; then
@@ -239,7 +230,6 @@ upstream_digest() {
     printf -v "$1" '%s' "$digest"
 }
 
-# Build tags: expand_tags adds a tag for each tag that matches, add_tag appends tags
 expand_tags() {
     local find="$1" add="$2" exclude="${3:-dummy}" out=""
     for item in ${BUILD_TAGS//,/ }; do
@@ -257,7 +247,6 @@ add_tag() {
     done
 }
 
-# Add the tag $1 of this image, and the tag $2 too when this is the latest PHP version
 add_tag_latest() {
     add_tag "$BUILD_NAME:$1"
     if [ "$PHP_VERSION" = "$LATEST_PHP" ]; then
@@ -265,7 +254,6 @@ add_tag_latest() {
     fi
 }
 
-# Add one entry to the fingerprint source
 add_cache_key() {
     BUILD_CACHE_KEY="$BUILD_CACHE_KEY/($1)"
 }
@@ -328,7 +316,6 @@ SKIP_SQUASH="${SKIP_SQUASH:-0}"
 UPDATE_README=0
 
 PREFIX="${APP#app-}"
-# app-* (webapps) and utl-* (utilities) are built FROM another image of this project
 IS_APP=0
 IS_SERVER=0
 case "$APP" in
@@ -347,7 +334,6 @@ fi
 [ "$DEBUG" = "1" ] && SKIP_BUILD=1
 
 ################################################################################
-# Initialize build variables
 ################################################################################
 case "$APP" in
     base-os)
@@ -355,7 +341,7 @@ case "$APP" in
         IPE_VERSION=
         COMPOSER_VERSION=
         BUILD_NAME="$DEFAULT_REPO/$OS_BASE-s6"
-        BUILD_DOCKERFILE="$BASE_DIR/src/php/base-os.dockerfile"
+        BUILD_DOCKERFILE="$BASE_DIR/src/php/base-os/base-os.dockerfile"
         BUILD_PLATFORM="$(set_platforms "$OS_BASE")"
         ;;
     base-s6)
@@ -366,7 +352,7 @@ case "$APP" in
             IPE_VERSION=
             COMPOSER_VERSION=
             BUILD_NAME="$DEFAULT_REPO/s6-overlay"
-            BUILD_DOCKERFILE="$BASE_DIR/src/php/base-s6.dockerfile"
+            BUILD_DOCKERFILE="$BASE_DIR/src/php/base-s6/base-s6.dockerfile"
             BUILD_PLATFORM="$(set_platforms alpine)"
         else
             SKIP_BUILD=1
@@ -375,14 +361,14 @@ case "$APP" in
     with-apache)
         PREFIX="fpm-apache"
         BUILD_NAME="$DEFAULT_REPO/phpfpm-apache"
-        BUILD_DOCKERFILE="$BASE_DIR/src/php/with-apache.dockerfile"
+        BUILD_DOCKERFILE="$BASE_DIR/src/php/with-apache/with-apache.dockerfile"
         PHP_VARIANT="fpm$SUFFIX"
         ALLOW_RC=1
         ;;
     with-nginx)
         PREFIX="fpm-nginx"
         BUILD_NAME="$DEFAULT_REPO/phpfpm-nginx"
-        BUILD_DOCKERFILE="$BASE_DIR/src/php/with-nginx.dockerfile"
+        BUILD_DOCKERFILE="$BASE_DIR/src/php/with-nginx/with-nginx.dockerfile"
         PHP_VARIANT="fpm$SUFFIX"
         ALLOW_RC=1
         ;;
@@ -391,11 +377,10 @@ case "$APP" in
         PREFIX="frankenphp"
         BUILD_NAME="$DEFAULT_REPO/frankenphp"
         BUILD_SOURCE_IMAGE="dunglas/frankenphp:1-php$PHP_VERSION$SUFFIX"
-        BUILD_DOCKERFILE="$BASE_DIR/src/php/with-f8p.dockerfile"
+        BUILD_DOCKERFILE="$BASE_DIR/src/php/with-f8p/with-f8p.dockerfile"
         upstream_digest F8P_SHA "dunglas/frankenphp" "1-php$PHP_VERSION$SUFFIX"
         BUILD_CACHE_KEY="(frankenphp@$F8P_SHA)"
         PHP_VARIANT="zts$SUFFIX"
-        # The cli image is already ZTS from PHP 8.6
         verlte 8.6 "$PHP_VERSION" && PHP_VARIANT="cli$SUFFIX"
         ALLOW_RC=1
         ;;
@@ -403,14 +388,13 @@ case "$APP" in
         verlt "$PHP_VERSION" "8.0" && SKIP_BUILD=1
         PREFIX="roadrunner"
         BUILD_NAME="$DEFAULT_REPO/roadrunner"
-        BUILD_DOCKERFILE="$BASE_DIR/src/php/with-roadrunner.dockerfile"
+        BUILD_DOCKERFILE="$BASE_DIR/src/php/with-roadrunner/with-roadrunner.dockerfile"
         PHP_VARIANT="cli$SUFFIX"
         BUILD_PLATFORM="linux/amd64,linux/arm64"
         BUILD_CACHE_KEY="(roadrunner@$(get_github_latest_tag "roadrunner-server/roadrunner" | head -c19))"
         ALLOW_RC=1
         ;;
     app-*|utl-*)
-        # app-<name> lives in src/webapps, utl-<name> (a utility on top of cli) in src/utilities
         APP_NAME="${APP#*-}"
         APP_DIR=webapps
         [ "${APP#utl-}" = "$APP" ] || APP_DIR=utilities
@@ -418,7 +402,6 @@ case "$APP" in
         BUILD_DOCKERFILE="$BASE_DIR/src/$APP_DIR/$APP_NAME/$APP_NAME.dockerfile"
         PHP_VARIANT="fpm$SUFFIX"
         apply_app_rules "$APP_NAME"
-        # Parent tag: shinsenter/php uses <version>-cli, the server images use php<version>
         PARENT_TAG="${BUILD_TAG_PREFIX}php${PHP_VERSION%-rc}${SUFFIX}"
         [ "$BUILD_FROM_IMAGE" = "$DEFAULT_BUILD_NAME" ] && PARENT_TAG="${BUILD_TAG_PREFIX}${PHP_VERSION%-rc}-cli${SUFFIX}"
         BUILD_CACHE_KEY="($BUILD_FROM_IMAGE@$(get_dockerhub_tag_digest_or_now "$BUILD_FROM_IMAGE" "$PARENT_TAG"))"
@@ -426,30 +409,25 @@ case "$APP" in
     *)
         S6_VERSION=
         BUILD_FROM_IMAGE=php
-        BUILD_DOCKERFILE="$BASE_DIR/src/php/base-php.dockerfile"
+        BUILD_DOCKERFILE="$BASE_DIR/src/php/base-php/base-php.dockerfile"
         PHP_VARIANT="$APP$SUFFIX"
         ALLOW_RC=1
-        # The official images are ZTS from PHP 8.6 and have no zts variant: the cli image gets the zts tags
         [ "$APP" = "zts" ] && verlte 8.6 "$PHP_VERSION" && SKIP_BUILD=1
         ;;
 esac
 
 ################################################################################
-# Skip build checks
 ################################################################################
-# Skip build if the latest supported PHP version is less than the build version
 if [ "$ALLOW_RC" != "1" ]; then
     verlt "$LATEST_PHP" "$PHP_VERSION" && SKIP_BUILD=1
 fi
 
-# Skip build if there is no Alpine image for this PHP version
 if [ -n "$PHP_VERSION" ] && ! has_alpine_php "$PHP_VERSION" && [ "$OS_BASE" = "alpine" ]; then
     BUILD_DOCKERFILE=
     SKIP_BUILD=1
 fi
 
 ################################################################################
-# Lazy load the latest meta versions when necessary
 ################################################################################
 if [ "$SKIP_BUILD" != "1" ]; then
     [ "$COMPOSER_VERSION" != "latest" ] || resolve_latest COMPOSER_VERSION "composer/composer" "Composer"
@@ -460,18 +438,15 @@ if [ "$SKIP_BUILD" != "1" ]; then
         S6_VERSION="$LATEST_S6"
     fi
 
-    # Nginx, built from source in with-nginx (see src/php/with-nginx/nginx-build)
     if [ "$APP" = "with-nginx" ]; then
         NGINX_VERSION="$(resolve_nginx_version "$NGINX_VERSION")"
     fi
 
-    # Apache, built from source in with-apache (see src/php/with-apache/apache-build)
     if [ "$APP" = "with-apache" ]; then
         APACHE_VERSION="$(resolve_apache_version "$APACHE_VERSION")"
     fi
 
-    # Modules that IPE does not support on this PHP version, skipped in src/php/common/php-extensions.dockerfile
-    if [ "$BUILD_DOCKERFILE" = "$BASE_DIR/src/php/base-php.dockerfile" ]; then
+    if [ "$BUILD_DOCKERFILE" = "$BASE_DIR/src/php/base-php/base-php.dockerfile" ]; then
         PHP_SKIP_MODULES="$(get_php_skip_modules "${PHP_VERSION%-rc}" | tr '\n' ' ' | sed 's/ $//')"
     fi
 fi
@@ -479,7 +454,6 @@ fi
 ################################################################################
 # Generate build tags
 ################################################################################
-# Tags by PHP version, app and variant
 if [ -n "$PHP_VERSION" ]; then
     if [ "$BUILD_NAME" = "$DEFAULT_BUILD_NAME" ]; then
         add_tag_latest "$PHP_VERSION-$PREFIX$SUFFIX" "$PREFIX$SUFFIX"
@@ -488,7 +462,6 @@ if [ -n "$PHP_VERSION" ]; then
             add_tag_latest "$PHP_VERSION$SUFFIX" "latest$SUFFIX"
         fi
 
-        # The official images are ZTS from PHP 8.6, so cli is also the zts image
         if [ "$PREFIX" = "cli" ] && verlte 8.6 "$PHP_VERSION"; then
             add_tag_latest "$PHP_VERSION-zts$SUFFIX" "zts$SUFFIX"
         fi
@@ -512,11 +485,9 @@ if [ -n "$PHP_VERSION" ]; then
             add_tag_latest "php$PHP_VERSION$SUFFIX" "latest$SUFFIX"
         fi
         SERVER_SUFFIX="${PREFER_SERVER:+-$PREFER_SERVER}"
-        # An app without a server (rector) has no extra tag
         [ -z "$SERVER_SUFFIX" ] || add_tag "$BUILD_NAME:php$PHP_VERSION$SERVER_SUFFIX$SUFFIX"
     fi
 
-    # Alias major versions
     case "$PHP_VERSION" in
         5.6|7.4|"$LATEST_PHP")
             major=${PHP_VERSION%%.*}
@@ -530,10 +501,8 @@ else
     add_tag "$BUILD_NAME:s6-$S6_VERSION" "$BUILD_NAME:latest"
 fi
 
-# Remove alpha or rc versions from build tags
 BUILD_TAGS="${BUILD_TAGS//-rc/}"
 
-# Apply tag prefix for development branch
 if [ -n "$BUILD_TAG_PREFIX" ]; then
     BUILD_TAGS="${BUILD_TAGS//:/:$BUILD_TAG_PREFIX}"
     [ "$BUILD_FROM_IMAGE" != "$BASE_REPO" ] && BUILD_FROM_IMAGE="${BUILD_FROM_IMAGE//:/:$BUILD_TAG_PREFIX}"
@@ -553,7 +522,7 @@ fi
 unset suffix SERVER_SUFFIX major unique_id
 
 ################################################################################
-# Build context, readme, description etc
+# Build context, readme, description
 ################################################################################
 if [ "$DUMMY" = "1" ]; then
     BUILD_DOCKERFILE="$BASE_DIR/src/dummy.dockerfile"
@@ -563,33 +532,28 @@ fi
 if [ -n "$BUILD_DOCKERFILE" ] && [ -f "$BUILD_DOCKERFILE" ]; then
     BUILD_DOCKERFILE_SQUASHED="/tmp/squashed-$(basename "$BUILD_DOCKERFILE")"
     BUILD_CONTEXT="$(dirname "$BUILD_DOCKERFILE")"
+    case "$BUILD_CONTEXT" in "$BASE_DIR"/src/php/*) BUILD_CONTEXT="$BASE_DIR/src/php" ;; esac
 
     prepare_build_context "$BUILD_DOCKERFILE" "$BUILD_CONTEXT" "$PHP_VERSION"
-    [ "$BUILD_DOCKERFILE" = "$BASE_DIR/src/php/base-php.dockerfile" ] && \
+    [ "$BUILD_DOCKERFILE" = "$BASE_DIR/src/php/base-php/base-php.dockerfile" ] && \
         BACKPORT_DIR="$(find_backport_dir "$PHP_VERSION")"
 
-    if [ -f "$BUILD_CONTEXT/README.md" ]; then
-        BUILD_README="$BUILD_CONTEXT/README.md"
-    else
-        BUILD_README="${BUILD_DOCKERFILE%.*}.md"
-    fi
+    BUILD_README="$(dirname "$BUILD_DOCKERFILE")/README.md"
+    [ -f "$BUILD_README" ] || BUILD_README="${BUILD_DOCKERFILE%.*}.md"
 else
     BUILD_DOCKERFILE_SQUASHED=
     BUILD_DOCKERFILE=
     BUILD_CONTEXT=
 fi
 
-# Main README.md
 if [ "$BUILD_NAME" = "$DEFAULT_BUILD_NAME" ] && \
     [ "$APP" = "cli" ] && [ "$PHP_VERSION" = "$LATEST_PHP" ]; then
     BUILD_README="$DEFAULT_README"
 fi
 
-# Parse description from README.md
 if [ -n "$BUILD_README" ] && [ -f "$BUILD_README" ]; then
     BUILD_DESC="$(sed '3q;d' "$BUILD_README")"
 
-    # Update readme on latest tag and not dev branch
     if [[ "$BUILD_TAGS" == *'latest'* ]] && [ -z "$BUILD_TAG_PREFIX" ]; then
         UPDATE_README=1
     fi
@@ -598,23 +562,18 @@ else
     BUILD_DESC="$(sed '3q;d' "$DEFAULT_README")"
 fi
 
-# Skip build if there is no Dockerfile
 [ -z "$BUILD_DOCKERFILE" ] && SKIP_BUILD=1
 [ -z "$BUILD_DOCKERFILE_SQUASHED" ] && SKIP_SQUASH=1
 
 ################################################################################
-# Fix build platforms
 ################################################################################
-# Remove some platforms for older PHP versions
 if [ -n "$PHP_VERSION" ] && verlt "$PHP_VERSION" "7.1"; then
     BUILD_PLATFORM="linux/amd64"
 fi
 
 ################################################################################
-# Build fingerprint
+# Build fingerprint, stored in the published image
 ################################################################################
-# The fingerprint covers everything that changes the content of the image.
-# It is stored in the published image, so the next run can skip the build when nothing changed.
 if [ "$SKIP_BUILD" != "1" ]; then
     BUILD_CACHE_KEY="($APP@$BUILD_TAG)${BUILD_CACHE_KEY:+/}$BUILD_CACHE_KEY"
     add_cache_key "platform:$BUILD_PLATFORM"
@@ -622,31 +581,25 @@ if [ "$SKIP_BUILD" != "1" ]; then
     [ -n "$S6_VERSION" ] && add_cache_key "s6@$S6_VERSION"
     [ "$APP" = "with-nginx" ] && add_cache_key "nginx@$NGINX_VERSION"
     [ "$APP" = "with-apache" ] && add_cache_key "apache@$APACHE_VERSION"
-    # Rector is installed at build time, a new release needs a rebuild
     [ "$APP" = "utl-rector" ] && add_cache_key "rector@$(get_github_latest_tag "rectorphp/rector" | head -c19)"
 
     if [ -z "$PHP_VERSION" ] && [ -n "$OS_BASE" ]; then
-        # base-os and base-s6 are built FROM the OS image
         OS_SHA="$(get_dockerhub_tag_digest_or_now "library/$OS_BASE" "$OS_VERSION")"
         add_cache_key "$OS_BASE:$OS_VERSION@$OS_SHA"
     fi
 
     if [ -n "$PHP_VERSION" ]; then
-        # A new PHP version can lack a variant for a while (for example 8.6-zts).
-        # with-f8p does not start from the official image: it builds on our zts image and copies dunglas/frankenphp
         if [ "$APP" != "with-f8p" ]; then
             upstream_digest PHP_SHA "library/php" "$PHP_VERSION-${PHP_VARIANT#-}"
             add_cache_key "php:$PHP_VERSION-${PHP_VARIANT#-}@$PHP_SHA"
         fi
 
-        # Outdated versions are only rebuilt when their official PHP image changes
         if ! is_outdated_php "$PHP_VERSION"; then
             add_cache_key "IPE:$IPE_VERSION"
             add_cache_key "composer:$COMPOSER_VERSION"
             [ -z "$PHP_SKIP_MODULES" ] || add_cache_key "ipe-skip:$(echo "$PHP_SKIP_MODULES" | md5sum | cut -c1-8)"
         fi
 
-        # Alpine images get the latest brotli and curl (see src/php/common/patches/middleware-patch)
         if [ "$OS_BASE" = "alpine" ] && [ "$IS_SERVER" != 1 ] && [ "$IS_APP" != 1 ]; then
             BROTLI_TAG="$(get_github_latest_release "google/brotli" || unknown_now)"
             CURL_TAG="$(get_github_latest_release "curl/curl" || unknown_now)"
@@ -654,13 +607,11 @@ if [ "$SKIP_BUILD" != "1" ]; then
             add_cache_key "curl:$CURL_TAG"
         fi
 
-        # WP-CLI is downloaded at build time, the published checksum tells when it changes
         if [ "$APP" = "app-wordpress" ]; then
             WPCLI_SUM="$(fetch_with_cache "$WPCLI_URL.sha512" 2>/dev/null | head -c 12)"
             add_cache_key "wpcli:${WPCLI_SUM:-$(unknown_now)}"
         fi
 
-        # Servers are built FROM shinsenter/php, so their parent image matters too
         if [ "$IS_SERVER" = 1 ]; then
             PARENT_TAG="${BUILD_TAG_PREFIX}${PHP_VERSION//-rc/}-${PHP_VARIANT}"
             PARENT_SHA="$(get_dockerhub_tag_digest_or_now "$DEFAULT_BUILD_NAME" "$PARENT_TAG")"
@@ -672,10 +623,9 @@ if [ "$SKIP_BUILD" != "1" ]; then
     context_hash="$(get_context_hash "$BUILD_CONTEXT" "$BUILD_DOCKERFILE")"
     add_cache_key "buildcontext:$context_hash"
 
-    # The backports are copied into the context only when building,
-    # so they are hashed from their source (patches and the Dockerfile that applies them)
+    # Hashed from the source: the context copy exists only when building
     if [ -n "$BACKPORT_DIR" ]; then
-        backport_hash="$(path_hash "$BACKPORT_DIR" "$BASE_DIR/src/php/common/php-backports.dockerfile" | shasum | head -c10)"
+        backport_hash="$(path_hash "$BACKPORT_DIR" "$BASE_DIR/src/php/common/php/php-backports.dockerfile" | shasum | head -c10)"
         add_cache_key "backports@$backport_hash"
     fi
     BUILD_FINGERPRINT="$(echo -n "$BUILD_CACHE_KEY" | shasum | head -c32)"
@@ -686,22 +636,18 @@ fi
 BUILD_TMP_NAME="localhost:5000/$(path_hash "$BUILD_CACHE_KEY" | head -c10)"
 
 ################################################################################
-# Fix image name for RC versions
 ################################################################################
 [ "$BUILD_FROM_IMAGE" != "$BASE_REPO" ] && PHP_VERSION="${PHP_VERSION//-rc/}"
 
 ################################################################################
-# Use mirror repos for pulling docker images
 ################################################################################
 [ -n "$MIRROR_REPO" ] && BUILD_FROM_IMAGE="${BUILD_FROM_IMAGE//$DEFAULT_REPO/$MIRROR_REPO}"
 
 ################################################################################
-# Correct the PHP variant for apps
 ################################################################################
 [ "$IS_APP" = 1 ] && PHP_VARIANT="$SUFFIX"
 
 ################################################################################
-# Skip the build when the published image is already up to date
 ################################################################################
 CHECK_IMAGE=
 UP_TO_DATE=0
@@ -719,7 +665,6 @@ if [ "$SKIP_BUILD" != "1" ]; then
     fi
 fi
 
-# Used by the update watcher: report and stop
 if [ "$CHECK_ONLY" = "1" ]; then
     if [ "$SKIP_BUILD" = "1" ] || [ "$UP_TO_DATE" = "1" ]; then
         echo "up-to-date"
@@ -730,7 +675,6 @@ if [ "$CHECK_ONLY" = "1" ]; then
 fi
 
 ################################################################################
-# Export Git action environment variables
 ################################################################################
 github_env APACHE_VERSION "$APACHE_VERSION"
 github_env BUILD_CACHE_KEY "$BUILD_CACHE_KEY"
@@ -766,7 +710,6 @@ github_env SQUASH_CMD "$SQUASH_CMD"
 github_env UPDATE_README "$UPDATE_README"
 
 ################################################################################
-# Debug
 ################################################################################
 {
     if [ "$SKIP_BUILD" != "1" ]; then

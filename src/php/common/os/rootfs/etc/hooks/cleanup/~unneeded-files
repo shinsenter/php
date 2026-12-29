@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+debug-echo "Remove unneeded files."
+
+find /etc \( -name '*.dpkg-*' -o -name '*-' \) -delete &>/dev/null || true
+\rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/cache/apk/* &>/dev/null || true
+\rm -rf /var/lib/dpkg/*-old /var/cache/debconf/*-old /var/cache/ldconfig/* &>/dev/null || true
+
+# Truncate logs to keep the structure
+find /var/log -type f -name "*.log.*" -delete &>/dev/null || true
+find /var/log -type f -name "*.log" -exec truncate -s 0 {} \; &>/dev/null || true
+
+\rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/info/* /usr/share/locale/* &>/dev/null || true
+\rm -rf /usr/share/i18n/* /usr/share/X11/* /usr/games/* &>/dev/null || true
+\rm -rf /usr/share/lintian/* /usr/share/bug/* /usr/share/common-licenses/* &>/dev/null || true
+\rm -rf /usr/local/php/man/* /usr/local/lib/php/doc/* /usr/local/lib/php/test/* &>/dev/null || true
+
+\rm -rf /tmp/* /root/.cache &>/dev/null || true
+
+# Old Nginx on Alpine does not start without /var/tmp/nginx
+find /var/tmp -mindepth 1 -maxdepth 1 ! -name nginx -exec \rm -rf {} + &>/dev/null || true
+
+\rm -rf /etc/systemd/* /lib/systemd/* /lib/modules/* /lib/firmware/* &>/dev/null || true
+
+# System paths only, never the application
+find /etc /usr /var /opt \( -name "*~" -o -name "*.bak" -o -name "*.swp" \) -delete &>/dev/null || true
+
+\rm -f /root/.bash_history /root/.sh_history &>/dev/null || true

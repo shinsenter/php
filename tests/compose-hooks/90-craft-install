@@ -6,7 +6,8 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# Test only, mounted by tests/docker-compose.yml: install Craft with a first user, so that / answers 200.
+# Test only, mounted by tests/docker-compose.yml:
+# install Craft with a first user, so that / answers 200.
 # The image does not run this by itself, because it has no database of its own.
 # The project is still owned by root here, and the console runs as the web user
 web-chown fix "$APP_PATH"

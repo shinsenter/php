@@ -22,7 +22,6 @@ ARG  DEBUG
 
 ################################################################################
 ADD  --link ./rootfs/ /
-# COPY --link --chmod=755 --from=minio/mc:latest /usr/bin/mc /usr/bin/mc
 
 ################################################################################
 # https://devdocs.bagisto.com/getting-started/installation

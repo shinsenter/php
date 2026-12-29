@@ -6,35 +6,22 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-#
-# Scripts of the "Watch updates" workflow, so that they can be read and run outside of it
-#
-#   check-updates.sh [version...]    print the PHP versions that need a new build (separated by spaces)
-#   check-updates.sh start <versions>  start "Build all" for them, unless a build is running or just failed
-#   check-updates.sh cleanup [days]  delete the finished runs older than <days> days (default 7)
-#
-# check: for each version it asks build/config.sh (CHECK_ONLY=1)
-# whether the published image still matches the fingerprint of its current inputs.
-# Only manifests and registry APIs are read, nothing is built or pulled.
-# Progress is written to stderr, the result to stdout. In a workflow the result is also
-# added to GITHUB_OUTPUT as "versions=".
-#
-# Start and cleanup use the GitHub CLI (gh), with GH_TOKEN set
+# check-updates.sh [version...]      PHP versions that need a build (default check)
+# check-updates.sh start <versions>  start "Build all" (needs gh and GH_TOKEN)
+# check-updates.sh cleanup [days]    delete finished runs (default 7)
 
 BASE_DIR="$(git rev-parse --show-toplevel)"
 source "$BASE_DIR/build/helpers.sh"
 source "$BASE_DIR/build/versions.sh"
 
-# Seconds to wait after a failed "Build all" before starting another one
 FAILED_BUILD_WAIT=10800
-# Days that cleanup keeps the finished runs when no number is given
 KEEP_DAYS_DEFAULT=7
 
 ################################################################################
 # check: PHP versions that need a new build
 ################################################################################
 
-# One probe: "<version> <os> <app> <result of config.sh>". Runs in xargs, so it is exported.
+# Runs in xargs, so it is exported
 probe() {
     local app="$1" os="$2" version="$3"
     local result
@@ -45,7 +32,6 @@ probe() {
 }
 export -f probe
 
-# Usage: check_updates [version...]   (default: all versions)
 check_updates() {
     local versions=("$@") version os app apps results stale ordered
 
@@ -58,7 +44,6 @@ check_updates() {
     jobs_file="$(mktemp)"
     trap 'rm -f "$jobs_file"' EXIT
 
-    # Images that do not depend on a PHP version (rebuilt together with the first version)
     {
         echo "base-s6 alpine -"
         echo "base-os debian -"
@@ -87,15 +72,12 @@ check_updates() {
 
     echo "$results" | awk '{ printf "%-8s %-8s %-16s %s\n", $1, $2, $3, $4 }' >&2
 
-    # Versions with at least one stale or unreadable image
     stale="$(echo "$results" | awk '$4 != "up-to-date" && $1 != "-" { print $1 }' | sort -u)"
 
-    # Version-less images are stale: build them with the newest maintained version
     if echo "$results" | awk '$4 != "up-to-date" && $1 == "-" { found=1 } END { exit !found }'; then
         stale="$(printf '%s\n%s\n' "$stale" "${versions[0]}" | sort -u)"
     fi
 
-    # Keep the order of the version list
     ordered=()
     for version in "${versions[@]}"; do
         if echo "$stale" | grep -qx -- "$version"; then
@@ -109,21 +91,18 @@ check_updates() {
 }
 
 ################################################################################
-# start: run "Build all"
 ################################################################################
 
-# Seconds since an ISO 8601 time like 2026-11-20T11:00:00Z (GNU date on the runners, BSD date on a Mac)
+# GNU date on the runners, BSD date on a Mac
 seconds_since() {
     local then
     then="$(date -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s)" || return 1
     echo $(( $(date +%s) - then ))
 }
 
-# Usage: start_build <versions, separated by spaces>
 start_build() {
     local versions="$1" active last age
 
-    # Wait for the running build, it will pick up what changed so far
     active="$(gh run list --workflow build-all.yml --limit 20 --json status \
         --jq '[.[] | select(.status == "in_progress" or .status == "queued" or .status == "waiting" or .status == "pending")] | length')"
     if [ "$active" != "0" ]; then
@@ -131,7 +110,6 @@ start_build() {
         return 0
     fi
 
-    # Do not retry a failing build in a loop
     last="$(gh run list --workflow build-all.yml --limit 1 --json conclusion,createdAt \
         --jq '.[0] | select(.conclusion == "failure") | .createdAt')"
     if [ -n "$last" ]; then
@@ -147,11 +125,9 @@ start_build() {
 }
 
 ################################################################################
-# cleanup: delete old finished runs
 ################################################################################
 
-# Runs started by a release are kept.
-# Usage: cleanup_runs [days]   (0 deletes all finished runs)
+# Runs started by a release are kept, 0 days deletes all finished runs
 cleanup_runs() {
     local days="${1:-$KEEP_DAYS_DEFAULT}" id
 
@@ -168,7 +144,6 @@ cleanup_runs() {
 }
 
 ################################################################################
-# Run, unless the file is sourced (tests/run.sh sources it)
 ################################################################################
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     set -e

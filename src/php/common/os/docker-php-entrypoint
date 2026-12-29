@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+if [ "$(id -u)" != "0" ]; then debug-echo -c "Please run this container as the root user!" >&2; exit 1; fi
+
+[ -z "$DEBUG$DEBUG_MODE" ] || debug-echo -d "Starting container ${DOCKER_NAME:-$(hostname)}."
+
+if [ -n "$SUPERVISOR_PHP_COMMAND" ]; then
+    debug-echo "Start container with user-defined command: $SUPERVISOR_PHP_COMMAND"
+    # xargs reads quotes without running anything inside them
+    user_command=()
+    while IFS= read -r -d '' arg; do user_command+=("$arg"); done \
+        < <(printf '%s' "$SUPERVISOR_PHP_COMMAND" | xargs printf '%s\0' 2>/dev/null)
+    if [ "${#user_command[@]}" -eq 0 ]; then read -ra user_command <<<"$SUPERVISOR_PHP_COMMAND"; fi
+    set -- "${user_command[@]}"
+fi
+
+################################################################################
+set -e
+
+export TZ="${TZ:=UTC}"
+if [ -n "$TZ" ] && [ -f "/usr/share/zoneinfo/$TZ" ]; then
+    ln -nsf "/usr/share/zoneinfo/$TZ" /etc/localtime
+    echo "$TZ" >/etc/timezone
+fi
+
+ownership "${APP_GROUP:-www-data}" "${APP_GID:-}" "${APP_USER:-www-data}" "${APP_UID:-}"
+
+app_path="${WEBHOME:-${APP_PATH:-/var/www/html}}"
+web-mkdir "/var/www" "$app_path"
+cd "$app_path"
+
+################################################################################
+FIRST_RUN_FLAG="/var/local/first-run"
+if [ ! -e "$FIRST_RUN_FLAG" ]; then
+    date > "$FIRST_RUN_FLAG"
+    hook first-run
+else
+    hook rebooted
+fi
+
+hook onboot
+
+################################################################################
+if [ -x "/init" ]; then set -- /init "$@"; fi
+
+if [ "$#" -eq 0 ]; then set -- /bin/bash; fi
+
+s6_suffix=""
+if [ ! -x /command/s6-env ]; then s6_suffix="-non-s6"; fi
+
+hook bootstrap ${s6_suffix:+bootstrap$s6_suffix}
+
+if [ -z "$CACHED_COMPOSER_BIN_DIR" ] && command -v composer &>/dev/null; then
+    # A composer error must not stop the container under set -e
+    CACHED_COMPOSER_BIN_DIR="$(composer -d "$app_path" config bin-dir --absolute 2>/dev/null || true):$(composer config bin-dir --global --absolute 2>/dev/null || true)"
+    export CACHED_COMPOSER_BIN_DIR
+fi
+
+hook post-boot ${s6_suffix:+post-boot$s6_suffix} \
+    application server \
+    migration \
+    onready
+
+trap "hook onexit" SIGINT SIGTERM SIGKILL SIGQUIT EXIT
+
+echo "$(date) root@${HOSTNAME:-$(hostname)}:$PWD\$ ${0##*/} $@" >>/var/log/startup.log
+
+exec in-app "$@"
+
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+################################################################################
