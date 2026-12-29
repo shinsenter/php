@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 
 ## [Unreleased]
+- Security: `su-exec` is no longer setuid. Non-root users cannot switch users with it, and `web-do` and the app commands run as the current user. Use `docker exec -u root` when you need root.
 - Add `shinsenter/rector`: upgrade a mounted PHP project to a newer PHP with Rector, in one step.
 - Fix images built but not published when a run had over 1000 artifacts.
 - Fix `rotatelogs` missing from the Apache images (#481).
@@ -11,6 +12,8 @@ All notable changes to this project are documented in this file.
 - Backport the CVE-2026-109618 and CVE-2026-109619 fixes to PHP 7.2, 7.1 and 7.0. PHP 5.6 is still unpatched.
 - Fix the backport rebuild for PHP 7.2 and older.
 - Drop the Nginx brotli config when Nginx is built without brotli.
+- Remove `systemd` from the Debian trixie and Ubuntu 26.04 images. A Dockerfile that runs `systemctl` or `journalctl` there fails.
+- `shinsenter/dockerfile-x` is now a `scratch` image with no shell. `# syntax=` works as before.
 
 
 ## [6.3.0] - 2026-11-21

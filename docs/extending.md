@@ -10,7 +10,7 @@
 
 # Extending the Images
 
-Part of the [PHP Docker Images](https://code.shin.company/php) README, moved here to keep the Docker Hub description under its 25000-byte limit.
+Part of the [PHP Docker Images](https://code.shin.company/php) README.
 
 ## Pre-installed PHP Extensions
 
@@ -49,7 +49,7 @@ zip
 
 ## Hooks
 
-Hooks let you customize runtime behavior. Create a `hooks` folder inside `$APP_PATH` and place executable files named after each hook (or use subfolders).
+Hooks let you customize runtime behavior. Put an executable file named after the hook in `$APP_PATH/hooks/` or `/etc/hooks/` (or in a subfolder of that name).
 
 Supported hooks:
 
@@ -61,6 +61,8 @@ Supported hooks:
 | `migration` | Run database migrations                                | Apply DB migrations        |
 | `onready`   | After `migration`, when the app is almost ready        | Warm up caches             |
 | `onlive`    | After the web server starts (if included)              | Trigger a webhook          |
+| `onexit`    | When the container stops                               | Flush or notify            |
+| `post-create-project` | After a new project is created               | Run the app installer      |
 
 Example: To install PHP modules on first run, add `hooks/first-run` or `hooks/first-run/install-modules`.
 

@@ -10,14 +10,13 @@
 
 # About This Project
 
-Part of the [PHP Docker Images](https://code.shin.company/php) README, moved here to keep the Docker Hub description under its 25000-byte limit.
+Part of the [PHP Docker Images](https://code.shin.company/php) README.
 
 ## Supported Platforms
 
 See the [Docker Hub tags](https://hub.docker.com/r/shinsenter/php/tags) for the platforms of each image.
 
-> [!NOTE]
-> From 2026-10-25, the rarely used platforms `linux/386`, `linux/arm/v7`, `linux/ppc64le` and `linux/s390x` are no longer built. Tags published before that date keep them until they are rebuilt.
+Most images are built for `linux/amd64`, `linux/arm64` and `linux/arm/v7`. RoadRunner and the `spiral`, `hyperf` and `mautic` images have no `arm/v7`. PHP below 7.1 is `amd64` only. Since 5.9.0, `linux/386`, `linux/ppc64le` and `linux/s390x` are not built.
 
 
 ## Stable Image Tags

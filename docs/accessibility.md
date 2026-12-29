@@ -24,4 +24,4 @@ This project ships Docker images and documentation. It has no user interface, so
 
 ## Tell us about a problem
 
-If something in the docs is hard to read or use, open an [issue](https://code.shin.company/php/issues/new) or send a pull request. Say which page you used and what got in the way. See [CONTRIBUTING.md](CONTRIBUTING.md).
+If something in the docs is hard to read or use, open an [issue](https://code.shin.company/php/issues/new) or send a pull request. Say which page you used and what got in the way. See [CONTRIBUTING.md](../CONTRIBUTING.md).

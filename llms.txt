@@ -1,0 +1,80 @@
+# PHP Docker Images (shinsenter)
+
+> Production-ready PHP. Pull, code, ship - no Dockerfile homework.
+> PHP 5.6 to 8.6 on Debian and Alpine. Settings are environment variables, so most changes need no image rebuild.
+
+Quick facts:
+
+- Tags: `shinsenter/php:<version>-<cli|zts|fpm|fpm-nginx|fpm-apache|roadrunner|frankenphp>[-alpine]`, for example `shinsenter/php:8.4-fpm-nginx`.
+- Code goes in `/var/www/html` (`APP_PATH`). Web images serve ports 80 and 443; health checks are on port 2020.
+- php.ini and FPM directives are set with `PHP_*` variables, for example `PHP_MEMORY_LIMIT=512M`.
+- Add extensions in a Dockerfile with `RUN phpaddmod <name>`.
+- Production: set `PHP_OPCACHE_VALIDATE_TIMESTAMPS=0`, mount a real certificate in `/etc/ssl/site/`, and set `TRUSTED_PROXIES` behind a proxy.
+
+## Start here
+
+- [README](https://raw.githubusercontent.com/shinsenter/php/main/README.md): tags, configuration, extending, production, operations
+- [System settings](https://raw.githubusercontent.com/shinsenter/php/main/docs/settings.md): every variable and its default
+- [Extending](https://raw.githubusercontent.com/shinsenter/php/main/docs/extending.md): extensions, hooks, startup scripts, cron
+- [Traefik](https://raw.githubusercontent.com/shinsenter/php/main/docs/traefik.md): Compose file and deploy settings
+
+## Web server and base images
+
+- [debian-s6 and alpine-s6](https://raw.githubusercontent.com/shinsenter/php/main/src/php/base-os/README.md): 🐧 Debian, Ubuntu and Alpine bases with s6-overlay and autorun
+- [s6-overlay](https://raw.githubusercontent.com/shinsenter/php/main/src/php/base-s6/README.md): 📦 s6-overlay v3 binaries as a multi-platform build stage
+- [phpfpm-apache](https://raw.githubusercontent.com/shinsenter/php/main/src/php/with-apache/README.md): PHP-FPM + Apache, production-ready with HTTPS out of the box
+- [phpfpm-nginx](https://raw.githubusercontent.com/shinsenter/php/main/src/php/with-nginx/README.md): PHP-FPM + Nginx, production-ready with HTTPS out of the box
+- [frankenphp](https://raw.githubusercontent.com/shinsenter/php/main/src/php/with-f8p/README.md): FrankenPHP with HTTPS built in, ready for production
+- [roadrunner](https://raw.githubusercontent.com/shinsenter/php/main/src/php/with-roadrunner/README.md): RoadRunner app server with HTTPS, ready for production
+
+## Application images (`shinsenter/<name>`)
+
+- [bagisto](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/bagisto/README.md): Bagisto e-commerce store up and running in one command
+- [bedrock](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/bedrock/README.md): Bedrock, the modern WordPress stack, ready in one command
+- [cakephp5](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/cakephp5/README.md): CakePHP 5 project ready in one command
+- [codeigniter4](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/codeigniter4/README.md): CodeIgniter 4 project ready in one command
+- [coolify](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/coolify/README.md): Coolify, your self-hosted PaaS, ready in one command
+- [craftcms](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/craftcms/README.md): Craft CMS ready in one command
+- [drupal](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/drupal/README.md): Drupal CMS ready in one command
+- [espocrm](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/espocrm/README.md): EspoCRM with cron preconfigured, ready in one command
+- [flarum](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/flarum/README.md): Flarum forum ready in one command
+- [flightphp](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/flightphp/README.md): Flight micro-framework ready in one command
+- [grav](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/grav/README.md): Grav flat-file CMS ready in one command
+- [hyperf](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/hyperf/README.md): Hyperf coroutine framework ready in one command
+- [invoiceshelf](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/invoiceshelf/README.md): InvoiceShelf invoicing app ready in one command
+- [joomla](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/joomla/README.md): Joomla CMS ready in one command
+- [kirby](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/kirby/README.md): Kirby flat-file CMS ready in one command
+- [laravel](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/laravel/README.md): Laravel with queue, scheduler and Horizon switches built in
+- [magento](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/magento/README.md): Magento Open Source store ready in one command
+- [matomo](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/matomo/README.md): Matomo web analytics ready in one command
+- [mautic](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/mautic/README.md): Mautic marketing automation ready in one command
+- [nextcloud](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/nextcloud/README.md): Nextcloud file server ready in one command
+- [phpmyadmin](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/phpmyadmin/README.md): phpMyAdmin for MySQL and MariaDB, ready in one command
+- [prestashop](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/prestashop/README.md): PrestaShop e-commerce ready in one command
+- [shopware](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/shopware/README.md): Shopware 6 shop ready in one command
+- [spiral](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/spiral/README.md): Spiral on RoadRunner, ready in one command
+- [statamic](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/statamic/README.md): Statamic CMS on Laravel, ready in one command
+- [sulu](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/sulu/README.md): Sulu CMS on Symfony, ready in one command
+- [symfony](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/symfony/README.md): Symfony project ready in one command
+- [tempest](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/tempest/README.md): Tempest PHP framework ready in one command
+- [wordpress](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/wordpress/README.md): WordPress with WP-CLI, ready in one command
+- [yii](https://raw.githubusercontent.com/shinsenter/php/main/src/webapps/yii/README.md): Yii 2 project ready in one command
+
+## Tools
+
+- [rector](https://raw.githubusercontent.com/shinsenter/php/main/src/utilities/rector/README.md): Upgrade your project to a newer PHP version with Rector, in one step
+
+## Read the metadata of an image
+
+No pull needed for the last two commands.
+
+- Labels (source, revision, build date, documentation, this file): `docker image inspect <image> --format '{{json .Config.Labels}}'`
+- SBOM, the packages inside: `docker buildx imagetools inspect <image> --format '{{json .SBOM}}'`
+- Provenance, how it was built: `docker buildx imagetools inspect <image> --format '{{json .Provenance}}'`
+
+## Project
+
+- [Project facts](https://raw.githubusercontent.com/shinsenter/php/main/docs/project.md): platforms, dated tags, update process
+- [Security](https://raw.githubusercontent.com/shinsenter/php/main/SECURITY.md) and [known issues](https://raw.githubusercontent.com/shinsenter/php/main/KNOWN_ISSUES.md)
+- [AGENTS.md](https://raw.githubusercontent.com/shinsenter/php/main/AGENTS.md): for changing this repository
+- Author: Mai Nhut Tan <shin@shin.company>. License: GPL-3.0.

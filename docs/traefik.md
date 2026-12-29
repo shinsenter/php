@@ -118,11 +118,10 @@ If you raised Traefik's `idleConnTimeout`, raise these values above it. If you c
 
 ## What is verified and what is not
 
-Verified by the offline tests (`tests/run.sh scaling`):
+Verified by the offline tests (`tests/run.sh defaults`):
 
 - `TRUSTED_PROXIES` is expanded by one utility for all four servers, and `private` gives the four ranges. Bad items are skipped with a warning.
-- The keep-alive defaults and the generated Nginx setting.
-- The `traefik.enable` labels of the images.
+- No proxy is trusted by default.
 
 Not verified, because it needs Docker and Traefik running:
 
@@ -130,5 +129,3 @@ Not verified, because it needs Docker and Traefik running:
 - The 502 explanation and the 90 second value. Both come from the Traefik documentation and common experience, not from a reproduction here. Check the value of your Traefik version.
 - The effect of the new keep-alive defaults under load.
 - That Traefik picks the right port without the `server.port` label. We do not rely on it.
-
-`tests/scaling-test.sh <image>` starts Traefik and several replicas from `tests/docker-compose.scaling.yml` and checks them. Run it after a change to these settings.

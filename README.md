@@ -1,10 +1,13 @@
 # PHP Docker Images <!-- omit from toc -->
 
-📦 (PHP) Lightweight images for PHP 5.6 to 8.6, on Debian and Alpine, ready to run
+🐘 (PHP) Production-ready PHP. Pull, code, ship - no Dockerfile homework
+
+Lightweight images for PHP 5.6 to 8.6, on Debian and Alpine, ready to run.
 
 - Docker Hub: https://hub.docker.com/r/shinsenter/php
 - GitHub Packages: https://code.shin.company/php/pkgs/container/php
 - Pre-built images for popular PHP applications and frameworks: https://hub.docker.com/u/shinsenter
+- For AI agents and scripts: [llms.txt](https://raw.githubusercontent.com/shinsenter/php/main/llms.txt)
 
 [![Build all](https://code.shin.company/php/actions/workflows/build-all.yml/badge.svg)](https://code.shin.company/php/actions/workflows/build-all.yml)
 [![Watch updates](https://code.shin.company/php/actions/workflows/watch-updates.yml/badge.svg)](https://code.shin.company/php/actions/workflows/watch-updates.yml)
@@ -12,39 +15,6 @@
 
 > [!IMPORTANT]
 > **Sponsors open in 2027.** The project plans to open a sponsors program in 2027. Details will be announced here before it starts. Until then you can already [support the project](#support-the-project) with a donation or a GitHub sponsorship.
-
-## Table of Contents <!-- omit from toc -->
-- [Introduction](#introduction)
-- [Quick start](#quick-start)
-- [Getting Started](#getting-started)
-  - [Docker image variants](#docker-image-variants)
-  - [Which tag should I use?](#which-tag-should-i-use)
-  - [Ready-made application images](#ready-made-application-images)
-- [Configuration](#configuration)
-  - [Environment variables](#environment-variables)
-  - [Customizing PHP-FPM](#customizing-php-fpm)
-  - [Application Directory](#application-directory)
-  - [User and group](#user-and-group)
-- [Extending the Images](#extending-the-images)
-  - [Pre-installed PHP extensions, hooks and autorun scripts](#pre-installed-php-extensions-hooks-and-autorun-scripts)
-  - [Adding PHP Extensions](#adding-php-extensions)
-  - [Using Cron Jobs](#using-cron-jobs)
-  - [Supervisor command](#supervisor-command)
-- [Running in Production](#running-in-production)
-  - [HTTPS](#https)
-  - [Behind a proxy or load balancer](#behind-a-proxy-or-load-balancer)
-  - [Health checks](#health-checks)
-  - [Stopping and scaling](#stopping-and-scaling)
-  - [Performance](#performance)
-- [Operations](#operations)
-  - [Sending Emails](#sending-emails)
-  - [Debug mode](#debug-mode)
-  - [SSH access](#ssh-access)
-  - [System settings](#system-settings)
-- [About This Project](#about-this-project)
-  - [Support the project](#support-the-project)
-  - [License](#license)
-
 
 ## Introduction
 
@@ -78,6 +48,44 @@ docker run -p 80:80 -p 443:443 -p 443:443/udp \
 - Test HTTPS certificates are built in. See [HTTPS](#https).
 
 
+## Why use these images
+
+**Add extensions in one line.** With the official image you install the system libraries yourself, and you still need a web server:
+
+```Dockerfile
+FROM php:8.4-fpm
+RUN  apt-get update && apt-get install -y libicu-dev libzip-dev \
+    && docker-php-ext-install intl zip
+```
+
+Here Nginx is already set up, and `phpaddmod` finds the libraries for you:
+
+```Dockerfile
+FROM shinsenter/php:8.4-fpm-nginx
+RUN  phpaddmod intl zip
+```
+
+**Tune a running site without a rebuild.** Raise the limits and let PHP-FPM size itself to the container:
+
+```shell
+docker run -p 80:80 --cpus 2 --memory 1g \
+    -v ./myproject:/var/www/html \
+    -e PHP_MEMORY_LIMIT=512M \
+    -e PHP_UPLOAD_MAX_FILESIZE=100M \
+    -e PHP_POST_MAX_SIZE=100M \
+    -e ENABLE_TUNING_FPM=1 \
+    shinsenter/php:8.4-fpm-nginx
+```
+
+**Start a new project with one command.** Run this with an empty folder and open http://localhost when the install finishes:
+
+```shell
+docker run -p 80:80 -p 443:443 \
+    -v ./my-app:/var/www/html \
+    shinsenter/laravel:latest
+```
+
+
 ## Getting Started
 
 ### Docker image variants
@@ -92,6 +100,8 @@ Examples:
 - `shinsenter/php:8.6-fpm-nginx`
 - `shinsenter/php:8.6-roadrunner` <sup>(1)</sup>
 - `shinsenter/php:8.5-frankenphp` <sup>(2)</sup>
+
+Add `-alpine` for the Alpine build.
 
 > <sup>(1)</sup> RoadRunner variant - requires PHP >= 8.0.<br>
 > <sup>(2)</sup> FrankenPHP variant is BETA - requires PHP >= 8.2.<br>
@@ -178,6 +188,7 @@ services:
 | PHP_POST_MAX_SIZE=100M        | Set max POST size (default 8M)                    | `post_max_size = 100M`           |
 | PHP_UPLOAD_MAX_FILESIZE=100M  | Set max upload file size (default 2M)             | `upload_max_filesize = 100M`     |
 | PHP_SESSION_COOKIE_HTTPONLY=1 | Enable HttpOnly on session cookies                | `session.cookie_httponly = 1`    |
+
 
 ### Customizing PHP-FPM
 

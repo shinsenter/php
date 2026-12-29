@@ -10,13 +10,6 @@ Where an entry says "cause not recorded", the issue thread does not say what was
 
 ## Open
 
-### Setuid root helpers give a compromised app user a path to root
-
-Code that runs as the application user (`www-data` by default) can call helpers installed with the setuid bit and run commands as root.
-
-- Cause: by design. `web-do`, `autorun`, `ownership` and the `web-*` tools need root to switch users and fix owners, so `os-common.dockerfile` installs them with mode 4755. Not checked whether this `su-exec` build refuses to switch to root.
-- Fix: not fixed. Needs a design change, such as limiting the helpers to root or a dedicated group.
-
 ### The PHP 8.6 images lack some modules
 
 `apcu`, `igbinary`, `msgpack`, `redis`, `sodium` and `yaml` are missing from the `8.6` tags, so code that needs them fails. `latest` stays on PHP 8.5 until they are back.
