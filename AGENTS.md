@@ -93,14 +93,16 @@ Utilities inside the image: `pkg-add` and `pkg-del` (install and remove packages
 - Do not touch `.env`, secrets, `.secrets` or `build/.secrets.example`.
 - When you fix a bug from a GitHub issue, also record it in `KNOWN_ISSUES.md` in the same change. Read the issue first and do not guess a cause. Keep the entry short. Format: spec `conventions`.
 
-## Ship flow ("ship 6.x")
+## Ship flow ("ship N.x")
 
-When the user says "ship 6.x" or asks for the usual flow, do every step without asking again. Start only after the tests for the change pass.
+Work happens on version branches named `N.x` (`N` is the major version). In the steps below, `N.x` is the branch the user names, or the current branch when they only ask for the usual flow. Then do every step without asking again. Start only after the tests for the change pass.
 
-1. Commit on `6.x` in groups by topic (`feat`, `fix`, `docs`, `test`, `chore` apart). Use one-line messages, no body, no co-author line. Leave untracked scratch files and `_OUTPUTS/` out.
-2. Push `6.x` and open a PR to `main`. Title: `[6.x] <summary>`. Body: plain English with Goal, Scope, Implementation, Risks, Tests, and no AI or tool attribution.
-3. Squash merge with a one-line Conventional Commits subject and an empty body. Keep the `6.x` branch.
-4. Update `main` (`git pull --ff-only`), then `git reset --hard main` on `6.x` and force push it (`--force-with-lease`).
+The flow rewrites `N.x` to match `main`, so it is only for the line `main` comes from. First run `git fetch origin && git merge-base --is-ancestor origin/main N.x`. If it fails, `N.x` is an older line or is behind `main`: stop and ask.
+
+1. Commit on `N.x` in groups by topic (`feat`, `fix`, `docs`, `test`, `chore` apart). Use one-line messages, no body, no co-author line. Leave untracked scratch files and `_OUTPUTS/` out.
+2. Push `N.x` and open a PR to `main`. Title: `[N.x] <summary>`. Body: plain English with Goal, Scope, Implementation, Risks, Tests, and no AI or tool attribution.
+3. Squash merge with a one-line Conventional Commits subject and an empty body. Keep the `N.x` branch.
+4. Update `main` (`git pull --ff-only`), then `git reset --hard main` on `N.x` and force push it (`--force-with-lease`).
 5. Make no release and no tag unless the user asks. When asked, follow the release notes rules in spec `conventions`.
 
 When a step fails (push rejected, failing checks, merge conflict), stop and report. Do not work around it.
