@@ -382,6 +382,8 @@ mbstring 8.6'
     check_eq "get_php_skip_modules without a column" "" "$(ipe get_php_skip_modules 9.9)"
     touch -t 202001010000 "$tmp/ipe/ipe-supported-extensions"
     check_eq "get_ipe_unsupported ignores a cache older than 2 hours" "" "$(ipe get_ipe_unsupported 8.6)"
+    check "a failed IPE list download is an error" bash -c '! "$@"' _ \
+        bash -c 'source "$1/build/helpers.sh"; download_file() { return 1; }; HELPER_CACHE_DIR="$2" get_php_skip_modules 8.6' _ "$BASE_DIR" "$tmp/ipe"
 
     local filter
     filter="$(awk '/^# Skip the modules/{f=1} f{print} f&&/^fi$/{exit}' "$BASE_DIR/src/php/common/php/php-extensions.dockerfile")"
@@ -525,6 +527,9 @@ case "$1" in
     bump) echo "{\"require\":{\"php\":\"^$3\"}}" > "$2"; echo "composer.json: require.php is now ^$3" ;;
     config) echo "<?php" > "$3" ;;
     files) [ -z "$STUB_FILES" ] || printf '%s\n' "$STUB_FILES" ;;
+    source) [ -z "$STUB_SOURCE" ] && exit 2; echo "$STUB_SOURCE" ;;
+    latest) echo "8.6" ;;
+    summary) echo "  src/a.php   Stub" ;;
 esac
 STUB
     cat > "$stub/php" <<'STUB'
@@ -532,7 +537,8 @@ STUB
 case " $* " in
     *" --version "*) echo "Rector 9.9.9" ;;
     *" --dry-run "*) echo "dry run $*"; exit "${STUB_DRY_RC:-2}" ;;
-    *) echo "changed" > "$PWD/changed.php"; [ ! -f "$PWD/src/a.php" ] || echo upgraded > "$PWD/src/a.php" ;;
+    *) [ -z "$STUB_APPLY_RC" ] || exit "$STUB_APPLY_RC"
+       echo "changed" > "$PWD/changed.php"; [ ! -f "$PWD/src/a.php" ] || echo upgraded > "$PWD/src/a.php" ;;
 esac
 STUB
     chmod +x "$stub"/*
@@ -641,6 +647,97 @@ STUB
     new_project
     run_rector RECTOR_TARGET_PHP=8.4 STUB_DRY_RC=1
     check_eq "a Rector failure in the dry run stops with 1" 1 "$rc"
+    check_eq "a failed dry run makes no branch" "" "$(git -C "$project" branch --list 'migration-to-*')"
+
+    new_project
+    run_rector RECTOR_TARGET_PHP=8.4 RECTOR_MODE=preview
+    check_eq "preview with changes exits 2" 2 "$rc"
+    check_eq "preview makes no branch" "" "$(git -C "$project" branch --list 'migration-to-*')"
+    check_eq "preview leaves the code alone" "?? .rector-report/" "$(git -C "$project" status --porcelain)"
+    run_rector RECTOR_TARGET_PHP=8.4
+    check_eq "apply after a preview is not stopped by the reports" 0 "$rc"
+
+    new_project
+    run_rector RECTOR_TARGET_PHP=8.4 RECTOR_MODE=preview STUB_DRY_RC=0 RECTOR_UPDATE_COMPOSER=0
+    check_eq "preview without changes exits 0" 0 "$rc"
+    run_rector RECTOR_TARGET_PHP=8.4 RECTOR_MODE=later
+    check_eq "a wrong RECTOR_MODE stops with 1" 1 "$rc"
+    run_rector RECTOR_TARGET_PHP=8.4 RECTOR_SOURCE_PHP=8.4
+    check_eq "a source at the target exits 0" 0 "$rc"
+    check_eq "a source at the target makes no branch" "" "$(git -C "$project" branch --list 'migration-to-*')"
+
+    new_project
+    local base
+    base="$(git -C "$project" branch --show-current)"
+    run_rector RECTOR_TARGET_PHP=8.4 STUB_APPLY_RC=1
+    check_eq "a failed apply stops with 1" 1 "$rc"
+    check_eq "a failed apply that changed nothing restores the branch" "$base:" \
+        "$(git -C "$project" branch --show-current):$(git -C "$project" branch --list 'migration-to-*')"
+
+    new_project
+    run_rector
+    check_eq "without a terminal nothing is asked" 1 "$rc"
+    check_not "without a terminal nothing is written" test -e "$project/.rector-report"
+
+    if command -v python3 >/dev/null 2>&1; then
+        # Types one answer per prompt on a pseudo terminal
+        cat > "$tmp/answer-prompts.py" <<'PY'
+import os, pty, sys, time
+answers = sys.argv[1].split(",")
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[2], sys.argv[2:])
+seen = b""
+while True:
+    try:
+        chunk = os.read(fd, 1024)
+    except OSError:
+        break
+    if not chunk:
+        break
+    seen += chunk
+    os.write(1, chunk)
+    if answers and seen.endswith(b": "):
+        time.sleep(0.2)
+        a = answers.pop(0)
+        os.write(fd, b"\x03" if a == "INT" else a.encode() + b"\n")
+        seen = b""
+status = os.waitpid(pid, 0)[1]
+sys.exit(os.waitstatus_to_exitcode(status) if status >= 0 else 1)
+PY
+        ask_rector() {
+            local answers="$1"
+            shift
+            rc=0
+            out="$(python3 "$tmp/answer-prompts.py" "$answers" env -i PATH="$stub:/usr/bin:/bin" HOME="$tmp" RECTOR_PROJECT_PATH="$project" "$@" \
+                bash "$dir/rector-upgrade" 2>&1)" || rc=$?
+        }
+        new_project
+        ask_rector ",,,n" STUB_SOURCE=7.4
+        check_eq "Enter, then no: exit 2" 2 "$rc"
+        check "the detected source is offered" grep -qF "PHP your code runs on now [7.4]" <<<"$out"
+        check "the newest PHP is offered" grep -qF "PHP to upgrade to [8.6]" <<<"$out"
+        check_eq "answering no changes nothing" "?? .rector-report/" "$(git -C "$project" status --porcelain)"
+        ask_rector ",8.4,,y" STUB_SOURCE=7.4
+        check_eq "preview then yes applies" "migration-to-php-8.4" "$(git -C "$project" branch --show-current)"
+        new_project
+        ask_rector ",7.4,8.4,2"
+        check "without a version in composer.json the source is typed" grep -qF "does not say" <<<"$out"
+        check_eq "apply now applies" "migration-to-php-8.4" "$(git -C "$project" branch --show-current)"
+        for keys in INT ",INT" ",,INT" ",,,INT"; do
+            new_project
+            ask_rector "$keys" STUB_SOURCE=7.4
+            check_eq "Ctrl-C at prompt '$keys' exits 130" 130 "$rc"
+            check_eq "Ctrl-C at prompt '$keys' changes nothing" ":" \
+                "$(git -C "$project" branch --list 'migration-to-*'):$(git -C "$project" diff --stat)"
+        done
+        new_project
+        echo dirty > "$project/dirty.txt"
+        ask_rector "," STUB_SOURCE=7.4
+        check_not "a dirty tree stops before the first question" grep -qF "PHP your code" <<<"$out"
+    else
+        echo "rector: python3 not found, prompt checks skipped" >&2
+    fi
 
     if command -v php >/dev/null 2>&1; then
         local helper="$dir/rector-helper" file="$tmp/composer.json"
