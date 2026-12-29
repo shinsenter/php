@@ -9,6 +9,7 @@ All notable changes to this project are documented in this file.
 - Add `shinsenter/rector`: upgrade a mounted PHP project to a newer PHP with Rector, in one step. Run it with `-it` to pick the versions and preview the changes.
 - Fix images built but not published when a run had over 1000 artifacts.
 - Fix `rotatelogs` missing from the Apache images (#481).
+- Fix `phpaddmod` failing to add bundled modules on PHP 5.6 and 7.0: the PHP source now comes from `www.php.net`.
 - Remove `git` from `shinsenter/dockerfile-x`. Includes from a `git+` URL no longer work.
 - Backport the CVE-2026-109618 and CVE-2026-109619 fixes to PHP 7.2, 7.1 and 7.0. PHP 5.6 is still unpatched.
 - Fix the backport rebuild for PHP 7.2 and older.
