@@ -85,3 +85,38 @@ Trap from Linux file capabilities: with `--cap-drop ALL` and no `NET_BIND_SERVIC
 1. Remove the setuid bit from `su-exec`. Recommended, and worth shipping first as a `fix:`. Non-root users can no longer switch users with it (`docker exec -u root` replaces that). Done.
 2. Group 0 rule above, or separate non-root tags (more images and builds; not recommended).
 3. Read-only root filesystem is out of scope: it fails as root today too.
+
+## Opt-in
+
+A container is non-root only when the user asks with `--user <uid>:0` (or `user:` in Compose, `runAsUser` and `runAsGroup: 0` in Kubernetes). No new tag, variable or image `USER`. Root containers take the same code paths as today.
+
+## Services an app switches on at start
+
+App hooks call `s6-service <name> enable|disable` (Laravel queue, scheduler, Horizon, Pulse, Reverb; EspoCRM websocket; crontab). Non-root cannot write `/etc/s6-overlay`.
+
+- `s6-service` does nothing and returns 0 for `enable` and `disable` when not root.
+- Services stay enabled as built. Each longrun already checks its own switch and takes itself down. Check every service for that check, and add it where it is missing (cron, sshd, EspoCRM websocket).
+- WordPress, Nextcloud, Bedrock and EspoCRM jobs need cron, which needs root. Their READMEs say so and show a second container, or running as root.
+
+## Order of work
+
+1. `su-exec` setuid removal (done).
+2. Permission step and entrypoint branch, `web-*` utils, `s6-service`.
+3. Server hooks: nginx, apache, frankenphp, roadrunner.
+4. App hooks.
+5. The gate below. Docs only after it passes.
+
+## Gate
+
+On built images, Debian and Alpine, `--user 1000:0`, empty named volume, then a restart:
+
+| App | Must work |
+|---|---|
+| `laravel` | project created, migration, `/` 200, queue worker and scheduler running |
+| `symfony` | project created, `/` 200 |
+| `wordpress` | download, installer page 200, upload folder writable |
+| `drupal` | project created, installer 200 |
+| `phpmyadmin` | login page 200, config written |
+| `nextcloud` | installer 200, data folder writable |
+
+No "permission denied" in any log. The same apps still pass as root. Then the showcase doc and its screenshots.
