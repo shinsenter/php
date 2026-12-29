@@ -28,13 +28,13 @@ bedrock:min=8.3 latest=8.5 base=wordpress
 cakephp5:min=8.1 server=apache
 
 # https://codeigniter.com/user_guide/installation/index.html
-codeigniter4:min=8.2 server=apache
+codeigniter4:min=8.2 latest=8.5 server=apache
 
 # https://coolify.io/docs/installation
 coolify:min=8.2 base=laravel
 
 # https://craftcms.com/docs/5.x/requirements
-craftcms:min=8.2 server=nginx
+craftcms:min=8.2 latest=8.5 server=nginx
 
 # https://www.drupal.org/docs/getting-started/system-requirements/php-requirements
 drupal:min=8.3 latest=8.5 server=apache
@@ -52,7 +52,7 @@ flightphp:min=7.4 server=nginx
 grav:min=8.3 server=apache
 
 # https://hyperf.wiki/3.1/#/en/quick-start/install
-hyperf:min=8.2 server=nginx platform=linux/amd64,linux/arm64
+hyperf:min=8.2 latest=8.5 server=nginx platform=linux/amd64,linux/arm64
 
 # https://docs.invoiceshelf.com/install/manual.html
 invoiceshelf:min=8.2 base=laravel
@@ -103,13 +103,13 @@ symfony:min=8.4 server=apache
 sulu:base=symfony
 
 # https://tempestphp.com/docs/
-tempest:min=8.5 server=nginx
+tempest:min=8.5 latest=8.5 server=nginx
 
 # https://wordpress.org/documentation/category/installation
 wordpress:latest=8.5 server=apache
 
 # https://www.yiiframework.com/doc/guide/2.0/en/start-installation
-yii:server=apache
+yii:latest=8.5 server=apache
 
 ## ------------------------------------------------------ ##
 ## inactive frameworks (kept for reference, commented out)
@@ -273,7 +273,7 @@ OS="$1"; APP="$2"; PHP_VERSION="$3"; PREFER_SERVER="$4"
 APACHE_VERSION="${APACHE_VERSION:-stable}"
 COMPOSER_VERSION="${COMPOSER_VERSION:-latest}"
 IPE_VERSION="${IPE_VERSION:-latest}"
-LATEST_PHP="8.5"
+LATEST_PHP="8.6"
 LATEST_S6=
 NGINX_VERSION="${NGINX_VERSION:-mainline}"
 OS_BASE="${OS_BASE:-debian}"
@@ -447,7 +447,12 @@ if [ "$SKIP_BUILD" != "1" ]; then
     fi
 
     if [ "$BUILD_DOCKERFILE" = "$BASE_DIR/src/php/base-php/base-php.dockerfile" ]; then
-        PHP_SKIP_MODULES="$(get_php_skip_modules "${PHP_VERSION%-rc}" | tr '\n' ' ' | sed 's/ $//')"
+        skip="$(get_php_skip_modules "${PHP_VERSION%-rc}")" || { echo "Cannot get the IPE module list" >&2; exit 1; }
+        # phpaddmod builds these on 8.6 although IPE does not list them yet
+        if [ "${PHP_VERSION%-rc}" = "8.6" ]; then
+            skip="$(printf '%s\n' "$skip" | grep -vxE 'apcu|igbinary|msgpack|redis|yaml' || true)"
+        fi
+        PHP_SKIP_MODULES="$(echo $skip)"
     fi
 fi
 

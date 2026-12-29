@@ -62,16 +62,68 @@ debug-echo -i "Install PHP modules: $new_mods."
 is-debug && env-default | grep '^IPE_' | debug-echo
 
 export DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes APT_LISTCHANGES_FRONTEND=none
-with-env install-php-extensions $new_mods | while IFS= read -r line || [ -n "$line" ]; do
-    printf '%s\n' "$line"
-    case "$line" in
-        *"only for installation"*)
-            printf '%s' "${line##*:}" > "$tmp"
-            ;;
-    esac
-done | grep -vF StandW | debug-echo -m
 
-exit_code=$?
+# Sources that build on PHP 8.6, used until IPE lists the module for it
+source_url() {
+    case "$1" in
+        igbinary) echo "igbinary/igbinary/tar.gz/37e35736ac9deb303142b8eda957911a9336769a" ;;
+        msgpack)  echo "msgpack/msgpack-php/tar.gz/4a6890850a9065f9a211951df4fc39c5a4c498ab" ;;
+        yaml)     echo "php/pecl-file_formats-yaml/tar.gz/a77fb491dd4614290db8e56e87bd3b03b3e8fd01" ;;
+        *) return 1 ;;
+    esac
+}
+
+sources=""
+if php -r 'exit(PHP_VERSION_ID >= 80600 && PHP_VERSION_ID < 80700 ? 0 : 1);'; then
+    # PHP 8.6 images ship no pecl, and pear.php.net serves an empty installer
+    if ! has-cmd pecl; then
+        pear="$(mktemp)"
+        download "https://raw.githubusercontent.com/pear/pearweb_phars/72aa5f771f56aaf826641b21159453f993e44450/install-pear-nozlib.phar" -o "$pear" \
+            && echo "a71349da29f1a6e3f0792695b167e582375a93c70c0e9d35e7c4675697c5f039  $pear" | sha256sum -c - >/dev/null \
+            && php -n -d short_open_tag=0 -d open_basedir= -d error_reporting=1803 -d memory_limit=-1 \
+                "$pear" -d "$(php-config --prefix)/lib/php" -b "$(php-config --prefix)/bin" >/dev/null \
+            || debug-echo -w "Cannot install pecl, some modules will fail."
+        \rm -f "$pear"
+    fi
+
+    list="$(download "https://raw.githubusercontent.com/mlocati/docker-php-extension-installer/master/data/supported-extensions" 2>/dev/null)"
+    wanted="$new_mods" new_mods=""
+    for mod in $wanted; do
+        if url="$(source_url "$mod")" && ! printf '%s\n' "$list" | grep -qE "^$mod (.* )?8\.6( |$)"; then
+            sources="${sources:+$sources }https://codeload.github.com/$url"
+        else
+            new_mods="${new_mods:+$new_mods }$mod"
+        fi
+    done
+fi
+
+install_modules() {
+    with-env install-php-extensions "$@" | while IFS= read -r line || [ -n "$line" ]; do
+        printf '%s\n' "$line"
+        case "$line" in
+            *"only for installation"*)
+                printf ' %s' "${line##*:}" >> "$tmp"
+                ;;
+        esac
+    done | grep -vF StandW | debug-echo -m
+}
+
+# IPE stops at the first failure, so then the modules are tried one by one.
+# The sources go first: redis builds against igbinary and msgpack
+failed=""
+for group in "$sources" "$new_mods"; do
+    [ -n "$group" ] || continue
+    install_modules $group && continue
+    for mod in $group; do
+        install_modules "$mod" || failed="$failed $mod"
+    done
+done
+
+exit_code=0
+if [ -n "$failed" ]; then
+    exit_code=1
+    debug-echo -e "Cannot install:$failed" >&2
+fi
 
 if [ "$exit_code" -ne 0 ] && [ -f "$tmp" ]; then
     pkg-del $(cat "$tmp")

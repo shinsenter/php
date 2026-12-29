@@ -10,12 +10,13 @@ Where an entry says "cause not recorded", the issue thread does not say what was
 
 ## Open
 
-### The PHP 8.6 images lack some modules
+### Some modules are not ready for PHP 8.6
 
-`apcu`, `igbinary`, `msgpack`, `redis`, `sodium` and `yaml` are missing from the `8.6` tags, so code that needs them fails. `latest` stays on PHP 8.5 until they are back.
+The `8.6` images have `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. docker-php-extension-installer (IPE) does not list every module for 8.6 yet, so `phpaddmod` can fail for one that installs on 8.5.
 
-- Cause: docker-php-extension-installer (IPE) does not support them for PHP 8.6 yet, so the build skips them (`PHP_SKIP_MODULES`).
-- Fix: not fixed. The build reads the IPE list each time, so a module returns when IPE adds it. Then move `LATEST_PHP` in `build/config.sh` to 8.6.
+- Cause: IPE lacks 8.6 support for the module, and the official `php:8.6` images no longer ship `pecl`.
+- Fix: partial. `phpaddmod` installs `pecl`, and builds `igbinary`, `msgpack` and `yaml` from pinned upstream commits until IPE lists them for 8.6. Other failures are reported by name and no longer stop the rest.
+- Tested: arm64, Debian and Alpine. amd64 and arm/v7 not run.
 
 ### `hyperf` and `mautic` have no `linux/arm/v7` image
 

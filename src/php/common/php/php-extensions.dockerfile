@@ -250,7 +250,7 @@ php_version="$(php -r 'echo PHP_VERSION;')"
 if [[ "$php_version" =~ (alpha|beta|RC|dev) ]]; then
     echo "WARN: skip required modules check for pre-release PHP $php_version"
 else
-    required_modules=(bcmath curl dom gd json mbstring mysqli opcache openssl pdo pdo_mysql pdo_pgsql pdo_sqlite phar session simplexml zlib)
+    required_modules=(bcmath curl dom gd json mbstring mysqli opcache openssl pdo pdo_mysql pdo_pgsql pdo_sqlite phar session simplexml zip zlib)
     # php -m lists opcache as "Zend OPcache"
     installed_modules="$(php -m | sed 's/^Zend OPcache$/opcache/' | tr '[:upper:]' '[:lower:]')"
     missing_modules=()

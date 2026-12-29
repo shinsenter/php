@@ -318,14 +318,14 @@ get_ipe_unsupported() {
         mkdir -p "$HELPER_CACHE_DIR"
         # Temporary file first: parallel runs must not read a half written one
         download_file "https://raw.githubusercontent.com/mlocati/docker-php-extension-installer/master/data/supported-extensions" \
-            "$data.$$" 2>/dev/null && mv -f "$data.$$" "$data" || { rm -f "$data.$$"; return 0; }
+            "$data.$$" 2>/dev/null && [ -s "$data.$$" ] && mv -f "$data.$$" "$data" || { rm -f "$data.$$"; return 1; }
     fi
     parse_ipe_unsupported "$1" < "$data"
 }
 
 get_php_skip_modules() {
     local unsupported module
-    unsupported="$(get_ipe_unsupported "$1")"
+    unsupported="$(get_ipe_unsupported "$1")" || return 1
     [ -n "$unsupported" ] || return 0
     for module in $(sed -n '/^modules=(/,/^)/p' "$BASE_DIR/src/php/common/php/php-extensions.dockerfile" \
         | grep -E '^ +[a-z_0-9]+$' | tr -d ' '); do
