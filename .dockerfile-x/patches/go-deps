@@ -1,5 +1,4 @@
-# Go modules to raise before building (module@version, one per line).
-# Modules that a given source tree does not depend on are skipped.
+# module@version per line, skipped when the source tree does not use it
 golang.org/x/crypto@v0.59.0
 golang.org/x/net@v0.63.0
 google.golang.org/grpc@v1.85.0
