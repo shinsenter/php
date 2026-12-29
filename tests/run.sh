@@ -195,7 +195,8 @@ test_ssh() {
         printf '#!/bin/sh\nexit 0\n' > "$stub/$cmd"
     done
     printf '#!/bin/sh\nexit 1\n' > "$stub/is-debug"
-    printf '#!/bin/sh\necho 1000\n' > "$stub/id"
+    # The hook runs as root, the application user is 1000
+    printf '#!/bin/sh\n[ "$*" = -u ] && echo 0 || echo 1000\n' > "$stub/id"
     printf '#!/bin/sh\nexit 0\n' > "$stub/with-env"
     printf '#!/bin/sh\nfor a; do :; done; echo "$a"\n' > "$stub/realpath"
     printf '#!/bin/sh\nif [ "$1" = shadow ]; then echo "$2:$(cat "$SHADOW"):::"; else echo "$2:x:1000:1000::$HOME_STUB:/bin/bash"; fi\n' > "$stub/getent"
@@ -251,6 +252,18 @@ test_defaults() {
     run_web_do() { FAKE_UID="$1" APP_USER=app APP_GROUP=grp PATH="$bin:$PATH" sh "$web_do" echo ok; }
     check_eq "web-do: root switches to APP_USER" "su-exec app:grp echo ok" "$(run_web_do 0)"
     check_eq "web-do: others run the command directly" "ok" "$(run_web_do 33)"
+
+    local utils="${web_do%/*}" dir="$bin/made"
+    printf '#!/bin/sh\necho "$*" >&2\n' >"$bin/debug-echo"
+    printf '#!/bin/sh\nexit 1\n' >"$bin/keep-owner"
+    chmod +x "$bin"/*
+    as_user() { FAKE_UID=1000 APP_USER=app APP_GROUP=grp PATH="$bin:$PATH" sh "$@"; }
+    check "web-mkdir: non-root creates the directory" sh -c "FAKE_UID=1000 PATH='$bin':\$PATH sh $utils/web-mkdir '$dir' && test -d '$dir'"
+    check "web-chown: non-root skips" as_user "$utils/web-chown" fix "$dir"
+    check "ownership: non-root skips" as_user "$utils/ownership" g 1 u 1
+    check_not "pkg-add: non-root cannot install" as_user "$utils/pkg-add" some-package
+    check "pkg-add: non-root with nothing to do succeeds" as_user "$utils/pkg-add"
+    check_not "pkg-del: non-root cannot remove" as_user "$utils/pkg-del" some-package
     rm -rf "$bin"
 
     local nginx=src/php/with-nginx apache=src/php/with-apache f8p=src/php/with-f8p rr=src/php/with-roadrunner
@@ -277,6 +290,33 @@ test_defaults() {
         "$f8p/rootfs/etc/hooks/server/init-f8p" "$rr/rootfs/etc/hooks/server/init-roadrunner"; do
         check "trusted-proxies: $(basename "$hook") uses the utility" grep -q '\$(trusted-proxies)' "$hook"
     done
+
+    for hook in nginx apache frankenphp roadrunner; do
+        case "$hook" in
+            nginx) hook="$nginx/nginx-config.dockerfile" ;;
+            apache) hook="$apache/apache-config.dockerfile" ;;
+            frankenphp) hook="$f8p/f8p-config.dockerfile" ;;
+            roadrunner) hook="$rr/roadrunner-config.dockerfile" ;;
+        esac
+        check "health: $(basename "$hook") checks /healthz" grep -qE 'HEALTH_CHECK_URL +.*:\$\{HEALTH_PORT\}/healthz' "$hook"
+    done
+
+    check "apache: /readyz is allowed" sh -c 'grep -A1 "<Location \"/readyz\">" "$1" | grep -q "Require all granted"' _ "$apache/rootfs/etc/apache2/sites-enabled/01-health.conf"
+
+    local health="$rr/rootfs/usr/local/bin/roadrunner-health"
+    stub="$(mktemp -d)"
+    printf '#!/bin/sh\nfor a; do u=$a; done\necho "$u"\n' >"$stub/curl"
+    chmod +x "$stub/curl"
+    rr_ask() { printf 'GET %s HTTP/1.1\r\nHost: x\r\n\r\n' "$1" | HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS= PATH="$stub:$PATH" sh "$health"; }
+    check_eq "roadrunner: /healthz" "http://127.0.0.1:2114/health?plugin=http" "$(rr_ask /healthz)"
+    check_eq "roadrunner: /readyz" "http://127.0.0.1:2114/ready?plugin=http" "$(rr_ask /readyz)"
+    check_eq "roadrunner: the old URL is passed as is" "http://127.0.0.1:2114/health?plugin=http" "$(rr_ask '/health?plugin=http')"
+    check_eq "roadrunner: a target without a slash is refused" "" "$(rr_ask '@example.com/')"
+    rr_get() { HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS="$2" sh "$health" "$1"; }
+    check_eq "roadrunner: a custom status.address is the backend" "0.0.0.0:9999" "$(rr_get backend '-o status.address=0.0.0.0:9999')"
+    check_eq "roadrunner: a custom status.address on another port is kept" "" "$(rr_get override '-o status.address=0.0.0.0:9999')"
+    check_eq "roadrunner: status.address on HEALTH_PORT is moved" "-o status.address=127.0.0.1:2114" "$(rr_get override '-o status.address=0.0.0.0:2020')"
+    rm -rf "$stub"
 
     finish
 }
