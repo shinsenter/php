@@ -11,6 +11,13 @@ set -e
 if [ "$(id -u)" = 0 ]; then
     roadrunner-conf 'server.user'  "$APP_USER"
     roadrunner-conf 'server.group' "$APP_GROUP"
+elif has-cmd yq && [ -n "$(yq '.server.user // ""' "$APP_PATH/.rr.yaml")" ]; then
+    # Only root can switch users: RoadRunner fails to start its workers otherwise
+    if [ -w "$APP_PATH/.rr.yaml" ]; then
+        yq -i 'del(.server.user) | del(.server.group)' "$APP_PATH/.rr.yaml"
+    else
+        debug-echo -w "Remove server.user and server.group from $APP_PATH/.rr.yaml to run as non-root."
+    fi
 fi
 
 # Full list: it replaces RoadRunner's default private ranges
