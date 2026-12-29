@@ -32,6 +32,7 @@ runs:
       working-directory: /tmp/digests
       run: |
         set -e
+        . "$GITHUB_WORKSPACE/build/helpers.sh"
         stage="$BUILD_NAME"
         [ "$PUBLISH_TO_GHCR" = "1" ] && stage="ghcr.io/$BUILD_NAME"
 
@@ -45,10 +46,10 @@ runs:
             sources+=("$stage@sha256:$digest")
         done
 
-        docker buildx imagetools create "${tags[@]}" \
+        retry docker buildx imagetools create "${tags[@]}" \
             --annotation "index:org.shinsenter.build.fingerprint=$BUILD_FINGERPRINT" \
             "${sources[@]}"
-        docker buildx imagetools inspect "$BUILD_TAG"
+        retry docker buildx imagetools inspect "$BUILD_TAG"
 
     - # Without the fingerprint the next run would build this image again
       name: Verify the fingerprint of ${{ env.BUILD_TAG }}
@@ -56,7 +57,7 @@ runs:
       run: |
         set -e
         . ./build/helpers.sh
-        published="$(get_image_fingerprint "ghcr.io/$BUILD_TAG")"
+        published="$(retry get_image_fingerprint "ghcr.io/$BUILD_TAG")" || published=
         echo "expected  = $BUILD_FINGERPRINT"
         echo "published = $published"
         if [ "$published" != "$BUILD_FINGERPRINT" ]; then
@@ -91,14 +92,14 @@ runs:
       shell: bash
       run: |
         set -e
-        digest="$(docker buildx imagetools inspect "$BUILD_TAG" --format '{{.Manifest.Digest}}')"
+        . ./build/helpers.sh
+        digest="$(retry docker buildx imagetools inspect "$BUILD_TAG" --format '{{.Manifest.Digest}}')"
         [ -n "$digest" ] || { echo "::error::No digest for $BUILD_TAG"; exit 1; }
         for repo in "$BUILD_NAME" "ghcr.io/$BUILD_NAME"; do
-            cosign sign --yes "$repo@$digest"
+            retry cosign sign --yes "$repo@$digest"
         done
 
     - # The scan runs once for all images at the end of the run (build/scan-images.sh), not here:
-      # one job per image would download Trivy and its database every time
       name: Record ${{ env.BUILD_TAG }} for the scan
       shell: bash
       run: |

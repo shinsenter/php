@@ -20,23 +20,33 @@ inputs:
 runs:
   using: composite
   steps:
-    # Ask the API by exact name, since a pattern only sees the first 1000 artifacts of a run
-    # A platform that is not done yet is one info line, never an annotation: the errors are the build steps
+    # Exact name: a pattern only sees the first 1000 artifacts
     - shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
         FINGERPRINT: ${{ inputs.fingerprint }}
         SLUGS: ${{ inputs.slugs }}
       run: |
+        . ./build/helpers.sh
         mkdir -p /tmp/digests
+        fetch_zip() { gh api "$1" >"$2"; }
         missing=
         for slug in $SLUGS; do
           url="repos/$GITHUB_REPOSITORY/actions"
-          id="$(gh api "$url/runs/$GITHUB_RUN_ID/artifacts?name=digest-$FINGERPRINT-$slug" --jq '.artifacts[0].id // empty' 2>/dev/null)" || id=
-          if [ -n "$id" ] && gh api "$url/artifacts/$id/zip" >"/tmp/$slug.zip" 2>/dev/null && unzip -qo "/tmp/$slug.zip" -d /tmp/digests; then
-            rm -f "/tmp/$slug.zip"
-          else
-            missing="$missing $slug"
+          # An API error fails the job:
+          # read as "not ready", the tags would never be published
+          if ! id="$(retry gh api "$url/runs/$GITHUB_RUN_ID/artifacts?name=digest-$FINGERPRINT-$slug" --jq '.artifacts[0].id // empty')"; then
+            echo "::error::Cannot look up the digest of $slug"
+            exit 1
           fi
+          if [ -z "$id" ]; then
+            missing="$missing $slug"
+            continue
+          fi
+          if ! retry fetch_zip "$url/artifacts/$id/zip" "/tmp/$slug.zip" || ! unzip -qo "/tmp/$slug.zip" -d /tmp/digests; then
+            echo "::error::Cannot download the digest of $slug"
+            exit 1
+          fi
+          rm -f "/tmp/$slug.zip"
         done
         [ -z "$missing" ] || echo "Digest not ready yet for:$missing"

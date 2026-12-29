@@ -11,15 +11,7 @@ name: Build all
 ################################################################################
 ################################################################################
 
-# Started by "Watch updates" for the PHP versions that need a build, with no schedule of its own.
-# Each image skips the build when its fingerprint matches the published one.
 #
-# Jobs (each one calls template-stack.yml, template-php.yml or template-common.yml)
-#  prepare                                 selects the PHP versions and fills the helper cache
-#  s6-overlay, linux-s6                    base images, only when no PHP version is requested
-#  fpm, cli, zts                           a PHP variant, then the servers built on top of it
-#  server-cache                            digests of the published servers, for the apps
-#  popular-apps, other-apps, extended-apps web applications on top of the servers
 
 on:
   workflow_dispatch:
@@ -38,8 +30,6 @@ on:
     types: [released]
   push:
     branches: [main]
-    # Markdown files are not part of the fingerprint.
-    # A change there skips the build and only refreshes the Docker Hub README.
     paths:
       - 'src/**'
       - 'build/**'
@@ -54,8 +44,7 @@ concurrency:
   group: build-all-${{ github.ref }}
   cancel-in-progress: false
 
-# A reusable workflow cannot get more than its caller grants.
-# The jobs that call one grant packages (GHCR) and id-token (keyless signature with cosign) themselves.
+# A reusable workflow cannot get more permissions than its caller grants
 permissions:
   contents: read
 
@@ -88,21 +77,17 @@ jobs:
           . ./build/helpers.sh
           . ./build/versions.sh
 
-          # Images of a branch other than main get the dev- tag prefix
           tag_prefix=
           if [ "$GITHUB_REF_TYPE" != 'tag' ] && [ "$GITHUB_REF" != 'refs/heads/main' ]; then tag_prefix='dev-'; fi
           force_build=false
           if [ "$FORCE_BUILD" = "true" ]; then force_build=true; fi
 
-          # Select the PHP versions: the requested ones, or all of them.
-          # base-os and base-s6 are built only when no PHP version is requested.
           version_lines="$(select_php_versions "$REQUESTED_VERSIONS")"
           mapfile -t php_versions <<< "$version_lines"
           php_versions_json=$(printf '%s\n' "${php_versions[@]}" | jq -R . | jq -sc .)
           build_base=true
           if [ -n "${REQUESTED_VERSIONS// /}" ]; then build_base=false; fi
 
-          # Outputs for the next jobs, and a summary in the log
           {
             echo "tag_prefix=$tag_prefix"
             echo "php_versions=$php_versions_json"
@@ -111,7 +96,6 @@ jobs:
           } | tee -a "$GITHUB_OUTPUT"
           echo "github.event_name=${{ github.event_name }} github.ref=$GITHUB_REF cores=$(nproc)"
 
-          # Lookups shared by all jobs of this run (uploaded below as the helper_cache artifact)
           cache_run_inputs "${php_versions[@]}"
 
       - # The source archives, for the build jobs
@@ -177,7 +161,6 @@ jobs:
 
   ##########################################################
 
-  # A PHP variant, then the servers built on top of it
   fpm:
     uses: ./.github/workflows/template-stack.yml
     permissions:
@@ -298,11 +281,6 @@ jobs:
           - app-yii
         server:
           - ""
-        # include:
-        #   - app: app-laravel
-        #     server: apache
-        #   - app: app-laravel
-        #     server: nginx
     with:
       app_name: ${{ matrix.app }}
       server: ${{ matrix.server }}
@@ -368,8 +346,52 @@ jobs:
 
   ##########################################################
 
-  # One Trivy scan for every image published in this run (the publish action records them).
-  # It downloads Trivy and its database once. It only reports, so a failure here never fails the run.
+  readme:
+    name: Docker Hub READMEs
+    needs: [prepare, s6-overlay, linux-s6, fpm, cli, zts, popular-apps, other-apps, extended-apps]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - # The action has one repository per step, so run its code in a loop
+        uses: actions/checkout@v7
+        with:
+          repository: peter-evans/dockerhub-description
+          ref: v5
+          path: .readme-action
+          persist-credentials: false
+
+      - name: Update the READMEs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+          DOCKERHUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
+        run: |
+          . ./build/helpers.sh
+          fetch_zip() { gh api "$1" >"$2"; }
+          url="repos/$GITHUB_REPOSITORY/actions"
+          # Paginated: a download by pattern only sees the first 1000 artifacts
+          ids="$(retry gh api --paginate "$url/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("readme-")) | .id')"
+          mkdir -p /tmp/readme
+          for id in $ids; do
+            retry fetch_zip "$url/artifacts/$id/zip" /tmp/readme.zip && unzip -qo /tmp/readme.zip -d /tmp/readme \
+              || echo "::warning::Cannot read README artifact $id"
+          done
+          cat /tmp/readme/readme-* 2>/dev/null | sort -u -t "$(printf '\t')" -k1,1 > /tmp/readme-list
+          while IFS=$'\t' read -r repo file desc; do
+            echo "== $repo ($file)"
+            DOCKERHUB_REPOSITORY="$repo" README_FILEPATH="$file" SHORT_DESCRIPTION="$desc" \
+              retry node .readme-action/dist/index.js </dev/null \
+              || echo "::warning::README of $repo not updated"
+          done < /tmp/readme-list
+
+  ##########################################################
+
   scan:
     name: Trivy scan
     needs: [s6-overlay, linux-s6, fpm, cli, zts, popular-apps, other-apps, extended-apps]

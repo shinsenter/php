@@ -11,9 +11,7 @@ name: Build Template Stack
 ################################################################################
 ################################################################################
 
-# One PHP variant, then the server images built on top of it after it is published.
-# GitHub allows four levels of reusable workflows (build-all > stack > php > common).
-# Do not nest any deeper.
+# GitHub allows four levels of reusable workflows, do not nest deeper
 
 on:
   workflow_call:
