@@ -8,60 +8,64 @@
 ################################################################################
 -->
 
-
 # Conventions
 
 ## Purpose
 
-Formatting, KNOWN_ISSUES and spec-writing rules for this repo.
+Writing rules that the code cannot show.
 
 ## Requirements
 
+### Requirement: Comments and formatting
 
-### Requirement: Formatting and comments
+Files SHALL match their neighbours: 4 spaces in Dockerfiles and shell, 2 in YAML, one command per `RUN` line chained with `&&`.
+The default SHALL be no comment. A comment is allowed only for what the code cannot show (a trap, a limit, a non-obvious why): as short as possible, plain English. Wrap it at about 80 columns at sense breaks (after punctuation where possible), never inside a word, a command or a URL. Section labels only where a long file needs them, without a final period. Kept regardless: author and license headers, shebangs, directives, usage lines a script prints, and examples in shipped config files.
 
-The repo SHALL follow these rules for: formatting and comments.
+#### Scenario: Comment-only change
+- **WHEN** only comments are edited
+- **THEN** `grep -v '^ *#'` of the file is unchanged
 
-#### Scenario: Formatting and comments
-- **WHEN** this area is changed
-- **THEN** all of the following hold:
-- Every file created or edited SHALL match the surrounding file. Dockerfiles: one command per `RUN` line chained with `&&`; continuation lines indent 4 spaces, deeper arguments 4 more. Shell 4 spaces. YAML 2 spaces. No tabs.
-- Comments SHALL let a reader scan a long file: one short line above a block (a `RUN` step, a function, a group of related lines) that says what the block does. Add the reason when it is not obvious: a limit or trap, a trade-off, a link to the source. A block that is clear from its first line needs no comment. MUST NOT narrate line by line, restate a name or say what a single obvious line does. Keep the author header, section titles, a disabled option that is listed on purpose, and a `Usage:` line for a function or script that other files call. A comment-only change SHALL leave `grep -v '^ *#'` of the file the same.
-- Comment style SHALL be the same in every file: short, plain, practical English, no filler words, no emoji. A one-line label starts with a capital letter and has no final period (`# Install the PHP modules`). A comment of several sentences puts one sentence per line, each starting with a capital letter and ending with a period. Names of tools, commands and files keep their own spelling.
-- Comment blocks: one sentence per line, no fixed-width wrap, short sentences. A sentence over about 100 columns breaks at a comma, semicolon or before a conjunction ("so", "because", "when", "and"); never inside a path, quoted string or short phrase. Several very short sentences (about 40 columns or less) can share a line up to about 100 columns.
+### Requirement: Writing style
+
+Docs and comments SHALL read as written by a person: plain and direct, no filler, hype or leftover agent notes.
+In Markdown, full sentences SHALL end with a period. Headings, labels, fragments, the slogan and README line 3 SHALL NOT. A table cell ends with a period only when it holds more than one sentence.
+
+#### Scenario: New README
+- **WHEN** a README is written
+- **THEN** line 3 is one line without a final period
 
 ### Requirement: KNOWN_ISSUES.md
 
-The repo SHALL follow these rules for: known_issues.md.
+A fixed GitHub issue SHALL be recorded in the same change, under the release that ships it (or `Open`): link, symptom, cause, fix, one or two sentences each.
+The cause comes from the issue and its comments, or is "not recorded". No commit hashes, because squash merge changes them.
 
-#### Scenario: KNOWN_ISSUES.md
-- **WHEN** this area is changed
-- **THEN** all of the following hold:
-- Fixing a bug from a GitHub issue SHALL record it in `KNOWN_ISSUES.md` in the same change.
-- Entry goes under the release that ships the fix, or `Open` until merged. It has the issue link, symptom, cause (or "not recorded") and fix.
-- MUST NOT write commit hashes (squash merge changes them).
-- Read the issue and its comments first; MUST NOT guess a cause.
-- Entries SHALL be short: a heading, one sentence of symptom, then Cause, Fix and Tested as one or two sentences each. MUST NOT include logs, check dates or ruled-out ideas.
+#### Scenario: Fix a bug from an issue
+- **WHEN** the fix is made
+- **THEN** its entry is in the same change
 
-### Requirement: Spec workflow (OpenSpec)
+### Requirement: Spec changes
 
-The repo SHALL follow these rules for: spec workflow (openspec).
+A change to behavior or contract (env var, endpoint, fingerprint, backport rule) SHALL start as `openspec/changes/<id>/` with `proposal.md`, `design.md`, `tasks.md` and delta files `specs/<capability>/spec.md`, and be folded into `openspec/specs/` after merge.
+Specs hold only rules that matter for behavior and cannot be read from the code.
 
-#### Scenario: Spec workflow (OpenSpec)
-- **WHEN** this area is changed
-- **THEN** all of the following hold:
-- Specs in `openspec/specs/<capability>/spec.md` are the source of truth for behavior. Use `SHALL`/`MUST` for rules, `Scenario` for testable cases, `Why:` for one-line reasons. Keep each spec short; unverified facts say "Unverified".
-- A change to behavior or contract (env var, endpoint, fingerprint, backport rule) SHALL start as `openspec/changes/<id>/` with `proposal.md` (why, scope), `tasks.md` (checklist, each with its check) and delta files `specs/<capability>/spec.md` using `## ADDED|MODIFIED|REMOVED Requirements`. After merge, fold the deltas into `openspec/specs/` and move the folder to `openspec/changes/archive/`.
-- Typo, docs, chore and bug fixes that keep behavior skip the change folder but SHALL update the spec if it states the old behavior.
+#### Scenario: Bug fix that keeps behavior
+- **WHEN** no contract changes
+- **THEN** no change folder is needed
+
+### Requirement: Published docs
+
+Line 3 of each image doc in `src/` (`README.md` in the image folder) SHALL be the one-line description, because `build/config.sh` publishes it to Docker Hub. Links there are absolute.
+Every published image doc SHALL be listed in `llms.txt`.
+
+#### Scenario: Add a web app
+- **WHEN** `src/webapps/<name>/` is added
+- **THEN** its `README.md` has the description on line 3 and a line in `llms.txt`
 
 ### Requirement: Release notes
 
-A release SHALL have a short `CHANGELOG.md` entry and a GitHub release body in the same shape.
+A release SHALL have a short `CHANGELOG.md` entry (only what differs from the previous version, about seven lines) and a GitHub release body in the same shape.
 
-#### Scenario: Write the notes for a release
-- **WHEN** a version is prepared (for example 6.2.0)
-- **THEN** the changelog lists only what differs from the previous version, taken from the commits since its tag, one short line per change, about seven lines
-- **AND** names, variables and issue numbers stay only when a user needs them
-- **AND** the release body is `## What's Changed` (one line per merged PR: `* <title> by @<author> in <PR url>`, read from git history between the two tags, not from the generate-notes API), then `## Highlights` (the changelog lines), then `**Full Changelog:** https://github.com/shinsenter/php/compare/<previous>...<new>`
-- **AND** the release is created as a draft with the target `main`, and published only after the PR is merged and the images are built
-- **AND** an older release body changes only when the user asks, and the old body is kept in `_OUTPUTS/` first
+#### Scenario: Prepare a release
+- **WHEN** a version is prepared
+- **THEN** the body is `## What's Changed` (`* <title> by @<author> in <PR url>` from git history), `## Highlights` (the changelog lines), `**Full Changelog:** <compare URL>`, saved as a draft on `main` and published after the images are built
+- **AND** an older release body changes only when the user asks, with the old one kept in `_OUTPUTS/`
