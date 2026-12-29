@@ -29,10 +29,12 @@ ENV LARAVEL_ENABLE_SCHEDULER=1
 RUN <<'EOF'
 [ -z "$DEBUG" ] || set -x; set -e
 
+# The GitHub API rate-limits builds, so read the release pages
 # Fail the build instead of publishing an image with a broken INITIAL_PROJECT
-url="$(CURL_OPTIONS='-f --no-insecure' download https://api.github.com/repos/InvoiceShelf/InvoiceShelf/releases/latest | grep "browser_download_url.*InvoiceShelf.*zip" | cut -d \" -f 4)"
+tag="$(CURL_OPTIONS='-f --no-insecure' download -I -o /dev/null -w '%{url_effective}' https://github.com/InvoiceShelf/InvoiceShelf/releases/latest | sed -n 's|.*/releases/tag/||p')"
+url="$(CURL_OPTIONS='-f --no-insecure' download "https://github.com/InvoiceShelf/InvoiceShelf/releases/expanded_assets/$tag" | grep -o '/InvoiceShelf/InvoiceShelf/releases/download/[^"]*InvoiceShelf[^"/]*\.zip"' | head -n1 | tr -d '"')"
 [ -n "$url" ] || { echo 'No InvoiceShelf download URL'; exit 1; }
-env-default INITIAL_PROJECT "$url"
+env-default INITIAL_PROJECT "https://github.com$url"
 EOF
 
 ################################################################################
