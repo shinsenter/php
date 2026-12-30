@@ -29,7 +29,7 @@ RUN <<'EOF'
 
 # https://github.com/coollabsio/coolify
 # Fail the build instead of publishing an image with a broken INITIAL_PROJECT
-tag="$(CURL_OPTIONS='-f --no-insecure' download --tag coollabsio/coolify)" \
+tag="$(CURL_OPTIONS=-f download --tag coollabsio/coolify)" \
     || { echo 'No Coolify release tag'; exit 1; }
 env-default INITIAL_PROJECT "https://codeload.github.com/coollabsio/coolify/legacy.tar.gz/refs/tags/$tag?ext=.tar.gz"
 EOF

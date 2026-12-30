@@ -36,7 +36,7 @@ RUN <<'EOF'
 echo 'Find the latest PrestaShop release'
 [ -z "$DEBUG" ] || set -x; set -e
 
-url="$(CURL_OPTIONS='-f --no-insecure' download https://api.prestashop-project.org/prestashop | php -r '
+url="$(CURL_OPTIONS=-f download https://api.prestashop-project.org/prestashop | php -r '
 foreach (json_decode(stream_get_contents(STDIN), true) as $release) {
     if ($release["stability"] === "stable") {
         echo $release["zip_download_url"];

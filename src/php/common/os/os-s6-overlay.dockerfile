@@ -65,7 +65,7 @@ if [ -n "$S6_VERSION" ] && ! has-s6; then
         if [ -f "$cached.sha256" ]; then
             sum="$(awk '{print $1}' "$cached.sha256")"
         else
-            sum="$(curl -fsSL --retry 3 --connect-timeout 10 -m 60 "$url.sha256" | awk '{print $1}')"
+            sum="$(download -f --connect-timeout 10 -m 60 "$url.sha256" | awk '{print $1}')"
         fi
         if [ -z "$sum" ]; then
             echo "WARNING: no checksum for ${url##*/}, not verified" >&2

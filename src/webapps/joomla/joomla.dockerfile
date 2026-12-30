@@ -31,7 +31,7 @@ RUN <<'EOF'
 [ -z "$DEBUG" ] || set -x; set -e
 
 # Fail the build instead of publishing an image with a broken INITIAL_PROJECT
-url="$(CURL_OPTIONS='-f --no-insecure' download --asset joomla/joomla-cms 'Full_Package\.zip$')" \
+url="$(CURL_OPTIONS=-f download --asset joomla/joomla-cms 'Full_Package\.zip$')" \
     || { echo 'No Joomla download URL'; exit 1; }
 env-default INITIAL_PROJECT "$url"
 EOF

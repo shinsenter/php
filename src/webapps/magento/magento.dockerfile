@@ -36,7 +36,7 @@ echo 'Install PHP extensions'
 
 phpaddmod ftp soap sodium sockets xsl
 
-CURL_OPTIONS='-f --no-insecure' download https://raw.githubusercontent.com/magento/magento2/2.4/nginx.conf.sample >/etc/nginx/custom.d/magento.conf
+CURL_OPTIONS=-f download https://raw.githubusercontent.com/magento/magento2/2.4/nginx.conf.sample >/etc/nginx/custom.d/magento.conf
 \rm -f /etc/nginx/custom.d/00-ext-*.conf
 \rm -f /etc/nginx/custom.d/*common.conf
 sed -i 's|MAGE_ROOT|APP_PATH|g' /etc/nginx/custom.d/magento.conf
