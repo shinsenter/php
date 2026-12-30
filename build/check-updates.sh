@@ -103,6 +103,10 @@ seconds_since() {
     echo $(( $(date +%s) - then ))
 }
 
+security_keys() {
+    printf '%s\n' $1 | sed -n 's/.*=//p' | LC_ALL=C sort -u | xargs
+}
+
 start_build() {
     local versions="$1" security="$2" active last age target version
     local extra=()
@@ -136,7 +140,8 @@ start_build() {
     if [ -n "$security" ]; then
         # Empty would mean every version
         versions="${versions:-${MAINTAINED_PHP_VERSIONS[0]}}"
-        extra=(-f security="$security")
+        # The run name keeps the keys only, GitHub cuts it at 512 characters
+        extra=(-f security="$security" -f security_keys="$(security_keys "$security")")
     fi
 
     gh workflow run build-all.yml --ref main -f php_versions="$versions" \
@@ -264,7 +269,7 @@ cve_targets() {
         key="$(printf '%s\n' "$fixes" | shasum | cut -c1-8)"
         for target in $(cve_expand "$dir" "$app" "$os" "$version"); do
             case "$recent" in
-                *" $target=$key "*) echo "Still present after a security build: $target=$key" >&2 ;;
+                *" $key "*) echo "Still present after a security build: $target=$key" >&2 ;;
                 *) echo "$target=$key" ;;
             esac
         done

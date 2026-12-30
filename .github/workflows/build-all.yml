@@ -10,7 +10,7 @@ name: Build all
 
 # The keys in the name stop the same CVE fix from starting a build again.
 # Empty gives the default name
-run-name: ${{ inputs.security != '' && format('Build all (security {0})', inputs.security) || '' }}
+run-name: ${{ inputs.security != '' && format('Build all (security {0})', inputs.security_keys) || '' }}
 
 ################################################################################
 ################################################################################
@@ -32,6 +32,11 @@ on:
         default: false
       security:
         description: "Images to build for an OS CVE fix, as <app>:<os>:<version> (base-os uses - as version)"
+        required: false
+        type: string
+        default: ""
+      security_keys:
+        description: "Keys of the fixes, shown in the run name (set by Watch updates)"
         required: false
         type: string
         default: ""

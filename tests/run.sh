@@ -604,11 +604,13 @@ EOF
     check_eq "start: an empty target list changes nothing" \
         "$start php_versions=8.5" "$(run_updates 0 '' '' start_build "8.5" "")"
     check_eq "start: targets add their version and are passed" \
-        "$start php_versions=8.5 8.4 -f security=cli:debian:8.4=ab fpm:debian:8.4=ab" \
+        "$start php_versions=8.5 8.4 -f security=cli:debian:8.4=ab fpm:debian:8.4=ab -f security_keys=ab" \
         "$(run_updates 0 '' '' start_build "8.5" "cli:debian:8.4=ab fpm:debian:8.4=ab")"
     check_eq "start: base targets alone do not build every version" \
-        "$start php_versions=8.6 -f security=base-os:ubuntu:-=ab" \
+        "$start php_versions=8.6 -f security=base-os:ubuntu:-=ab -f security_keys=ab" \
         "$(run_updates 0 '' '' start_build "" "base-os:ubuntu:-=ab")"
+    check_eq "start: the run name gets each key once" "ab cd" \
+        "$(bash -c 'source "$1"; security_keys "x:a:1=cd y:a:1=ab z:a:1=ab"' _ "$BASE_DIR/build/check-updates.sh")"
     check_eq "start: targets wait for a running build" "" "$(run_updates 1 '' '' start_build "" "cli:debian:8.4=ab")"
 
     # trivy_report <name> <family> <release> <eosl> [<package>:<status>:<severity>...]
@@ -650,7 +652,7 @@ EOF
 
     upgradable cli_debian_8.4 a
     check_eq "cve: installable fix targets cli, fpm and zts" "$cli84" "$(cve_run '')"
-    keyed="$(join_lines <"$tmp/targets")"
+    keyed="$(sed 's/.*=//' "$tmp/targets" | sort -u | join_lines)"
     check "cve: every target has an 8 character key" grep -qE '^cli:debian:8\.4=[0-9a-f]{8}$' "$tmp/targets"
 
     check_eq "cve: the same fix 2 days ago, no target" "" \
@@ -659,7 +661,7 @@ EOF
     check_eq "cve: the same fix 8 days ago is targeted" "$cli84" \
         "$(cve_run "$(iso_ago 691200) Build all (security $keyed)")"
     check_eq "cve: an older fix does not block a new one" "$cli84" \
-        "$(cve_run "$(iso_ago 3600) Build all (security cli:debian:8.4=00000000)")"
+        "$(cve_run "$(iso_ago 3600) Build all (security 00000000)")"
 
     new_scan; trivy_report cli_debian_8.6 debian 13 false a:fixed:HIGH; upgradable cli_debian_8.6 a
     check_eq "cve: PHP 8.6 has no zts build" "cli:debian:8.6 fpm:debian:8.6" "$(cve_run '')"
