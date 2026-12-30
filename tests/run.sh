@@ -166,6 +166,20 @@ test_config() {
             "$(config_value '' "$app" "$version" | grep '^SKIP_BUILD=')"
     done
 
+    local stub fingerprint
+    stub="$(mktemp -d)"
+    plan_of() { PATH="$stub:$PATH" config_value '' base-os '' | grep -v '^BUILD_DATE='; }
+    fingerprint="$(SECURITY_TARGETS= config_value '' base-os '' | sed -n "s/^BUILD_FINGERPRINT='\(.*\)'$/\1/p")"
+    printf '#!/bin/sh\necho %s\n' "'{\"annotations\":{\"org.shinsenter.build.fingerprint\":\"$fingerprint\"}}'" >"$stub/docker"
+    chmod +x "$stub/docker"
+    output="$(unset SECURITY_TARGETS; plan_of)"
+    check "security: an up to date image is skipped" grep -qx "SKIP_BUILD='1'" <<<"$output"
+    check_eq "security: an empty list keeps the plan" "$output" "$(SECURITY_TARGETS= plan_of)"
+    check_eq "security: another target keeps the plan" "$output" "$(SECURITY_TARGETS='cli:debian:8.4=ab' plan_of)"
+    check "security: a listed target is rebuilt" \
+        grep -qx "SKIP_BUILD='0'" <<<"$(SECURITY_TARGETS='base-os:debian:-=ab' plan_of)"
+    rm -rf "$stub"
+
     local snippet
     snippet="$(sed -n '/# Detect the target architecture/,/^    untar() {/p' \
         "$BASE_DIR/src/php/common/os/os-s6-overlay.dockerfile" | sed '$d')"
@@ -419,6 +433,22 @@ test_helpers() {
     check_eq "plan_matrix: ppc64le under QEMU" "ppc64le" "$(plan linux/ppc64le '.[0].qemu')"
     check_eq "plan_matrix: empty list" "[]" "$(plan_matrix '')"
 
+    local app os version forced=""
+    for app in base-os base-s6 cli fpm zts with-apache with-nginx with-f8p with-roadrunner app-laravel; do
+        for os in "" alpine ubuntu; do
+            for version in "" 8.4 8.6; do
+                ! is_security_target "" "$app" "$os" "$version" || forced="$forced $app:$os:$version"
+            done
+        done
+    done
+    check_eq "security targets: an empty list forces nothing" "" "$forced"
+    check "security targets: a listed image, empty os is debian" is_security_target "cli:debian:8.4" cli "" 8.4
+    check "security targets: an entry with a key" is_security_target "a:b:c fpm:alpine:8.5=12ab" fpm alpine 8.5
+    check "security targets: a base image has no version" is_security_target "base-os:ubuntu:-=12ab" base-os ubuntu ""
+    check_not "security targets: another version" is_security_target "cli:debian:8.4" cli "" 8.5
+    check_not "security targets: another os" is_security_target "cli:debian:8.4" cli alpine 8.4
+    check_not "security targets: a longer app name" is_security_target "with-nginx:debian:8.4" nginx "" 8.4
+
     check_eq "build_plan: skip defaults to 0" "skip=0" "$(build_plan linux/amd64 | sed -n 1p)"
     check_eq "build_plan: skip=1 is kept" "skip=1" "$(build_plan linux/amd64 1 | sed -n 1p)"
     check_eq "build_plan: one entry per platform" "3" "$(build_plan linux/amd64,linux/arm/v7,linux/arm64/v8 0 | sed -n 2p | sed 's/^matrix=//' | jq length)"
@@ -544,6 +574,7 @@ case "$*" in
     *"--limit 20"*)   echo "$GH_ACTIVE" ;;
     *"--limit 1 "*)   echo "$GH_LAST" ;;
     *"--limit 1000"*) printf '%s\n' $GH_IDS ;;
+    *"--limit 100 "*) [ -z "$GH_RUNS" ] || printf '%s\n' "$GH_RUNS" ;;
 esac
 EOF
     chmod +x "$stub/gh"
@@ -568,6 +599,99 @@ EOF
     check_eq "cleanup: deletes each run" "run delete 11 run delete 12" "$(run_updates 0 '' '11 12' cleanup_runs 3)"
     check_eq "cleanup: a bad number deletes nothing" "" "$(run_updates 0 '' '11' cleanup_runs abc)"
     check_not "cleanup: a bad number fails" bash -c 'source "$1"; cleanup_runs abc' _ "$BASE_DIR/build/check-updates.sh"
+
+    local start="workflow run build-all.yml --ref main -f"
+    check_eq "start: an empty target list changes nothing" \
+        "$start php_versions=8.5" "$(run_updates 0 '' '' start_build "8.5" "")"
+    check_eq "start: targets add their version and are passed" \
+        "$start php_versions=8.5 8.4 -f security=cli:debian:8.4=ab fpm:debian:8.4=ab" \
+        "$(run_updates 0 '' '' start_build "8.5" "cli:debian:8.4=ab fpm:debian:8.4=ab")"
+    check_eq "start: base targets alone do not build every version" \
+        "$start php_versions=8.6 -f security=base-os:ubuntu:-=ab" \
+        "$(run_updates 0 '' '' start_build "" "base-os:ubuntu:-=ab")"
+    check_eq "start: targets wait for a running build" "" "$(run_updates 1 '' '' start_build "" "cli:debian:8.4=ab")"
+
+    # trivy_report <name> <family> <release> <eosl> [<package>:<status>:<severity>...]
+    trivy_report() {
+        local name="$1" family="$2" release="$3" eosl="$4" item pkg status severity vulns=""
+        shift 4
+        for item; do
+            IFS=: read -r pkg status severity <<<"$item"
+            vulns="$vulns${vulns:+,}{\"PkgName\":\"$pkg\",\"InstalledVersion\":\"1\",\"FixedVersion\":\"2\",\"Status\":\"$status\",\"Severity\":\"$severity\"}"
+        done
+        printf '{"Metadata":{"OS":{"Family":"%s","Name":"%s","EOSL":%s}},"Results":[{"Class":"os-pkgs","Vulnerabilities":[%s]}]}\n' \
+            "$family" "$release" "$eosl" "$vulns" >"$tmp/cve/$name.json"
+    }
+    upgradable() { local name="$1"; shift; printf '%s\n' "$@" >"$tmp/cve/$name.upgradable"; }
+    new_scan() { rm -rf "$tmp/cve"; mkdir -p "$tmp/cve"; }
+    # cve_run <earlier runs>: the targets without their keys
+    cve_run() {
+        PATH="$stub:$PATH" GH_LOG="$tmp/log" GH_RUNS="$1" \
+            bash -c 'source "$1"; cve_targets "$2"' _ "$BASE_DIR/build/check-updates.sh" "$tmp/cve" \
+            2>"$tmp/notes" >"$tmp/targets"
+        sed 's/=.*//' "$tmp/targets" | join_lines
+    }
+    local cli84="cli:debian:8.4 fpm:debian:8.4 zts:debian:8.4" keyed
+
+    new_scan; trivy_report cli_debian_8.4 debian 13 false
+    check_eq "cve: no vulnerability, no target" "" "$(cve_run '')"
+
+    new_scan; trivy_report cli_debian_8.4 debian 13 false a:affected:CRITICAL b:fixed:MEDIUM
+    upgradable cli_debian_8.4 a b
+    check_eq "cve: only affected or MEDIUM, no target" "" "$(cve_run '')"
+
+    new_scan; trivy_report cli_debian_8.4 debian 11 true a:fixed:CRITICAL
+    upgradable cli_debian_8.4 a
+    check_eq "cve: end of life distro, no target" "" "$(cve_run '')"
+
+    new_scan; trivy_report cli_debian_8.4 debian 13 false a:fixed:HIGH
+    upgradable cli_debian_8.4 other
+    check_eq "cve: fix not installable, no target" "" "$(cve_run '')"
+
+    upgradable cli_debian_8.4 a
+    check_eq "cve: installable fix targets cli, fpm and zts" "$cli84" "$(cve_run '')"
+    keyed="$(join_lines <"$tmp/targets")"
+    check "cve: every target has an 8 character key" grep -qE '^cli:debian:8\.4=[0-9a-f]{8}$' "$tmp/targets"
+
+    check_eq "cve: the same fix 2 days ago, no target" "" \
+        "$(cve_run "$(iso_ago 172800) Build all (security $keyed)")"
+    check "cve: a blocked fix is reported" grep -q 'Still present after a security build' "$tmp/notes"
+    check_eq "cve: the same fix 8 days ago is targeted" "$cli84" \
+        "$(cve_run "$(iso_ago 691200) Build all (security $keyed)")"
+    check_eq "cve: an older fix does not block a new one" "$cli84" \
+        "$(cve_run "$(iso_ago 3600) Build all (security cli:debian:8.4=00000000)")"
+
+    new_scan; trivy_report cli_debian_8.6 debian 13 false a:fixed:HIGH; upgradable cli_debian_8.6 a
+    check_eq "cve: PHP 8.6 has no zts build" "cli:debian:8.6 fpm:debian:8.6" "$(cve_run '')"
+
+    new_scan
+    trivy_report cli_debian_8.6 debian 13 false a:fixed:HIGH; upgradable cli_debian_8.6 other
+    trivy_report cli_debian_8.5 debian 13 false
+    trivy_report cli_debian_8.4 debian 12 false
+    trivy_report with-nginx_debian_8.6 debian 13 false nginx:fixed:HIGH; upgradable with-nginx_debian_8.6 nginx
+    check_eq "cve: a server finding covers that server on the same release" \
+        "with-nginx:debian:8.5 with-nginx:debian:8.6" "$(cve_run '')"
+
+    new_scan
+    trivy_report cli_debian_8.4 debian 13 false a:fixed:HIGH; upgradable cli_debian_8.4 a
+    trivy_report with-nginx_debian_8.4 debian 13 false a:fixed:HIGH; upgradable with-nginx_debian_8.4 a
+    check_eq "cve: a server is not targeted for what cli already has" "$cli84" "$(cve_run '')"
+
+    new_scan
+    trivy_report base-os_debian_- debian 13 false a:fixed:HIGH; upgradable base-os_debian_- a
+    trivy_report base-os_ubuntu_- ubuntu 26.04 false a:fixed:CRITICAL; upgradable base-os_ubuntu_- a
+    trivy_report base-os_alpine_- alpine 3.24.0 false a:fixed:HIGH; upgradable base-os_alpine_- other
+    check_eq "cve: base OS images are their own targets" "base-os:debian:- base-os:ubuntu:-" "$(cve_run '')"
+
+    new_scan; echo 'not json' >"$tmp/cve/cli_debian_8.4.json"; upgradable cli_debian_8.4 a
+    check_eq "cve: unreadable report, no target" "" "$(cve_run '')"
+    check "cve: unreadable report is reported" grep -q 'Failed scan: cli:debian:8.4' "$tmp/notes"
+
+    new_scan; trivy_report cli_debian_8.4 debian 13 false a:fixed:HIGH; upgradable cli_debian_8.4 a
+    printf '#!/bin/sh\nexit 1\n' >"$tmp/nogh"; chmod +x "$tmp/nogh"
+    check_eq "cve: earlier runs unknown, no target" "" \
+        "$(mkdir -p "$tmp/broken" && cp "$tmp/nogh" "$tmp/broken/gh" && PATH="$tmp/broken:$PATH" \
+            bash -c 'source "$1"; cve_targets "$2"' _ "$BASE_DIR/build/check-updates.sh" "$tmp/cve" 2>/dev/null | join_lines)"
 
     finish
 }

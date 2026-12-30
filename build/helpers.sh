@@ -365,6 +365,18 @@ get_image_size() {
 }
 
 ################################################################################
+# Targets of the security rebuild
+################################################################################
+
+# Entries are <app>:<os>:<version>, with an optional =<key>. Images without
+# a PHP version use "-"
+is_security_target() {
+    local target="$2:${3:-debian}:${4:--}"
+    case " $1 " in *" $target "* | *" $target="*) return 0 ;; esac
+    return 1
+}
+
+################################################################################
 # Build plan for the workflows
 ################################################################################
 

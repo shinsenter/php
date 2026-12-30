@@ -8,6 +8,10 @@
 
 name: Build all
 
+# The keys in the name stop the same CVE fix from starting a build again.
+# Empty gives the default name
+run-name: ${{ inputs.security != '' && format('Build all (security {0})', inputs.security) || '' }}
+
 ################################################################################
 ################################################################################
 
@@ -26,6 +30,11 @@ on:
         required: false
         type: boolean
         default: false
+      security:
+        description: "Images to build for an OS CVE fix, as <app>:<os>:<version> (base-os uses - as version)"
+        required: false
+        type: string
+        default: ""
   release:
     types: [released]
   push:
@@ -60,6 +69,7 @@ jobs:
       php_versions: ${{ steps.init.outputs.php_versions }}
       force_build: ${{ steps.init.outputs.force_build }}
       build_base: ${{ steps.init.outputs.build_base }}
+      security: ${{ steps.init.outputs.security }}
     steps:
       - uses: actions/checkout@v7
 
@@ -72,6 +82,7 @@ jobs:
           DOCKERHUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
           REQUESTED_VERSIONS: ${{ inputs.php_versions }}
           FORCE_BUILD: ${{ inputs.force_build }}
+          REQUESTED_SECURITY: ${{ inputs.security }}
         run: |
           set -e
           . ./build/helpers.sh
@@ -87,12 +98,15 @@ jobs:
           php_versions_json=$(printf '%s\n' "${php_versions[@]}" | jq -R . | jq -sc .)
           build_base=true
           if [ -n "${REQUESTED_VERSIONS// /}" ]; then build_base=false; fi
+          security="$(printf '%s' "$REQUESTED_SECURITY" | tr -s '[:space:]' ' ')"
+          case "$security" in *base-os:*) build_base=true ;; esac
 
           {
             echo "tag_prefix=$tag_prefix"
             echo "php_versions=$php_versions_json"
             echo "force_build=$force_build"
             echo "build_base=$build_base"
+            echo "security=$security"
           } | tee -a "$GITHUB_OUTPUT"
           echo "github.event_name=${{ github.event_name }} github.ref=$GITHUB_REF cores=$(nproc)"
 
@@ -158,6 +172,7 @@ jobs:
       os: ${{ matrix.os }}
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
+      security: ${{ needs.prepare.outputs.security }}
 
   ##########################################################
 
@@ -176,6 +191,7 @@ jobs:
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
+      security: ${{ needs.prepare.outputs.security }}
 
   cli:
     uses: ./.github/workflows/template-stack.yml
@@ -192,6 +208,7 @@ jobs:
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
+      security: ${{ needs.prepare.outputs.security }}
 
   zts:
     uses: ./.github/workflows/template-stack.yml
@@ -208,6 +225,7 @@ jobs:
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
+      security: ${{ needs.prepare.outputs.security }}
 
   ##########################################################
 

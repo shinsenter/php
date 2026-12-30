@@ -37,6 +37,10 @@ on:
         required: false
         type: boolean
         default: false
+      security:
+        required: false
+        type: string
+        default: ""
 
 ################################################################################
 ################################################################################
@@ -56,6 +60,7 @@ jobs:
       tag_prefix: ${{ inputs.tag_prefix }}
       php_versions: ${{ inputs.php_versions }}
       force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}
 
   servers:
     name: ${{ matrix.app }}
@@ -77,3 +82,4 @@ jobs:
       tag_prefix: ${{ inputs.tag_prefix }}
       php_versions: ${{ inputs.php_versions }}
       force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}

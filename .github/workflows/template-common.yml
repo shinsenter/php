@@ -41,6 +41,10 @@ on:
         required: false
         type: boolean
         default: false
+      security:
+        required: false
+        type: string
+        default: ""
       continue-on-error:
         required: false
         type: boolean
@@ -90,6 +94,7 @@ jobs:
           DOCKERHUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
           BUILD_TAG_PREFIX: ${{ inputs.tag_prefix }}
           FORCE_BUILD: ${{ inputs.force_build && '1' || '0' }}
+          SECURITY_TARGETS: ${{ inputs.security }}
           BUILD_ENV_FILE: /tmp/build.env
           INPUT_OS: ${{ inputs.os }}
           INPUT_APP_NAME: ${{ inputs.app_name }}

@@ -33,6 +33,10 @@ on:
         required: false
         type: boolean
         default: false
+      security:
+        required: false
+        type: string
+        default: ""
 
 ################################################################################
 ################################################################################
@@ -64,3 +68,4 @@ jobs:
       server: ${{ inputs.server }}
       tag_prefix: ${{ inputs.tag_prefix }}
       force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}

@@ -15,12 +15,19 @@ on:
   schedule:
     # Off-peak: GitHub delays or drops runs queued at :00 and :30
     - cron: "5 * * * *"
+    # These two also scan for fixed OS CVEs
+    - cron: "35 3,15 * * *"
   workflow_dispatch:
     inputs:
       keep_days:
         description: "Keep finished runs of the last N days. 0 deletes all finished runs. Default 7"
         type: string
         default: "7"
+      cve_check:
+        description: "Scan for fixed OS CVEs. dry-run lists the targets and starts nothing"
+        type: choice
+        options: [none, dry-run, run]
+        default: none
 
 permissions:
   contents: read
@@ -36,11 +43,12 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
 
       - name: Check published images
+        timeout-minutes: 10
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
@@ -48,15 +56,27 @@ jobs:
         id: check
         run: ./build/check-updates.sh
 
+      # A failed or slow scan must not stop the build start below
+      - name: Scan for fixed OS CVEs
+        id: cve
+        if: ${{ vars.CVE_REBUILD != 'off' && (github.event.schedule == '35 3,15 * * *' || inputs.cve_check == 'run' || inputs.cve_check == 'dry-run') }}
+        timeout-minutes: 20
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CVE_REBUILD_SEVERITY: ${{ vars.CVE_REBUILD_SEVERITY }}
+        run: ./build/check-updates.sh cve
+
       - name: Start build
-        if: ${{ steps.check.outputs.versions != '' }}
+        if: ${{ inputs.cve_check != 'dry-run' && (steps.check.outputs.versions != '' || steps.cve.outputs.security != '') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSIONS: ${{ steps.check.outputs.versions }}
-        run: ./build/check-updates.sh start "$VERSIONS"
+          SECURITY: ${{ steps.cve.outputs.security }}
+        run: ./build/check-updates.sh start "$VERSIONS" "$SECURITY"
 
       - name: Delete old runs
-        if: ${{ always() }}
+        if: ${{ always() && inputs.cve_check != 'dry-run' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
