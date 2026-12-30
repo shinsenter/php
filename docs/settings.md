@@ -41,6 +41,8 @@ Set `ENABLE_SSHD=1` and publish port 22. See [SSH access](https://code.shin.comp
 |---|---|---|
 | `INITIAL_PROJECT`                  | Not set          | Used only when the app directory is empty. A URL starting with `http` and ending in `.zip` or `.tar.gz` is downloaded and extracted. A URL ending in `.git` is cloned. A value like `vendor/package` is created with `composer create-project`. Any other value runs the `create-project` hook. |
 | `INITIAL_PROJECT_GIT_OPTIONS`      | Not set          | Options passed to `git clone` when `INITIAL_PROJECT` is a `http*.git` URL |
+| `WAIT_FOR`                         | Not set          | `host:port` list, separated by spaces. The container waits for each port before autorun scripts and framework setup, such as migrations. |
+| `WAIT_FOR_TIMEOUT`                 | `60`             | Seconds to wait for each `WAIT_FOR` target. The container then starts anyway. |
 | `DISABLE_AUTORUN_SCRIPTS`          | Not set          | Set to `1` to disable autorun scripts |
 | `DISABLE_AUTORUN_CREATING_PROJECT` | Not set          | Do not create a project from `INITIAL_PROJECT` when `1`. It does not stop copying `/source/`. |
 | `DISABLE_AUTORUN_COPYING_SOURCE`   | Not set          | Do not copy the files of `/source/` into the app directory when `1`. The copy runs only when the app directory is empty. |

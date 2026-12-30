@@ -86,6 +86,10 @@ if [ -z "$CACHED_COMPOSER_BIN_DIR" ] && command -v composer &>/dev/null; then
     export CACHED_COMPOSER_BIN_DIR
 fi
 
+for target in $WAIT_FOR; do
+    TIMEOUT="${WAIT_FOR_TIMEOUT:-60}" wait-for "tcp://$target" || true
+done
+
 hook post-boot ${s6_suffix:+post-boot$s6_suffix} \
     application server \
     migration \

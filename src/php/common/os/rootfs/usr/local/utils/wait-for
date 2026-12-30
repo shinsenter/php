@@ -10,7 +10,7 @@ set -e
 
 if [ "$#" -gt 0 ]; then
     case "$1" in
-    ""|http*|/*) target="$1"; shift ;;
+    ""|http*|tcp://*|/*) target="$1"; shift ;;
     *) target="" ;;
     esac
 fi
@@ -35,6 +35,11 @@ if [ -n "$target" ]; then
         mode="http"
         sleep_interval=1
         step="0.5"
+    elif [ "${target#tcp://}" != "$target" ]; then
+        mode="tcp"
+        sleep_interval=1
+        step="0.5"
+        addr="${target#tcp://}"
     else
         mode="socket"
         sleep_interval=1
@@ -48,7 +53,7 @@ if [ -n "$target" ]; then
     ticks=$(( timeout * per_second ))
 
     while true; do
-        if [ "$mode" = "http" ]; then
+        if [ "$mode" != "socket" ]; then
             elapsed=$(( $(date +%s) - start ))
             remaining=$(( timeout - elapsed ))
         else
@@ -60,6 +65,8 @@ if [ -n "$target" ]; then
         fi
         if [ "$mode" = "http" ]; then
             curl_status "$target" | grep -qE "$codes" && break
+        elif [ "$mode" = "tcp" ]; then
+            timeout 2 bash -c ': <"/dev/tcp/$0/$1"' "${addr%:*}" "${addr##*:}" 2>/dev/null && break
         else
             [ -S "$target" ] && break
             ticks=$(( ticks - 1 ))
