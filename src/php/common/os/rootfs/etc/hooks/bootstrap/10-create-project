@@ -44,6 +44,23 @@ composer_hook() {
     }
 }
 
+update_packages() {
+    [ "$has_composer" -eq 1 ] || return 0
+
+    local log status
+    log="$(mktemp)"
+    composer_exec update -W $COMPOSER_UPDATE_OPTIONS 2>&1 | tee "$log"
+    status="${PIPESTATUS[0]}"
+
+    if [ "$status" -eq 0 ]; then
+        debug-echo -s "Composer packages in $APP_PATH were updated."
+    elif [ -f composer.lock ] && grep -qF 'affected by security advisories' "$log"; then
+        echo "Composer refused the update (security advisories), installing the upstream composer.lock: check with 'composer audit'." >&2
+        composer_exec install $COMPOSER_INSTALL_OPTIONS
+    fi
+    rm -f "$log"
+}
+
 allow_plugins() {
     composer_exec config --no-plugins "allow-plugins.*/*" true >/dev/null 2>&1 || true
 }
@@ -131,10 +148,8 @@ if [ -z "$(ls -A "$APP_PATH")" ]; then
         fi
 
         hook pre-update-packages
-        composer_exec update -W $COMPOSER_UPDATE_OPTIONS
+        update_packages
         hook post-update-packages
-
-        debug-echo -s "Composer packages in $APP_PATH were updated."
 
         composer_hook post-create-project-cmd
         unset_allow_plugins

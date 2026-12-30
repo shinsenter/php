@@ -23,6 +23,8 @@ All notable changes to this project are documented in this file.
 - Laravel start tasks and the queue worker skip or adapt what an old release does not have.
 - Fix `phpaddmod` failing to add bundled modules on PHP 7.1.
 - Kirby and Sulu images start at PHP 8.2.
+- When Composer refuses to update a new project because of security advisories, its `composer.lock` is installed instead, so `bagisto`, `coolify`, `drupal`, `matomo` and `phpmyadmin` start again; check them with `composer audit`.
+- Add the `sockets` extension to the Coolify image.
 - Run any image as non-root with `--user <uid>:0`. Root stays the default. Cron, SSH and package installs still need root.
 - Security: `su-exec` is no longer setuid. Non-root users cannot switch users with it, and `web-do` and the app commands run as the current user. Use `docker exec -u root` when you need root.
 - Add `shinsenter/rector`: upgrade a mounted PHP project to a newer PHP with Rector, in one step. Run it with `-it` to pick the versions and preview the changes.

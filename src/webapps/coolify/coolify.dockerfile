@@ -27,6 +27,7 @@ ADD  --link ./rootfs/ /
 RUN <<'EOF'
 [ -z "$DEBUG" ] || set -x; set -e
 
+phpaddmod sockets
 # https://github.com/coollabsio/coolify
 # Fail the build instead of publishing an image with a broken INITIAL_PROJECT
 tag="$(CURL_OPTIONS=-f download --tag coollabsio/coolify)" \

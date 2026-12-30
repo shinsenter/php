@@ -46,4 +46,4 @@ arm64, 2026-12-30.
 | `laravel` (PHP 8.6, newest Laravel) | caches written by the app user, `/` 200, new environment value used after restart, `0` writes no cache, a bad option warns and the app still starts |
 | `statamic` (8.6) | `/` 200 with `0` and `1` |
 | `invoiceshelf` (published, 8.5, hook mounted) | config, events and routes cached, `/installation` 200 |
-| `bagisto`, `coolify` | not provable: first-run setup fails with or without the switch, see `KNOWN_ISSUES.md` |
+| `bagisto`, `coolify` | not provable: first-run setup failed with or without the switch when tested |
