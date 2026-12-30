@@ -167,7 +167,8 @@ With three workers, nine queued jobs are shared between them, and the scheduler 
 
 - **First start:** keep `depends_on: service_healthy`, so only `web` creates the project and runs migrations.
 - **Scheduler:** it is on by default in the web container. Set `LARAVEL_ENABLE_SCHEDULER: "0"` there, or tasks run twice. Keep one `scheduler` replica.
-- **New code:** workers keep the old code in memory. Run `docker compose exec web artisan queue:restart` after a deploy.
+- **New code:** workers keep the old code in memory. Run `docker compose exec web artisan reload` after a deploy, or `artisan queue:restart` if your Laravel has no `reload` command.
+- **Stopping:** in the `cli` and `zts` images your command is process 1, so `docker stop` waits and then kills a script that does not handle `SIGTERM`. Add `init: true` to the service (or `docker run --init`).
 - **Caches:** `bootstrap/cache` is shared, so a `config:cache` made in one container is read by all of them. Give them the same environment.
 - **SQLite:** the default database of a new project is a file in the shared folder. Use a database server for several containers, as above.
 - **File ownership:** if you set `APP_UID` and `APP_GID` (see [User and group](../README.md#user-and-group)), set the same values on every service.

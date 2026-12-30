@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 - Security: `download` and the build helpers check TLS certificates. `INITIAL_PROJECT` URLs behave as before. If your own scripts call `download` on a self-signed host, set `CURL_OPTIONS=--insecure`.
 - Add `download --tag <owner/repo>` and `download --asset <owner/repo> <regex>` to find the latest GitHub release without the API.
+- Clearer messages for non-root users: a read-only filesystem is no longer reported as a missing group, and a uid with no passwd entry no longer prints "no such user".
 - Run any image as non-root with `--user <uid>:0`. Root stays the default. Cron, SSH and package installs still need root.
 - Security: `su-exec` is no longer setuid. Non-root users cannot switch users with it, and `web-do` and the app commands run as the current user. Use `docker exec -u root` when you need root.
 - Add `shinsenter/rector`: upgrade a mounted PHP project to a newer PHP with Rector, in one step. Run it with `-it` to pick the versions and preview the changes.

@@ -9,7 +9,10 @@
 uid="$(id -u)"
 if [ "$uid" != 0 ]; then
     if [ ! -w /usr/local/etc ]; then
-        debug-echo -c "Run as root, or add group 0: docker run --user $uid:0" >&2
+        case " $(id -G) " in
+            *" 0 "*) debug-echo -c "Cannot write to /usr/local/etc. Is the filesystem read-only?" >&2 ;;
+            *) debug-echo -c "Run as root, or add group 0: docker run --user $uid:0" >&2 ;;
+        esac
         exit 1
     fi
     # GNU id prints the number and also fails for a user with no passwd entry
