@@ -244,7 +244,7 @@ jobs:
           file: ${{ env.BUILD_DOCKERFILE }}
           context: ${{ env.BUILD_CONTEXT }}
           tags: ${{ env.SKIP_SQUASH != '1' && env.BUILD_TMP_NAME || '' }}
-          outputs: ${{ env.SKIP_SQUASH == '1' && format('type=image,name={0},push-by-digest=true,name-canonical=true,compression=zstd,force-compression=true,oci-mediatypes=true,push={1}', steps.stage.outputs.name, env.SKIP_PUSH != '1') || '' }}
+          outputs: ${{ env.SKIP_SQUASH == '1' && format('type=image,name={0},push-by-digest=true,name-canonical=true,compression=zstd,compression-level=11,force-compression=true,oci-mediatypes=true,push={1}', steps.stage.outputs.name, env.SKIP_PUSH != '1') || '' }}
           sbom: ${{ env.SKIP_SQUASH == '1' && 'generator=mirror.gcr.io/docker/buildkit-syft-scanner:stable-1' || 'false' }}
           provenance: ${{ env.SKIP_SQUASH == '1' && 'mode=max' || 'false' }}
           build-args: |
@@ -308,7 +308,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           file: ${{ env.BUILD_DOCKERFILE_SQUASHED }}
           context: ${{ env.BUILD_CONTEXT }}
-          outputs: type=image,name=${{ steps.stage.outputs.name }},push-by-digest=true,name-canonical=true,compression=zstd,force-compression=true,oci-mediatypes=true,push=${{ env.SKIP_PUSH != '1' }}
+          outputs: type=image,name=${{ steps.stage.outputs.name }},push-by-digest=true,name-canonical=true,compression=zstd,compression-level=11,force-compression=true,oci-mediatypes=true,push=${{ env.SKIP_PUSH != '1' }}
           sbom: generator=mirror.gcr.io/docker/buildkit-syft-scanner:stable-1
           provenance: mode=max
           build-args: |

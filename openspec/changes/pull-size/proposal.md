@@ -8,7 +8,7 @@
 ################################################################################
 -->
 
-# Faster pulls (proposal, not implemented)
+# Faster pulls (step 1 implemented, rest proposal)
 
 ## Today
 
@@ -32,6 +32,9 @@ Add `compression-level=11` to the two `outputs:` lines in `.github/workflows/tem
 Local test on `phpfpm-nginx:local-php8.6` with the zstd CLI: level 3 = 80.6 MB, level 11 = 73.3 MB (-9%).
 BuildKit uses another encoder (levels 9-22 map to "about 11"), so measure on a published image. Not breaking:
 zstd images already need Docker 23 or containerd 1.5. Costs more build time.
+
+Implemented. BuildKit `docker-container` export of one flattened image: level 3 = 43.4 MB, level 11 = 39.5 MB
+(-9%), export 0.3 s -> 3.6 s.
 
 ### 2. App images keep the server layer (largest gain)
 
