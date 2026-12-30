@@ -19,4 +19,4 @@ http:
     key: "/etc/ssl/site/server.key"
   static:
     dir: "."
-    forbid: [ ".php", ".htaccess" ]
+    forbid: [ ".php", ".htaccess", ".env", ".local", ".development", ".testing", ".staging", ".production", ".backup", ".bak" ]
