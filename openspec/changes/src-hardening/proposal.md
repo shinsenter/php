@@ -15,7 +15,7 @@
 `kiss-hardening` and `pull-size` leave a few weak spots in `src/`:
 
 - Five web app images bake the latest release URL at build time and do not check it. A failed or rate-limited GitHub API call publishes an image with an empty or broken `INITIAL_PROJECT`.
-- `download` always passes `-k` (no TLS check), and those build steps use it.
+- `download` passed `-k` (no TLS check) for every caller, build steps included.
 - Some build inputs float: `ngx_brotli` HEAD, `yq:latest`.
 - Local builds of `invoiceshelf` and `sulu` can use a stale copy of `meta.dockerfile`.
 - `src/php/common/` mixes OS, PHP and web files. A tidy layout and the seam for a Rust base are in `layout.md`.

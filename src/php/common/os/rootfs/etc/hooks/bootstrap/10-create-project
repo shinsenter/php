@@ -71,12 +71,12 @@ download_and_extract() {
         filename="/tmp/${url##*/}"
         tmp="/tmp/project-unpack-$(php -r 'echo uniqid();')"
         mkdir -p "$tmp"
-        download "$url" -o "$filename" && unzip "$filename" -d "$tmp"
+        CURL_OPTIONS="--insecure ${CURL_OPTIONS:-}" download "$url" -o "$filename" && unzip "$filename" -d "$tmp"
         [ "$(ls -1 "$tmp" | wc -l)" = "1" ] && tmp="$tmp/$(ls -1 "$tmp")"
         cp -rpn "$tmp"/. "$dest"/ &>/dev/null || cp -pn "$tmp"/* "$dest"/ &>/dev/null
         \rm -rf "$tmp" "$filename"
     else
-        download "$url" | tar -xzv --strip-components=1 -C "$dest"
+        CURL_OPTIONS="--insecure ${CURL_OPTIONS:-}" download "$url" | tar -xzv --strip-components=1 -C "$dest"
     fi
 }
 

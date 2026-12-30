@@ -30,7 +30,8 @@
 
 ## How
 
-- Build-time calls set `CURL_OPTIONS='-f --no-insecure'`. The later flag wins over `-k`, and the run-time `download` does not change.
+- `download` checks TLS. `10-create-project` passes `--insecure` for the user's `INITIAL_PROJECT` URL, so a self-signed host keeps working, and `CURL_OPTIONS=--no-insecure` turns checking on there.
+- Build-time calls keep `CURL_OPTIONS='-f --no-insecure'`.
 - Each app keeps its own check line, as `prestashop` does. No new utility: it would add a file to every image.
 
 ## Looked at, left alone
@@ -49,7 +50,7 @@
 
 | Idea | Trade-off |
 |---|---|
-| `download` checks TLS at run time too | `INITIAL_PROJECT` from a host with a self-signed certificate would stop working |
+| Check TLS for `INITIAL_PROJECT` URLs too | A host with a self-signed certificate would need `CURL_OPTIONS=--insecure` |
 | Add the app's release to its fingerprint (coolify, espocrm, invoiceshelf, joomla, matomo, prestashop) | Today the baked URL stays old until something else rebuilds the image. Fresher, more builds |
 | Drop `yq` from RoadRunner (a few MB; not measured in the image) | Users may call it, and `roadrunner-conf` needs it |
 | Pin RoadRunner `:latest` to a major | Safer against config format changes, but needs a manual bump |

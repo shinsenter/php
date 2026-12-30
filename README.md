@@ -509,6 +509,7 @@ The most used variables are below. Every other setting, with its default, is in 
 | `ENABLE_CRONTAB` | `1` runs the jobs in `$CRONTAB_DIR` |
 | `ENABLE_TUNING_FPM` | `1` sets the `pm.*` values from the CPU limit |
 | `DISABLE_AUTORUN_SCRIPTS` | `1` skips the autorun scripts |
+| `CURL_OPTIONS` | Extra curl flags for the `download` command, which checks TLS certificates (`--insecure` skips the check) |
 
 
 ## Deploy to your own server
