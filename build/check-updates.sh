@@ -198,14 +198,17 @@ cve_installable() {
     done
 }
 
-# Keys of the security builds of the last 7 days, from their run names
+# Keys of the security builds of the last 7 days that are running or passed,
+# from their run names
 recent_security_runs() {
-    local list created title age keys=" "
+    local list created result title age keys=" "
     list="$(gh run list --workflow build-all.yml --branch main --limit 100 \
-        --json displayTitle,createdAt \
-        --jq '.[] | "\(.createdAt) \(.displayTitle)"')" || return 1
+        --json displayTitle,createdAt,conclusion \
+        --jq '.[] | "\(.createdAt) \(.conclusion | if . == "" or . == null then "running" else . end) \(.displayTitle)"')" || return 1
 
-    while read -r created title; do
+    while read -r created result title; do
+        # A failed or cancelled build is tried again at the next scan
+        case "$result" in success | running) ;; *) continue ;; esac
         case "$title" in "Build all (security "*) ;; *) continue ;; esac
         age="$(seconds_since "$created")" || continue
         [ "$age" -lt "$CVE_BLOCK_WAIT" ] || continue
@@ -366,6 +369,12 @@ cve_scan() {
 
     echo "$targets"
     [ -z "$GITHUB_OUTPUT" ] || echo "security=$targets" >>"$GITHUB_OUTPUT"
+
+    for json in "$CVE_DIR"/*.json; do
+        ! cve_report_ok "$json" || return 0
+    done
+    echo "Every image scan failed" >&2
+    return 1
 }
 
 ################################################################################

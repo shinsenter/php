@@ -656,12 +656,19 @@ EOF
     check "cve: every target has an 8 character key" grep -qE '^cli:debian:8\.4=[0-9a-f]{8}$' "$tmp/targets"
 
     check_eq "cve: the same fix 2 days ago, no target" "" \
-        "$(cve_run "$(iso_ago 172800) Build all (security $keyed)")"
+        "$(cve_run "$(iso_ago 172800) success Build all (security $keyed)")"
+    check_eq "cve: a running build blocks its fix" "" \
+        "$(cve_run "$(iso_ago 3600) running Build all (security $keyed)")"
+    check_eq "cve: a failed or cancelled build is tried again" "$cli84" \
+        "$(cve_run "$(iso_ago 3600) failure Build all (security $keyed)
+$(iso_ago 7200) cancelled Build all (security $keyed)")"
+    check_eq "cve: the same fix 2 days ago is still blocked" "" \
+        "$(cve_run "$(iso_ago 172800) success Build all (security $keyed)")"
     check "cve: a blocked fix is reported" grep -q 'Still present after a security build' "$tmp/notes"
     check_eq "cve: the same fix 8 days ago is targeted" "$cli84" \
-        "$(cve_run "$(iso_ago 691200) Build all (security $keyed)")"
+        "$(cve_run "$(iso_ago 691200) success Build all (security $keyed)")"
     check_eq "cve: an older fix does not block a new one" "$cli84" \
-        "$(cve_run "$(iso_ago 3600) Build all (security 00000000)")"
+        "$(cve_run "$(iso_ago 3600) success Build all (security 00000000)")"
 
     new_scan; trivy_report cli_debian_8.6 debian 13 false a:fixed:HIGH; upgradable cli_debian_8.6 a
     check_eq "cve: PHP 8.6 has no zts build" "cli:debian:8.6 fpm:debian:8.6" "$(cve_run '')"

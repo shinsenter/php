@@ -82,3 +82,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KEEP_DAYS: ${{ inputs.keep_days }}
         run: ./build/check-updates.sh cleanup "$KEEP_DAYS"
+
+      # Last, so that the builds still start
+      - name: Report a failed scan
+        if: ${{ always() && steps.cve.outcome == 'failure' }}
+        run: |
+          echo "::error::The OS CVE scan failed, see the step above"
+          exit 1
