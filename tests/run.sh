@@ -308,7 +308,9 @@ test_defaults() {
     local nginx=src/php/with-nginx apache=src/php/with-apache f8p=src/php/with-f8p rr=src/php/with-roadrunner
     local common=src/php/common hook
     check_not "nginx: no proxy is trusted by default" grep -qE '^[[:space:]]*set_real_ip_from' "$nginx/rootfs/etc/nginx/nginx.conf"
-    check_not "apache: no proxy is trusted by default" grep -qE '^[[:space:]]*RemoteIPTrustedProxy' "$apache/rootfs/etc/apache2/apache2.conf"
+    # Without any entry Apache trusts every client (#456), so only a reserved address is listed
+    check_eq "apache: no proxy is trusted by default" "RemoteIPTrustedProxy 192.0.2.1" \
+        "$(grep -E '^[[:space:]]*RemoteIP(Trusted|Internal)Proxy' "$apache/rootfs/etc/apache2/apache2.conf" | xargs)"
     check_not "roadrunner: private ranges are not trusted by default" grep -q '10.0.0.0/8' "$rr/rootfs/etc/hooks/server/init-roadrunner"
     has "frankenphp: trusted proxies come from TRUSTED_PROXIES only" "$f8p/rootfs/etc/caddy/Caddyfile" 'trusted_proxies static {$CADDY_TRUSTED_PROXIES}'
     has "apache: the OS package is removed after the source build (#479)" "$apache/apache-install.dockerfile" 'keep-libs'
