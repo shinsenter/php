@@ -61,7 +61,7 @@ invoiceshelf:min=8.4 latest=8.5 base=laravel
 joomla:min=8.3 latest=8.5 server=apache
 
 # https://getkirby.com/docs/cookbook/setup/composer
-kirby:min=8.3 server=apache
+kirby:min=8.2 server=apache
 
 # https://laravel.com/docs/master/installation
 laravel:min=5.6 server=nginx
@@ -100,7 +100,7 @@ statamic:min=8.3 base=laravel
 symfony:min=7.2 server=apache
 
 # https://github.com/sulu/skeleton
-sulu:min=8.4 base=symfony
+sulu:min=8.2 base=symfony
 
 # https://tempestphp.com/docs/
 tempest:min=8.5 latest=8.5 server=nginx

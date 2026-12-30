@@ -21,6 +21,7 @@ All notable changes to this project are documented in this file.
 - Laravel images start at PHP 5.6 to run existing older projects. Tags below PHP 8.0 no longer install a new app.
 - Laravel start tasks and the queue worker skip or adapt what an old release does not have.
 - Fix `phpaddmod` failing to add bundled modules on PHP 7.1.
+- Kirby and Sulu images start at PHP 8.2.
 - Run any image as non-root with `--user <uid>:0`. Root stays the default. Cron, SSH and package installs still need root.
 - Security: `su-exec` is no longer setuid. Non-root users cannot switch users with it, and `web-do` and the app commands run as the current user. Use `docker exec -u root` when you need root.
 - Add `shinsenter/rector`: upgrade a mounted PHP project to a newer PHP with Rector, in one step. Run it with `-it` to pick the versions and preview the changes.
