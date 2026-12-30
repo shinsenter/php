@@ -92,6 +92,8 @@ docker run -p 80:80 -p 443:443 \
     shinsenter/laravel:latest
 ```
 
+**Pull less.** Compressed size of `8.4-fpm-nginx` on amd64, read from Docker Hub on 2026-12-30: 85 MB here and 198 MB for `serversideup/php`. On arm64 it is 81 MB and 190 MB; on Alpine the gap is small (47 MB and 51 MB on amd64).
+
 
 ## Getting Started
 
