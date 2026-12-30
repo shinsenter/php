@@ -9,7 +9,7 @@ All notable changes to this project are documented in this file.
 - Clearer messages for non-root users: a read-only filesystem is no longer reported as a missing group, and a uid with no passwd entry no longer prints "no such user".
 - PHP 8.2 moves to the outdated versions, as its security support ends on 2026-12-31. Its tags are rebuilt only when the official `php:8.2` image changes.
 - PHP 8.6 turns `session.use_strict_mode` on: unknown session IDs are rejected. A custom session handler needs `validateId()` and `create_sid()`, or set the option back to `0`.
-- Add `WAIT_FOR=db:3306`: wait for other services before migrations and autorun scripts.
+- Add `WAIT_FOR=db:3306`: wait for other services before migrations and autorun scripts. URLs and socket paths work too.
 - Add `WORKER_COMMAND`: keep one extra process, such as a queue consumer, running next to the web server.
 - Symfony: `SYMFONY_AUTO_MIGRATION=1` and `SYMFONY_AUTO_OPTIMIZE=1` run migrations and `cache:clear` at start.
 - Add a `healthcheck` command: `test: ["CMD", "healthcheck"]` works on every web and `fpm` image.

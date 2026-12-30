@@ -87,7 +87,18 @@ if [ -z "$CACHED_COMPOSER_BIN_DIR" ] && command -v composer &>/dev/null; then
 fi
 
 for target in $WAIT_FOR; do
-    TIMEOUT="${WAIT_FOR_TIMEOUT:-60}" wait-for "tcp://$target" || true
+    entry="$target"
+    case "${target#tcp://}" in
+    http://*|https://*|/*) ;;
+    *://*|*:) target="" ;;
+    *:*) target="tcp://${target#tcp://}" ;;
+    *) target="" ;;
+    esac
+    if [ -z "$target" ]; then
+        debug-echo -w "WAIT_FOR: skipped '$entry', use host:port, a URL or a socket path." >&2
+        continue
+    fi
+    TIMEOUT="${WAIT_FOR_TIMEOUT:-60}" wait-for "$target" || true
 done
 
 hook post-boot ${s6_suffix:+post-boot$s6_suffix} \
