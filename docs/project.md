@@ -37,6 +37,8 @@ Images are no longer rebuilt on a daily schedule. The [Watch updates](https://co
 
 When an input changes, only the affected PHP versions are built again, and up-to-date images are skipped. A Composer, extension installer or s6-overlay update rebuilds the maintained versions only. Outdated versions are rebuilt when their official PHP image changes.
 
+Twice a day the published images are also scanned with Trivy. A HIGH or CRITICAL OS CVE with an installable fix rebuilds the affected images although no input changed, at most once a week for the same fix, and not for end-of-life distros. The repository variable `CVE_REBUILD=off` turns this off.
+
 Each published image carries the fingerprint of its inputs in the `org.shinsenter.build.fingerprint` annotation of the image index:
 
 ```sh
