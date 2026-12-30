@@ -27,7 +27,8 @@ ADD --link ./rootfs/ /
 # https://symfony.com/doc/current/setup.html
 ENV DOCUMENT_ROOT="public"
 ENV DISABLE_AUTORUN_GENERATING_INDEX=1
-RUN env-default INITIAL_PROJECT "symfony/skeleton"
+# on PHP 8.0 Composer picks an unpatched release and blocks it
+RUN env-default INITIAL_PROJECT "symfony/skeleton$(php -r 'echo PHP_VERSION_ID < 80100 ? ":5.4.*" : "";')"
 
 ################################################################################
 RUN env-default SYMFONY_AUTO_MIGRATION '0'

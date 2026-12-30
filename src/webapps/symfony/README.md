@@ -86,7 +86,7 @@ ADD --chown=$APP_USER:$APP_GROUP ./symfony/ /var/www/html/
 
 [All tags](https://hub.docker.com/r/shinsenter/symfony/tags) come in Debian and Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
 
-Tags start at PHP 7.2. Existing projects were tested with Symfony 2.8 (`php7.2`), 3.4 (`php7.4`) and 5.4 (`php7.2` and `php8.0`). Set `DOCUMENT_ROOT=web` for 2.8 and 3.4. Projects with `app/console` work too. A new project cannot be installed on `php8.0`: Composer blocks its unpatched release.
+Tags start at PHP 7.2. Existing projects were tested with Symfony 2.8 (`php7.2`), 3.4 (`php7.4`) and 5.4 (`php7.2` and `php8.0`). Set `DOCUMENT_ROOT=web` for 2.8 and 3.4. Projects with `app/console` work too. A new project gets Symfony 5.4 up to `php8.0`.
 
 
 ## Support the project
