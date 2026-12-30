@@ -379,6 +379,8 @@ Each web image answers health checks on a separate port, `HEALTH_PORT` (default 
 | `frankenphp` | web server only | web server only |
 | `roadrunner` | RoadRunner HTTP plugin | RoadRunner HTTP plugin is ready for requests |
 
+`docker exec <container> app-info` prints the PHP version, modules, services, document root and health URL.
+
 Inside the container, run `healthcheck`. It needs no port or path: it asks the web server, or PHP-FPM in the `fpm` images. `cli` and `zts` have no server, so it fails there. The images define no `HEALTHCHECK`, because a first start can clone a project or run `composer install`. Set a long `start_period` (Docker) or a `startupProbe` (Kubernetes).
 
 Docker Compose:

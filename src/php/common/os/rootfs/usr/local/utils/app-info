@@ -1,0 +1,24 @@
+#!/usr/bin/env sh
+exec with-env sh -c '
+services=
+for dir in /run/service/*; do
+    name="${dir##*/}"
+    case "$name" in s6*|syslogd*|"*") continue ;; esac
+    case "$(/command/s6-svstat -o up "$dir" 2>/dev/null)" in
+        true) state=up ;;
+        false) state=down ;;
+        *) continue ;;
+    esac
+    services="${services:+$services, }$name ($state)"
+done
+
+row() { printf "%-14s: %s\n" "$1" "${2:--}"; }
+
+row Image "${DOCKER_NAME:-shinsenter/php} $DOCKER_DATE"
+row PHP "$(php -r "echo PHP_VERSION;")"
+row "App root" "$APP_PATH"
+row "Document root" "$APP_ROOT"
+row "Health URL" "$HEALTH_CHECK_URL"
+row Services "$services"
+row Modules "$(php -m | grep -v -e "^\[" -e "^$" | sort -fu | paste -s -d " " -)"
+'

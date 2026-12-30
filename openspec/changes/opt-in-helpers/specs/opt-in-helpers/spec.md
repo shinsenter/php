@@ -58,3 +58,12 @@ The Symfony image SHALL run migrations and `cache:clear` at start only when the 
 
 - **WHEN** a name without `/` cannot be installed
 - **THEN** PIE is not run
+
+### Requirement: App info command
+
+`app-info` SHALL print the PHP version, modules, running services, document root and health URL, and change nothing.
+
+#### Scenario: Non-root
+
+- **WHEN** `app-info` runs as a non-root user
+- **THEN** it prints the same fields
