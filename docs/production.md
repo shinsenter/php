@@ -222,6 +222,11 @@ In the installer, use host `db`, database and user `app`, and your password.
 
 <!-- shot prod-3: docs/images/production-wordpress.png -->
 
+## Moving to PHP 8.6
+
+- **Sessions:** `session.use_strict_mode` is now on. A custom session handler that accepts IDs it did not create needs `validateId()` and `create_sid()`, or `PHP_SESSION_USE_STRICT_MODE=0`.
+- **Out of memory:** when PHP cannot get memory from the system (not `memory_limit`), it now aborts with exit code 134 instead of 1, and may write a core dump.
+
 ## Behind a proxy
 
 Set `TRUSTED_PROXIES` and follow the [Traefik guide](traefik.md).
