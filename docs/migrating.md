@@ -35,7 +35,7 @@ RUN phpaddmod intl
 | There | Here |
 |---|---|
 | Ports 8080 and 8443 | ports 80 and 443 |
-| Runs as `www-data` | starts as root, PHP runs as `www-data` (`APP_UID`, `APP_GID` change the ids) |
+| Runs as `www-data` | starts as root by default (`APP_UID`, `APP_GID` change the ids), or as any uid with [`--user 1000:0`](../README.md#run-as-non-root) |
 | `NGINX_WEBROOT`, `APACHE_DOCUMENT_ROOT` | `APP_PATH` and `DOCUMENT_ROOT` |
 | `PHP_UPLOAD_MAX_FILE_SIZE` | `PHP_UPLOAD_MAX_FILESIZE` |
 | `PHP_MEMORY_LIMIT`, `PHP_POST_MAX_SIZE` | the same names, with PHP's own defaults |
