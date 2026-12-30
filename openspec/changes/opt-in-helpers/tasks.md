@@ -3,3 +3,4 @@
 - [x] `WAIT_FOR`
 - [x] `WORKER_COMMAND`
 - [x] Symfony deploy tasks
+- [x] `healthcheck` command

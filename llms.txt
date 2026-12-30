@@ -6,7 +6,7 @@
 Quick facts:
 
 - Tags: `shinsenter/php:<version>-<cli|zts|fpm|fpm-nginx|fpm-apache|roadrunner|frankenphp>[-alpine]`, for example `shinsenter/php:8.4-fpm-nginx`.
-- Code goes in `/var/www/html` (`APP_PATH`). Web images serve ports 80 and 443; health checks are on port 2020.
+- Code goes in `/var/www/html` (`APP_PATH`). Web images serve ports 80 and 443; health checks are on port 2020, or run `healthcheck` inside the container.
 - php.ini and FPM directives are set with `PHP_*` variables, for example `PHP_MEMORY_LIMIT=512M`.
 - Add extensions in a Dockerfile with `RUN phpaddmod <name>`.
 - Production: set `PHP_OPCACHE_VALIDATE_TIMESTAMPS=0`, mount a real certificate in `/etc/ssl/site/`, and set `TRUSTED_PROXIES` behind a proxy.

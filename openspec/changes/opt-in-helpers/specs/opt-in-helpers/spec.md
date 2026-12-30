@@ -35,3 +35,17 @@ The Symfony image SHALL run migrations and `cache:clear` at start only when the 
 
 - **WHEN** `SYMFONY_AUTO_MIGRATION=1` and a migration is pending
 - **THEN** it is applied before the web server starts
+
+### Requirement: Health check command
+
+`healthcheck` SHALL check the web server or PHP-FPM of the image with no argument, and SHALL fail where there is neither.
+
+#### Scenario: PHP-FPM down
+
+- **WHEN** PHP-FPM does not answer in an `fpm`, `fpm-nginx` or `fpm-apache` container
+- **THEN** `healthcheck` exits non-zero
+
+#### Scenario: CLI image
+
+- **WHEN** `healthcheck` runs in `cli`
+- **THEN** it exits non-zero

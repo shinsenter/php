@@ -1,0 +1,13 @@
+#!/usr/bin/env sh
+exec with-env sh -c '
+url="$HEALTH_CHECK_URL"
+# with PHP-FPM, /readyz answers only when PHP does too
+case "$url" in */healthz) if has-cmd php-fpm; then url="${url%healthz}readyz"; fi ;; esac
+
+if [ -n "$url" ]; then
+    exec curl -fsS -m 5 -o /dev/null "$url"
+elif has-cmd php-fpm; then
+    exec php -n /usr/local/utils/fpm-ping
+fi
+echo "No web server in this image, set your own health check." >&2
+exit 1'

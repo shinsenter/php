@@ -44,7 +44,7 @@ services:
     volumes:
       - storage:/var/www/html/storage
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:2020/readyz"]
+      test: ["CMD", "healthcheck"]
     depends_on:
       db:
         condition: service_healthy
@@ -101,7 +101,7 @@ services:
       <<: *env
       LARAVEL_ENABLE_SCHEDULER: "0"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:2020/readyz"]
+      test: ["CMD", "healthcheck"]
       interval: 5s
       start_period: 5m
     depends_on:
@@ -202,7 +202,7 @@ services:
     volumes:
       - wordpress:/var/www/html
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:2020/readyz"]
+      test: ["CMD", "healthcheck"]
   db:
     image: mariadb:11
     environment:

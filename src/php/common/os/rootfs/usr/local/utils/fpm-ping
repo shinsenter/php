@@ -1,0 +1,30 @@
+<?php
+// FastCGI by hand, as the images ship no FastCGI client
+$listen = getenv('PHP_LISTEN') ?: '9000';
+$path = getenv('PHP_PING_PATH') ?: '/ping';
+
+if ($listen[0] === '/') {
+    $listen = 'unix://' . $listen;
+} elseif (ctype_digit($listen)) {
+    $listen = 'tcp://127.0.0.1:' . $listen;
+}
+
+function record($type, $body)
+{
+    return pack('CCnnxx', 1, $type, 1, strlen($body)) . $body;
+}
+
+$params = '';
+foreach (array('REQUEST_METHOD' => 'GET', 'SCRIPT_NAME' => $path, 'SCRIPT_FILENAME' => $path) as $name => $value) {
+    $params .= pack('CC', strlen($name), strlen($value)) . $name . $value;
+}
+
+$fpm = @stream_socket_client($listen, $code, $error, 5);
+if (!$fpm) {
+    fwrite(STDERR, "PHP-FPM is not listening: $error\n");
+    exit(1);
+}
+stream_set_timeout($fpm, 5);
+fwrite($fpm, record(1, pack('nCx5', 1, 0)) . record(4, $params) . record(4, '') . record(5, ''));
+
+exit(strpos((string) stream_get_contents($fpm), 'pong') === false ? 1 : 0);
