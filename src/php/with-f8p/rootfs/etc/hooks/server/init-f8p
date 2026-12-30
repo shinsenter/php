@@ -23,8 +23,8 @@ if [ -n "$proxies" ]; then
     echo "export CADDY_TRUSTED_PROXIES=\"$proxies\"" >>/etc/caddy/envvars || true
 fi
 
-http_port="$(listen-port "$HTTP_PORT" 80)"
-https_port="$(listen-port "$HTTPS_PORT" 443)"
+http_port="$(listen-port "$SERVER_HTTP_PORT" 80)"
+https_port="$(listen-port "$SERVER_HTTPS_PORT" 443)"
 if [ "$http_port:$https_port" != 80:443 ]; then
     echo "export CADDY_HTTP_PORT=$http_port CADDY_HTTPS_PORT=$https_port" >>/etc/caddy/envvars || true
 fi
