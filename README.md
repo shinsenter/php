@@ -425,6 +425,8 @@ For load balancers, send traffic to port 80 and point the health check at port 2
 
 On `SIGTERM` the container waits `SHUTDOWN_DELAY`, then stops the servers gracefully: running requests finish and new connections are refused.
 
+Every stop takes the whole `S6_KILL_GRACETIME`, even with no request running, and Docker kills a container after 10 seconds by default. For a fast stop, such as in development, use `-e S6_KILL_GRACETIME=3000`. To give requests the full time, set `stop_grace_period: 30s` in Compose. A `WORKER_COMMAND` process must exit on `SIGTERM`.
+
 To scale out:
 
 - Keep sessions, uploads and cache outside the container (Redis, a database, object storage or a shared volume), so every replica can answer any request.
