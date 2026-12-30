@@ -64,7 +64,7 @@ joomla:min=8.3 latest=8.5 server=apache
 kirby:min=8.3 server=apache
 
 # https://laravel.com/docs/master/installation
-laravel:min=8.0 server=nginx
+laravel:min=5.6 server=nginx
 
 # https://experienceleague.adobe.com/en/docs/commerce-operations/installation-guide/system-requirements
 magento:min=8.3 latest=8.5 server=nginx

@@ -27,7 +27,8 @@ ADD --link ./rootfs/ /
 # https://laravel.com/docs/master/installation
 ENV DOCUMENT_ROOT="public"
 ENV DISABLE_AUTORUN_GENERATING_INDEX=1
-RUN env-default INITIAL_PROJECT "laravel/laravel"
+# below PHP 8.0 a new install would be a release with known security holes
+RUN if php -r 'exit(PHP_VERSION_ID < 80000 ? 1 : 0);'; then env-default INITIAL_PROJECT "laravel/laravel"; fi
 
 ################################################################################
 RUN <<'EOF'

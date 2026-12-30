@@ -5,6 +5,10 @@ commands=
 [ ! -f "$APP_PATH/artisan" ] || commands="$(artisan list --raw)"
 has_command() { grep -qE "^$1( |\$)" <<<"$commands"; }
 
+if [ -z "$INITIAL_PROJECT$commands" ]; then
+    debug-echo -w "No Laravel project in $APP_PATH, and this PHP version installs none. Mount your project there."
+fi
+
 if [ -f "$APP_PATH/.env" ]; then
     if grep -qx -- 'APP_KEY=' "$APP_PATH/.env" && has_command key:generate; then
         artisan key:generate || true
