@@ -273,9 +273,20 @@ Root is the default. To run the whole container as another user, give it group `
 docker run --user 1000:0 -p 80:80 -p 443:443 shinsenter/php:8.6-fpm-nginx
 ```
 
+In Compose, with your own user id so the files it writes stay yours:
+
+```yaml
+  web:
+    image: shinsenter/php:8.6-fpm-nginx
+    user: "${UID:-1000}:0"
+    volumes:
+      - ./app:/var/www/html
+```
+
 - Your project folder must be writable by that user or by group `0`. The image does not change its owner.
 - `APP_USER`, `APP_GROUP`, `APP_UID` and `APP_GID` are ignored.
-- Cron, SSH, `phpaddmod` and package installs need root. Add them in a derived image. An application that needs `npm` or `git` at first start, such as Laravel for its front-end assets, skips that step.
+- `healthcheck`, `app-info`, `WAIT_FOR`, `WORKER_COMMAND` and the framework deploy tasks work the same.
+- Cron (also `WORDPRESS_CRON`), SSH, `phpaddmod` and package installs need root. Add them in a derived image. An application that needs `npm` or `git` at first start, such as Laravel for its front-end assets, skips that step.
 - Where ports 80 and 443 are refused, set the sysctl `net.ipv4.ip_unprivileged_port_start=0`.
 
 
