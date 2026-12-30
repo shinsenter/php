@@ -461,7 +461,7 @@ get_context_hash() {
                 || unused="$unused"$'\n'"$fragment"
         done
     fi
-    find "$context" -type f ! -name '.*' ! -name '*.md' \
+    find "$context" -type f ! -name .DS_Store ! -name '*.md' \
         ! -path '*/php-backports/*' \
         ! \( -path "$context/*.dockerfile" ! -path "$context/*/*" ! -name 'meta.dockerfile' \) \
         ! \( -path "$context/with-*/*" ! -path "$context/$own/*" \) \

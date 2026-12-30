@@ -384,6 +384,8 @@ test_fingerprint() {
     check_eq "apache files change neither image" "" "$(changes with-apache/rootfs/etc/apache2/apache2.conf)"
     check_eq "an image Dockerfile is hashed apart" "" "$(changes with-nginx/with-nginx.dockerfile)"
     check_eq "markdown does not change the hash" "" "$(changes common/NOTES.md)"
+    check_eq "a dotfile is part of the hash" "base nginx" "$(changes common/os/rootfs/etc/.hidden)"
+    check_eq "Finder metadata does not change the hash" "" "$(changes common/.DS_Store)"
     check_eq "a server-only fragment changes nginx, not base" "nginx" "$(changes common/os/os-s6-overlay.dockerfile)"
     check_eq "the shutdown delay changes nginx, not base" "nginx" "$(changes common/web/web-shutdown-delay.dockerfile)"
     check_eq "an included fragment changes the base image" "base nginx" "$(changes common/php/php-ini-directives.dockerfile)"
