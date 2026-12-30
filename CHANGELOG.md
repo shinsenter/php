@@ -17,6 +17,7 @@ All notable changes to this project are documented in this file.
 - Add `app-info`: print the PHP version, modules, services, document root and health URL.
 - Run WP-Cron from system cron in the WordPress image with `WORDPRESS_CRON=1` (root only).
 - Symfony images start at PHP 7.2, where a new project up to PHP 8.0 is Symfony 5.4, and `console` also finds `app/console` in older projects.
+- Symfony images serve `web/` when a project has no `public/` folder. `DOCUMENT_ROOT_FALLBACK=` turns it off.
 - A new WordPress install below PHP 7.4 gets the newest release that supports that PHP.
 - Laravel images start at PHP 5.6 to run existing older projects. Tags below PHP 8.0 no longer install a new app.
 - Laravel start tasks and the queue worker skip or adapt what an old release does not have.
