@@ -50,3 +50,11 @@ Actions and upstream images SHALL follow a tag that moves to new releases, not a
 #### Scenario: Scanner asks for a pinned digest
 - **WHEN** a scan suggests pinning an image to a digest
 - **THEN** it is declined, so that rebuilds keep picking up upstream fixes
+
+### Requirement: Security scope
+
+A release SHALL be judged on what the published images contain: OS, PHP, servers and bundled tools. Webapp images ship no framework source. An app is installed when the container starts, and its advisories are for the user to manage.
+
+#### Scenario: Composer refuses the newest app dependencies
+- **WHEN** `composer update` is refused by security advisories at first start
+- **THEN** the upstream `composer.lock` is installed, and one log line tells the user to run `composer audit`
