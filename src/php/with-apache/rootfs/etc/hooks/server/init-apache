@@ -48,6 +48,15 @@ if is-true "$ENABLE_TUNING_MPM"; then
     apache-mpm
 fi
 
+http_port="$(listen-port "$HTTP_PORT" 80)"
+https_port="$(listen-port "$HTTPS_PORT" 443)"
+if [ "$http_port:$https_port" != 80:443 ]; then
+    sed -i -E \
+        -e "s/^([[:space:]]*(Listen |<VirtualHost \*:))80\b/\1$http_port/" \
+        -e "s/^([[:space:]]*(Listen |<VirtualHost \*:))443\b/\1$https_port/" \
+        /etc/apache2/sites-enabled/00-default.conf
+fi
+
 if is-debug; then
     apache-conf 'LogLevel' 'debug'
     debug-echo -w "🐞 Apache is in DEBUG MODE 🐞"

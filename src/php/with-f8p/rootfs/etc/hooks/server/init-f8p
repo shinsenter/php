@@ -23,6 +23,12 @@ if [ -n "$proxies" ]; then
     echo "export CADDY_TRUSTED_PROXIES=\"$proxies\"" >>/etc/caddy/envvars || true
 fi
 
+http_port="$(listen-port "$HTTP_PORT" 80)"
+https_port="$(listen-port "$HTTPS_PORT" 443)"
+if [ "$http_port:$https_port" != 80:443 ]; then
+    echo "export CADDY_HTTP_PORT=$http_port CADDY_HTTPS_PORT=$https_port" >>/etc/caddy/envvars || true
+fi
+
 mkdir -p /etc/caddy/Caddyfile.server.d
 BODY_CONF=/etc/caddy/Caddyfile.server.d/00-request-body.caddyfile
 if [ -n "$PHP_POST_MAX_SIZE" ] && [ "$PHP_POST_MAX_SIZE" != "0" ]; then

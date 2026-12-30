@@ -24,8 +24,8 @@ if has-cmd s6-service; then
 exec in-app /usr/local/bin/rr \
     -w "$APP_PATH" \
     $([ "$(id -u)" != 0 ] || echo "-o server.user=$APP_USER -o server.group=$APP_GROUP") \
-    -o http.address=0.0.0.0:80 \
-    -o http.ssl.address=0.0.0.0:443 \
+    -o http.address=0.0.0.0:$(listen-port "$HTTP_PORT" 80) \
+    -o http.ssl.address=0.0.0.0:$(listen-port "$HTTPS_PORT" 443) \
     -o http.ssl.cert=/etc/ssl/site/server.crt \
     -o http.ssl.key=/etc/ssl/site/server.key \
     -o logs.level=$(if is-debug; then echo debug; else echo error; fi) \

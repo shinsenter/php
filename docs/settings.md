@@ -33,6 +33,7 @@ Set `ENABLE_SSHD=1` and publish port 22. See [SSH access](https://code.shin.comp
 | `TZ`                               | `UTC`            | Set the container's timezone. See the list of timezones. |
 | `ALLOW_RUNTIME_PHP_ENVVARS`        | Not set          | Allow `$PHP_*` variables to override PHP configuration at runtime |
 | `DISABLE_GREETING`                 | Not set          | Suppress the startup greeting with `1` |
+| `HTTP_PORT`, `HTTPS_PORT`          | `80`, `443`      | Ports that the web server listens on inside web images. A value that is not a number is ignored. If your container already gets these variables for another use, the server listens on them too. |
 | `SUPERVISOR_PHP_COMMAND`           | Not set          | Override the PHP command used by supervisor. Quotes group arguments that contain spaces. |
 
 ## Health check

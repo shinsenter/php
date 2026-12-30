@@ -93,6 +93,15 @@ else
     sed -i 's/^\([[:space:]]*\)listen \[::\]/\1# listen [::]/' /etc/nginx/sites-enabled/*.conf /etc/nginx/custom.d/*.conf >/dev/null 2>&1
 fi
 
+http_port="$(listen-port "$HTTP_PORT" 80)"
+https_port="$(listen-port "$HTTPS_PORT" 443)"
+if [ "$http_port:$https_port" != 80:443 ]; then
+    sed -i -E \
+        -e "s/^([[:space:]]*(# )?listen (\[::\]:)?)80([ ;])/\1$http_port\4/" \
+        -e "s/^([[:space:]]*(# )?listen (\[::\]:)?)443([ ;])/\1$https_port\4/" \
+        /etc/nginx/sites-enabled/00-default.conf /etc/nginx/custom.d/00-ext-http3.conf
+fi
+
 if is-debug; then
     nginx-conf 'error_log' "$(log-path stdout) debug"
     debug-echo -w "🐞 Nginx is in DEBUG MODE 🐞"

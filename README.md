@@ -289,7 +289,7 @@ In Compose, with your own user id so the files it writes stay yours:
 - `APP_USER`, `APP_GROUP`, `APP_UID` and `APP_GID` are ignored.
 - `healthcheck`, `app-info`, `WAIT_FOR`, `WORKER_COMMAND` and the framework deploy tasks work the same.
 - Cron (also `WORDPRESS_CRON`), SSH, `phpaddmod` and package installs need root. Add them in a derived image. An application that needs `npm` or `git` at first start, such as Laravel for its front-end assets, skips that step.
-- Where ports 80 and 443 are refused, set the sysctl `net.ipv4.ip_unprivileged_port_start=0`.
+- Where ports 80 and 443 are refused, set `HTTP_PORT=8080` and `HTTPS_PORT=8443`.
 
 
 ## Extending the Images
