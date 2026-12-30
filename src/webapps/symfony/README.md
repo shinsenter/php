@@ -55,6 +55,18 @@ The image has no database. Run one as a separate service and pass its address to
 Set PHP and container options with environment variables, for example `PHP_MEMORY_LIMIT=512M`, `TZ=Asia/Tokyo`, `APP_UID=1000` or `ENABLE_CRONTAB=1`. The [shinsenter/php](https://hub.docker.com/r/shinsenter/php) page lists them all and covers extensions, hooks and cron jobs.
 
 
+## Deploy tasks
+
+Both are off by default and run at every start.
+
+| Variable | What it runs |
+|---|---|
+| `SYMFONY_AUTO_MIGRATION=1` | `doctrine:migrations:migrate`, with `SYMFONY_AUTO_MIGRATION_OPTIONS` |
+| `SYMFONY_AUTO_OPTIMIZE=1` | `cache:clear` for the current `APP_ENV`, with `SYMFONY_AUTO_OPTIMIZE_OPTIONS` |
+
+Run a Messenger consumer with `WORKER_COMMAND="php bin/console messenger:consume async"`, and wait for the database with `WAIT_FOR=db:3306`.
+
+
 ## HTTPS
 
 A self-signed certificate for local tests is built in. In production, mount your own files over `/etc/ssl/site/server.crt` and `/etc/ssl/site/server.key`.

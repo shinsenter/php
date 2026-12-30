@@ -30,6 +30,8 @@ ENV DISABLE_AUTORUN_GENERATING_INDEX=1
 RUN env-default INITIAL_PROJECT "symfony/skeleton"
 
 ################################################################################
+RUN env-default SYMFONY_AUTO_MIGRATION '0'
+RUN env-default SYMFONY_AUTO_OPTIMIZE  '0'
 RUN web-cmd console 'php "$APP_PATH"/bin/console'
 RUN web-cmd symfony 'php "$APP_PATH"/bin/console'
 

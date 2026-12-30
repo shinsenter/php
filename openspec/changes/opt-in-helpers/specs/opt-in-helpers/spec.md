@@ -26,3 +26,12 @@ Web images SHALL keep `WORKER_COMMAND` running as the app user, and restart it w
 
 - **WHEN** the worker process ends
 - **THEN** it starts again
+
+### Requirement: Symfony deploy tasks
+
+The Symfony image SHALL run migrations and `cache:clear` at start only when the matching `SYMFONY_AUTO_*` variable is true.
+
+#### Scenario: Migration on
+
+- **WHEN** `SYMFONY_AUTO_MIGRATION=1` and a migration is pending
+- **THEN** it is applied before the web server starts
