@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 
+# old releases lack some of these commands
+commands=
+[ ! -f "$APP_PATH/artisan" ] || commands="$(artisan list --raw)"
+has_command() { grep -qE "^$1( |\$)" <<<"$commands"; }
+
 if [ -f "$APP_PATH/.env" ]; then
-    if grep -qx -- 'APP_KEY=' "$APP_PATH/.env"; then
+    if grep -qx -- 'APP_KEY=' "$APP_PATH/.env" && has_command key:generate; then
         artisan key:generate || true
     fi
 
@@ -10,14 +15,14 @@ if [ -f "$APP_PATH/.env" ]; then
     fi
 fi
 
-if is-true "$LARAVEL_AUTO_MIGRATION"; then
+if is-true "$LARAVEL_AUTO_MIGRATION" && has_command migrate; then
     LARAVEL_AUTO_MIGRATION_COMMAND="${LARAVEL_AUTO_MIGRATION_COMMAND:-"migrate"}"
-    MIGRATION_CMD="artisan $LARAVEL_AUTO_MIGRATION_COMMAND --force -n"
+    MIGRATION_CMD="artisan $LARAVEL_AUTO_MIGRATION_COMMAND -n"
     ISOLATED=""
+    help="$(artisan "$LARAVEL_AUTO_MIGRATION_COMMAND" --help)"
 
-    if artisan "$LARAVEL_AUTO_MIGRATION_COMMAND" --help | grep -qF -- '--isolated'; then
-        ISOLATED="--isolated"
-    fi
+    ! grep -qF -- '--force' <<<"$help" || MIGRATION_CMD="$MIGRATION_CMD --force"
+    ! grep -qF -- '--isolated' <<<"$help" || ISOLATED="--isolated"
 
     # The lock of --isolated may live in a cache table that a new database
     # does not have yet, so migrate without it until the first run is done
@@ -27,10 +32,12 @@ if is-true "$LARAVEL_AUTO_MIGRATION"; then
 fi
 
 # existing links are skipped, which is normal on a restart or a shared folder
-artisan storage:link 2>&1 | grep -vE 'link already exists|^[[:space:]]*$' || true
+if has_command storage:link; then
+    artisan storage:link 2>&1 | grep -vE 'link already exists|^[[:space:]]*$' || true
+fi
 
 # after migrations and links, so the cache sees the final state
-if is-true "$LARAVEL_AUTO_OPTIMIZE"; then
+if is-true "$LARAVEL_AUTO_OPTIMIZE" && has_command optimize; then
     artisan optimize -n $LARAVEL_AUTO_OPTIMIZE_OPTIONS ||
         debug-echo -w "artisan optimize failed, the app may run without a full cache."
 fi

@@ -16,6 +16,10 @@ All notable changes to this project are documented in this file.
 - `phpaddmod vendor/package` falls back to PIE for extensions the installer does not know.
 - Add `app-info`: print the PHP version, modules, services, document root and health URL.
 - Run WP-Cron from system cron in the WordPress image with `WORDPRESS_CRON=1` (root only).
+- Symfony images start at PHP 7.2, and `console` also finds `app/console` in older projects.
+- A new WordPress install below PHP 7.4 gets the newest release that supports that PHP.
+- Laravel start tasks and the queue worker skip or adapt what an old release does not have.
+- Fix `phpaddmod` failing to add bundled modules on PHP 7.1.
 - Run any image as non-root with `--user <uid>:0`. Root stays the default. Cron, SSH and package installs still need root.
 - Security: `su-exec` is no longer setuid. Non-root users cannot switch users with it, and `web-do` and the app commands run as the current user. Use `docker exec -u root` when you need root.
 - Add `shinsenter/rector`: upgrade a mounted PHP project to a newer PHP with Rector, in one step. Run it with `-it` to pick the versions and preview the changes.

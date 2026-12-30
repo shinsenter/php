@@ -44,10 +44,15 @@ env-default LARAVEL_ENABLE_REVERB       '0'
 
 web-cmd artisan 'php "$APP_PATH"/artisan'
 
+# Laravel 4 needs mcrypt
+if php -r 'exit(PHP_VERSION_ID < 70200 ? 0 : 1);'; then phpaddmod mcrypt; fi
+
 if has-cmd s6-service; then
     s6-service queue_worker longrun '#!/usr/bin/env bash
-if is-true "$LARAVEL_ENABLE_QUEUE_WORKER" && artisan queue:work --help &>/dev/null; then
-    exec artisan ${LARAVEL_QUEUE_WORKER_COMMAND:-"queue:work"} $LARAVEL_QUEUE_WORKER_OPTIONS
+if is-true "$LARAVEL_ENABLE_QUEUE_WORKER" && help="$(artisan queue:work --help 2>/dev/null)"; then
+    # before Laravel 5.3 a worker without --daemon exits after one job
+    daemon=; [[ "$help" != *--daemon* ]] || daemon=--daemon
+    exec artisan ${LARAVEL_QUEUE_WORKER_COMMAND:-queue:work $daemon} $LARAVEL_QUEUE_WORKER_OPTIONS
 else
     debug-echo "Service for queue worker is not activated or artisan queue:work is not supported."
     exec s6-svc -Od .

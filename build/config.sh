@@ -97,10 +97,10 @@ spiral:min=8.1 server=roadrunner variant=cli platform=linux/amd64,linux/arm64
 statamic:min=8.3 base=laravel
 
 # https://symfony.com/doc/current/setup.html
-symfony:min=8.4 server=apache
+symfony:min=7.2 server=apache
 
 # https://github.com/sulu/skeleton
-sulu:base=symfony
+sulu:min=8.4 base=symfony
 
 # https://tempestphp.com/docs/
 tempest:min=8.5 latest=8.5 server=nginx

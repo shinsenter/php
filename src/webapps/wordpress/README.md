@@ -74,7 +74,7 @@ volumes:
 | Base image | [shinsenter/phpfpm-apache](https://hub.docker.com/r/shinsenter/phpfpm-apache) |
 | Web server | Apache |
 | Document root | project root |
-| New project source | WordPress core, downloaded by the image |
+| New project source | WordPress core, downloaded by the image. Below PHP 7.4, the newest release that supports your PHP |
 
 Defaults this image sets (you can override each with `-e`):
 

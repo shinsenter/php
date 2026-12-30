@@ -102,6 +102,8 @@ ADD --chown=$APP_USER:$APP_GROUP ./laravel/ /var/www/html/
 
 [All tags](https://hub.docker.com/r/shinsenter/laravel/tags) come in Debian and Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
 
+Tags start at PHP 8.0. An existing Laravel 8 project was tested on `php8.0`.
+
 
 ## Support the project
 

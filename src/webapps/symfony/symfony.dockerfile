@@ -32,8 +32,8 @@ RUN env-default INITIAL_PROJECT "symfony/skeleton"
 ################################################################################
 RUN env-default SYMFONY_AUTO_MIGRATION '0'
 RUN env-default SYMFONY_AUTO_OPTIMIZE  '0'
-RUN web-cmd console 'php "$APP_PATH"/bin/console'
-RUN web-cmd symfony 'php "$APP_PATH"/bin/console'
+# older projects have app/console instead of bin/console
+RUN for name in console symfony; do web-cmd $name 'php "$APP_PATH/$([ -f "$APP_PATH/bin/console" ] && echo bin || echo app)/console"'; done
 
 ################################################################################
 INCLUDE ./meta
