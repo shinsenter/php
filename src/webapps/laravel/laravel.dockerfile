@@ -61,7 +61,7 @@ fi
 '
 
     s6-service scheduler longrun '#!/usr/bin/env bash
-if is-true "$LARAVEL_ENABLE_SCHEDULER" && artisan schedule:work --help &>/dev/null; then
+if is-true "$LARAVEL_ENABLE_SCHEDULER" && artisan list --raw 2>/dev/null | grep -q "^schedule:work "; then
     exec artisan ${LARAVEL_SCHEDULER_COMMAND:-"schedule:work"} $LARAVEL_SCHEDULER_OPTIONS
 else
     debug-echo "Service for task scheduler is not activated or artisan schedule:work is not supported."
