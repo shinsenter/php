@@ -59,7 +59,7 @@ To use the images rather than change them, start at `llms.txt`.
 | `src/webapps/` | Images for PHP frameworks and applications (`app-<name>`) |
 | `src/utilities/` | Command-line tools on top of the `cli` image, built after it with the servers (`utl-<name>`) |
 | `build/config.sh` | Produces the build variables: tag, platforms, context, fingerprint |
-| `build/versions.sh` | Version lists: maintained 8.6 to 8.2, outdated 8.1 to 5.6 |
+| `build/versions.sh` | Version lists: maintained 8.6 to 8.3, outdated 8.2 to 5.6 |
 | `build/helpers.sh` | Shared functions, one section per purpose: versions, remote content, downloads, IPE modules, published images, build plan, context and hashes |
 | `build/scan-images.sh` | One Trivy scan for the images of a run, with one shared database (job `scan` of `build-all`) |
 | `build/check-updates.sh` | Scripts of the Watch updates workflow: `check` (default), `start`, `cleanup` |

@@ -41,7 +41,8 @@ If you are not sure, send it to us. We will tell you where it belongs.
 
 | PHP versions | Status |
 |---|---|
-| 8.6, 8.5, 8.4, 8.3, 8.2 | Maintained. Rebuilt when the official `php` image or another input changes. |
+| 8.6, 8.5, 8.4, 8.3 | Maintained. Rebuilt when the official `php` image or another input changes. |
+| 8.2 | Outdated. Official security support ends 2026-12-31. No backports yet. |
 | 8.1 to 7.0 | Outdated. PHP security fixes are backported (see `src/php-backports/`). The backports for 7.3 and older are ports by hand. |
 | 5.6 | Outdated. No backports. Not recommended for production. |
 
