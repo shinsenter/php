@@ -77,6 +77,8 @@ Defaults this image sets (you can override each with `-e`):
 | `PHP_MEMORY_LIMIT` | `256M` |
 | `PHP_POST_MAX_SIZE`, `PHP_UPLOAD_MAX_FILESIZE` | `50M` |
 
+> With more than one replica, each one runs the cron job. Set `ENABLE_CRONTAB=0` on all but one.
+
 
 ## Common settings
 

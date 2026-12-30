@@ -73,6 +73,8 @@ Set these as environment variables to run extra services next to the web server.
 | `LARAVEL_ENABLE_REVERB` | `1` starts Laravel Reverb (WebSocket server) | `0` |
 | `LARAVEL_REVERB_OPTIONS` | Options for Reverb | not set |
 
+> With more than one replica, each one runs the scheduler. Set `LARAVEL_ENABLE_SCHEDULER=0` on all but one.
+
 > With `LARAVEL_AUTO_OPTIMIZE`, `env()` returns `null` outside config files, a new environment value needs a restart, and turning it off leaves the cache files in a mounted project until you run `artisan optimize:clear`.
 
 > Horizon, Pulse and Reverb need their Composer packages and config in your project. The image only starts the process.

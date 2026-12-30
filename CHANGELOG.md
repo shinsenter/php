@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file.
 - Add `download --tag <owner/repo>` and `download --asset <owner/repo> <regex>` to find the latest GitHub release without the API.
 - Clearer messages for non-root users: a read-only filesystem is no longer reported as a missing group, and a uid with no passwd entry no longer prints "no such user".
 - PHP 8.2 moves to the outdated versions, as its security support ends on 2026-12-31. Its tags are rebuilt only when the official `php:8.2` image changes.
-- PHP 8.6 turns `session.use_strict_mode` on: unknown session IDs are rejected. A custom session handler needs `validateId()` and `create_sid()`, or set the option back to `0`.
+- **Breaking:** PHP 8.6 turns `session.use_strict_mode` on: unknown session IDs are rejected. A custom session handler needs `validateId()` and `create_sid()`, or set the option back to `0`.
 - Add `WAIT_FOR=db:3306`: wait for other services before migrations and autorun scripts. URLs and socket paths work too.
 - Add `SERVER_HTTP_PORT` and `SERVER_HTTPS_PORT` to change the listening ports of web images, so non-root containers can use ports above 1024. The defaults stay 80 and 443.
 - Rebuild images, base OS images included, when Debian, Ubuntu or Alpine releases a fix for a HIGH or CRITICAL CVE. Set the repository variable `CVE_REBUILD=off` to turn it off.
@@ -29,19 +29,19 @@ All notable changes to this project are documented in this file.
 - When Composer refuses to update a new project because of security advisories, its `composer.lock` is installed instead, so `bagisto`, `coolify`, `drupal`, `matomo` and `phpmyadmin` start again; check them with `composer audit`.
 - Add the `sockets` extension to the Coolify image.
 - Run any image as non-root with `--user <uid>:0`. Root stays the default. Cron, SSH and package installs still need root.
-- Security: `su-exec` is no longer setuid. Non-root users cannot switch users with it, and `web-do` and the app commands run as the current user. Use `docker exec -u root` when you need root.
+- **Breaking:** Security: `su-exec` is no longer setuid. Non-root users cannot switch users with it, and `web-do` and the app commands run as the current user. Use `docker exec -u root` when you need root.
 - Add `shinsenter/rector`: upgrade a mounted PHP project to a newer PHP with Rector, in one step. Run it with `-it` to pick the versions and preview the changes.
 - Fix images built but not published when a run had over 1000 artifacts.
 - Fix `rotatelogs` missing from the Apache images (#481).
 - Fix `phpaddmod` failing to add bundled modules on PHP 5.6 and 7.0: the PHP source now comes from `www.php.net`.
-- Remove `git` from `shinsenter/dockerfile-x`. Includes from a `git+` URL no longer work.
+- **Breaking:** Remove `git` from `shinsenter/dockerfile-x`. Includes from a `git+` URL no longer work.
 - Backport the CVE-2026-109618 and CVE-2026-109619 fixes to PHP 7.2, 7.1 and 7.0. PHP 5.6 is still unpatched.
 - Fix the backport rebuild for PHP 7.2 and older.
 - Drop the Nginx brotli config when Nginx is built without brotli.
-- Remove `systemd` from the Debian trixie and Ubuntu 26.04 images. A Dockerfile that runs `systemctl` or `journalctl` there fails.
-- `shinsenter/dockerfile-x` is now a `scratch` image with no shell. `# syntax=` works as before.
-- `latest` moves to PHP 8.6. The 8.6 images get `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. Bedrock, CodeIgniter, Craft CMS, Drupal, EspoCRM, Hyperf, InvoiceShelf, Joomla, Magento, Mautic, Nextcloud, PrestaShop, Shopware, Tempest, WordPress and Yii stay on 8.5, and Bagisto on 8.4, until they or their dependencies accept 8.6.
-- InvoiceShelf images need PHP 8.4 or newer. The 8.2 and 8.3 tags are no longer built: InvoiceShelf does not run on them.
+- **Breaking:** Remove `systemd` from the Debian trixie and Ubuntu 26.04 images. A Dockerfile that runs `systemctl` or `journalctl` there fails.
+- **Breaking:** `shinsenter/dockerfile-x` is now a `scratch` image with no shell. `# syntax=` works as before.
+- **Breaking:** `latest` moves to PHP 8.6. The 8.6 images get `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. Bedrock, CodeIgniter, Craft CMS, Drupal, EspoCRM, Hyperf, InvoiceShelf, Joomla, Magento, Mautic, Nextcloud, PrestaShop, Shopware, Tempest, WordPress and Yii stay on 8.5, and Bagisto on 8.4, until they or their dependencies accept 8.6.
+- **Breaking:** InvoiceShelf images need PHP 8.4 or newer. The 8.2 and 8.3 tags are no longer built: InvoiceShelf does not run on them.
 - `phpaddmod` reports the modules it cannot install and still installs the others. A failed IPE list download now fails the image build.
 - RoadRunner images answer `/healthz` and `/readyz` like the other web images, and `HEALTH_CHECK_URL` points to `/healthz`. The `?plugin=http` URLs still work.
 - Laravel containers no longer log an error when `public/storage` is already linked.

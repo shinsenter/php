@@ -59,3 +59,16 @@ Their settings are listed in [their reference](https://serversideup.net/open-sou
 Move PHP settings to `PHP_*` variables, one directive each.
 
 <!-- shot migrate-3: docs/images/migrate-webdevops.png -->
+
+## Upgrading from 6.x
+
+Check these before you move to 7.0:
+
+- `latest` is PHP 8.6. Use a `php8.5` tag to stay on 8.5.
+- On PHP 8.6, unknown session IDs are rejected. A custom session handler needs `validateId()` and `create_sid()`.
+- `su-exec` is no longer setuid. Use `docker exec -u root` when you need root.
+- The Debian trixie and Ubuntu 26.04 images have no `systemd`, so `systemctl` and `journalctl` are gone.
+- `shinsenter/dockerfile-x` has no shell and no `git`.
+- InvoiceShelf images need PHP 8.4 or newer.
+
+The [changelog](../CHANGELOG.md) lists every change.
