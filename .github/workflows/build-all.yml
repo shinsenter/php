@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       php_versions:
-        description: "PHP versions to build, separated by spaces (empty = all versions and the base-os and base-s6 images)"
+        description: "PHP versions to build, separated by spaces (empty = all versions). Forcing versions leaves base-os and base-s6 alone"
         required: false
         type: string
         default: ""
@@ -97,7 +97,7 @@ jobs:
           mapfile -t php_versions <<< "$version_lines"
           php_versions_json=$(printf '%s\n' "${php_versions[@]}" | jq -R . | jq -sc .)
           build_base=true
-          if [ -n "${REQUESTED_VERSIONS// /}" ]; then build_base=false; fi
+          if [ -n "${REQUESTED_VERSIONS// /}" ] && [ "$force_build" = true ]; then build_base=false; fi
           security="$(printf '%s' "$REQUESTED_SECURITY" | tr -s '[:space:]' ' ')"
           case "$security" in *base-os:*) build_base=true ;; esac
 
