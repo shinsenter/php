@@ -1,0 +1,28 @@
+## ADDED Requirements
+
+### Requirement: Unset means unchanged
+
+A helper SHALL do nothing when its variable is not set.
+
+#### Scenario: Default start
+
+- **WHEN** a web image starts without the new variables
+- **THEN** it serves as before
+
+### Requirement: Wait for services
+
+`WAIT_FOR` SHALL delay framework setup until each `host:port` accepts a connection, or `WAIT_FOR_TIMEOUT` passes.
+
+#### Scenario: Slow database
+
+- **WHEN** the database opens its port after the container starts
+- **THEN** migrations run after that
+
+### Requirement: Worker command
+
+Web images SHALL keep `WORKER_COMMAND` running as the app user, and restart it when it exits.
+
+#### Scenario: Worker exits
+
+- **WHEN** the worker process ends
+- **THEN** it starts again

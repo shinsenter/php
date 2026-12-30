@@ -43,6 +43,7 @@ Set `ENABLE_SSHD=1` and publish port 22. See [SSH access](https://code.shin.comp
 | `INITIAL_PROJECT_GIT_OPTIONS`      | Not set          | Options passed to `git clone` when `INITIAL_PROJECT` is a `http*.git` URL |
 | `WAIT_FOR`                         | Not set          | `host:port` list, separated by spaces. The container waits for each port before autorun scripts and framework setup, such as migrations. |
 | `WAIT_FOR_TIMEOUT`                 | `60`             | Seconds to wait for each `WAIT_FOR` target. The container then starts anyway. |
+| `WORKER_COMMAND`                   | Not set          | A command that web images keep running next to the web server, from the app directory, such as `php bin/console messenger:consume async`. It restarts when it exits. It does not run when you pass a command to `docker run`, unless `KEEP_S6_SERVICES=1`. |
 | `DISABLE_AUTORUN_SCRIPTS`          | Not set          | Set to `1` to disable autorun scripts |
 | `DISABLE_AUTORUN_CREATING_PROJECT` | Not set          | Do not create a project from `INITIAL_PROJECT` when `1`. It does not stop copying `/source/`. |
 | `DISABLE_AUTORUN_COPYING_SOURCE`   | Not set          | Do not copy the files of `/source/` into the app directory when `1`. The copy runs only when the app directory is empty. |

@@ -117,6 +117,10 @@ if [ -n "$S6_VERSION" ] && ! has-s6; then
 is-true "$DISABLE_ONLIVE_HOOK" && exit 0
 WAIT_FOR_CODES="$ONLIVE_WAIT_CODES" wait-for "${HEALTH_CHECK_URL:-http://127.0.0.1}" hook onlive || true
 '
+        s6-service worker longrun '#!/usr/bin/env bash
+[ -n "$WORKER_COMMAND" ] || exec s6-svc -Od .
+cd "$(app-path)" && exec web-do bash -c "$WORKER_COMMAND" 2>&1
+'
     fi
 
     if [ -x /init ] && [ -x "$FALLBACK_ENTRYPOINT" ]; then
