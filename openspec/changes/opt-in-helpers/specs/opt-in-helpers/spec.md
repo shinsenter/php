@@ -67,3 +67,12 @@ The Symfony image SHALL run migrations and `cache:clear` at start only when the 
 
 - **WHEN** `app-info` runs as a non-root user
 - **THEN** it prints the same fields
+
+### Requirement: WordPress real cron
+
+With `WORDPRESS_CRON=1` in a root container, the WordPress image SHALL run due WP-Cron events every minute once WordPress is installed. Without it, or without root, behavior does not change.
+
+#### Scenario: Non-root
+
+- **WHEN** the container runs as a non-root user
+- **THEN** it starts and logs that cron does not run

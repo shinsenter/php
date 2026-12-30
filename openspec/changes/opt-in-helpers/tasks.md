@@ -6,3 +6,4 @@
 - [x] `healthcheck` command
 - [x] PIE fallback in `phpaddmod`
 - [x] `app-info` command
+- [x] `WORDPRESS_CRON` in the WordPress image

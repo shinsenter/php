@@ -48,6 +48,8 @@ env-default "alias wp-cli='$WPCLI_PATH --allow-root'"
 WPCLI_LEGACY_URL="${WPCLI_LEGACY_URL:-https://github.com/wp-cli/wp-cli/releases/download/v2.9.0/wp-cli-2.9.0.phar}"
 env-default WPCLI_LEGACY_URL    "$WPCLI_LEGACY_URL"
 env-default INITIAL_PROJECT     'manual'
+env-default WORDPRESS_CRON      '0'
+env-default ENABLE_CRONTAB      '$(is-true "$WORDPRESS_CRON" && echo 1 || echo 0)'
 env-default WP_CLI_DIR          '/.wp-cli'
 env-default WP_CLI_CACHE_DIR    '$WP_CLI_DIR/cache/'
 env-default WP_CLI_PACKAGES_DIR '$WP_CLI_DIR/packages/'
