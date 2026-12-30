@@ -18,7 +18,7 @@ INCLUDE ./common-instructions.dockerfile
 
 | Path | Purpose |
 |---|---|
-| `upstream/` | Git submodule, pinned to the upstream tag `v1.6.0` |
+| `upstream/` | Git submodule, pinned to upstream commit `9593d71` (after tag `v1.6.0`) |
 | `build.dockerfile` | Builds the frontend, `oras` and the CLI |
 | `patches/go-deps`, `patches/yarn-deps` | Go and Node modules raised before building (security fixes) |
 | `patches/bump-*.sh` | Apply those lists; a module a tree does not use is skipped |
