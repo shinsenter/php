@@ -30,10 +30,9 @@ ENV DISABLE_AUTORUN_GENERATING_INDEX=1
 RUN <<'EOF'
 [ -z "$DEBUG" ] || set -x; set -e
 
-# The GitHub API rate-limits builds, so read the release pages
 # Fail the build instead of publishing an image with a broken INITIAL_PROJECT
-tag="$(CURL_OPTIONS='-f --no-insecure' download -I -o /dev/null -w '%{url_effective}' https://github.com/matomo-org/matomo/releases/latest | sed -n 's|.*/releases/tag/||p')"
-[ -n "$tag" ] || { echo 'No Matomo release tag'; exit 1; }
+tag="$(CURL_OPTIONS='-f --no-insecure' download --tag matomo-org/matomo)" \
+    || { echo 'No Matomo release tag'; exit 1; }
 env-default INITIAL_PROJECT "https://codeload.github.com/matomo-org/matomo/legacy.tar.gz/refs/tags/$tag?ext=.tar.gz"
 EOF
 

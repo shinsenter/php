@@ -230,6 +230,31 @@ test_ssh() {
     finish
 }
 
+test_download() {
+    local stub script=src/php/common/os/rootfs/usr/local/utils/download
+    stub="$(mktemp -d)"
+    printf '#!/bin/sh\nexit 0\n' >"$stub/has-cmd"
+    cat >"$stub/curl" <<'EOF'
+#!/bin/sh
+for url; do :; done
+case "$url" in
+    */o/r/releases/latest) printf '%s' https://github.com/o/r/releases/tag/1.2 ;;
+    */o/r/releases/expanded_assets/1.2) echo '<a href="/o/r/releases/download/1.2/app.zip.asc"><a href="/o/r/releases/download/1.2/app.zip">' ;;
+    */releases/latest) printf '%s' "${url%/latest}" ;;
+    *) echo "curl $url" ;;
+esac
+EOF
+    chmod +x "$stub"/*
+    dl() { PATH="$stub:$PATH" sh "$script" "$@"; }
+    check "download: a URL goes to curl" test "$(dl http://x/y)" = 'curl http://x/y'
+    check "download --tag: latest release" test "$(dl --tag o/r)" = 1.2
+    check "download --asset: first matching file" test "$(dl --asset o/r 'app\.zip$')" = https://github.com/o/r/releases/download/1.2/app.zip
+    check "download --tag: fails without a release" sh -c "! PATH='$stub':\$PATH sh '$script' --tag o/none"
+    check "download --asset: fails without a match" sh -c "! PATH='$stub':\$PATH sh '$script' --asset o/r nothing"
+    rm -rf "$stub"
+    finish download
+}
+
 test_defaults() {
     cd "$BASE_DIR" || exit 1
     local wrapper=src/php/common/os/rootfs/usr/local/utils/msmtp-wrapper
@@ -812,7 +837,7 @@ PY
 # A subshell per test keeps counters and sourced files private
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     status=0
-    for name in ${@:-lint backports config ssh defaults fingerprint helpers updates rector}; do
+    for name in ${@:-lint backports config ssh defaults fingerprint helpers updates rector download}; do
         echo "== $name"
         (NAME="$name"; "test_$name") || status=1
     done

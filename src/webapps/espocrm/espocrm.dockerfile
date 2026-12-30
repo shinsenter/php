@@ -35,12 +35,10 @@ ENV ESPOCRM_CONFIG_USE_WEB_SOCKET=0
 RUN <<'EOF'
 [ -z "$DEBUG" ] || set -x; set -e
 
-# The GitHub API rate-limits builds, so read the release pages
 # Fail the build instead of publishing an image with a broken INITIAL_PROJECT
-tag="$(CURL_OPTIONS='-f --no-insecure' download -I -o /dev/null -w '%{url_effective}' https://github.com/espocrm/espocrm/releases/latest | sed -n 's|.*/releases/tag/||p')"
-url="$(CURL_OPTIONS='-f --no-insecure' download "https://github.com/espocrm/espocrm/releases/expanded_assets/$tag" | grep -o '/espocrm/espocrm/releases/download/[^"]*EspoCRM[^"/]*\.zip"' | head -n1 | tr -d '"')"
-[ -n "$url" ] || { echo 'No EspoCRM download URL'; exit 1; }
-env-default INITIAL_PROJECT "https://github.com$url"
+url="$(CURL_OPTIONS='-f --no-insecure' download --asset espocrm/espocrm 'EspoCRM[^/]*\.zip$')" \
+    || { echo 'No EspoCRM download URL'; exit 1; }
+env-default INITIAL_PROJECT "$url"
 EOF
 
 # https://docs.espocrm.com/administration/server-configuration/#php-requirements

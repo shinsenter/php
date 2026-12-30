@@ -30,12 +30,10 @@ ENV DISABLE_AUTORUN_GENERATING_INDEX=1
 RUN <<'EOF'
 [ -z "$DEBUG" ] || set -x; set -e
 
-# The GitHub API rate-limits builds, so read the release pages
 # Fail the build instead of publishing an image with a broken INITIAL_PROJECT
-tag="$(CURL_OPTIONS='-f --no-insecure' download -I -o /dev/null -w '%{url_effective}' https://github.com/joomla/joomla-cms/releases/latest | sed -n 's|.*/releases/tag/||p')"
-url="$(CURL_OPTIONS='-f --no-insecure' download "https://github.com/joomla/joomla-cms/releases/expanded_assets/$tag" | grep -o '/joomla/joomla-cms/releases/download/[^"]*Full_Package\.zip"' | head -n1 | tr -d '"')"
-[ -n "$url" ] || { echo 'No Joomla download URL'; exit 1; }
-env-default INITIAL_PROJECT "https://github.com$url"
+url="$(CURL_OPTIONS='-f --no-insecure' download --asset joomla/joomla-cms 'Full_Package\.zip$')" \
+    || { echo 'No Joomla download URL'; exit 1; }
+env-default INITIAL_PROJECT "$url"
 EOF
 
 ################################################################################

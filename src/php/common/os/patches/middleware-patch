@@ -23,8 +23,8 @@ set -e
 
 # latest_release <owner/repo>: tag of the latest stable GitHub release
 latest_release() {
-    curl -sSI -o /dev/null -w '%{redirect_url}' "https://github.com/$1/releases/latest" |
-        sed -n 's|.*/releases/tag/||p'
+    # "command": this script has its own download function
+    command download --tag "$1" || :
 }
 
 # is_older <package> <version>: the installed package is older than <version>
