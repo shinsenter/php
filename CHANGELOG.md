@@ -13,6 +13,7 @@ All notable changes to this project are documented in this file.
 - Add `WORKER_COMMAND`: keep one extra process, such as a queue consumer, running next to the web server.
 - Symfony: `SYMFONY_AUTO_MIGRATION=1` and `SYMFONY_AUTO_OPTIMIZE=1` run migrations and `cache:clear` at start.
 - Add a `healthcheck` command: `test: ["CMD", "healthcheck"]` works on every web and `fpm` image.
+- `phpaddmod vendor/package` falls back to PIE for extensions the installer does not know.
 - Run any image as non-root with `--user <uid>:0`. Root stays the default. Cron, SSH and package installs still need root.
 - Security: `su-exec` is no longer setuid. Non-root users cannot switch users with it, and `web-do` and the app commands run as the current user. Use `docker exec -u root` when you need root.
 - Add `shinsenter/rector`: upgrade a mounted PHP project to a newer PHP with Rector, in one step. Run it with `-it` to pick the versions and preview the changes.

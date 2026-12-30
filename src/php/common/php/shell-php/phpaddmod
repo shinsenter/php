@@ -118,6 +118,25 @@ install_modules() {
     done | grep -vF StandW | debug-echo -m
 }
 
+# Last resort, for Packagist names (vendor/package) that IPE does not know
+pie_install() {
+    case "$1" in
+        *://*|/*|.*) return 1 ;;
+        */*) ;;
+        *) return 1 ;;
+    esac
+    php -r 'exit(PHP_VERSION_ID >= 80100 ? 0 : 1);' || return 1
+
+    local dir status=0
+    dir="$(mktemp -d)"
+    debug-echo -i "Install $1 with PIE."
+    { download "https://github.com/php/pie/releases/latest/download/pie.phar" -o "$dir/pie.phar" &&
+        PIE_WORKING_DIRECTORY="$dir" php -d memory_limit=-1 "$dir/pie.phar" install -n "$1" 2>&1 |
+        debug-echo -m; } || status=1
+    \rm -rf "$dir"
+    return "$status"
+}
+
 # IPE stops at the first failure, so then the modules are tried one by one.
 # The sources go first: redis builds against igbinary and msgpack
 failed=""
@@ -125,7 +144,7 @@ for group in "$sources" "$new_mods"; do
     [ -n "$group" ] || continue
     install_modules $group && continue
     for mod in $group; do
-        install_modules "$mod" || failed="$failed $mod"
+        install_modules "$mod" || pie_install "$mod" || failed="$failed $mod"
     done
 done
 

@@ -49,3 +49,12 @@ The Symfony image SHALL run migrations and `cache:clear` at start only when the 
 
 - **WHEN** `healthcheck` runs in `cli`
 - **THEN** it exits non-zero
+
+### Requirement: PIE fallback
+
+`phpaddmod` SHALL try PIE only for a `vendor/package` name that the installer failed on. Other names behave as before.
+
+#### Scenario: Unknown extension name
+
+- **WHEN** a name without `/` cannot be installed
+- **THEN** PIE is not run

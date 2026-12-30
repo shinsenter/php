@@ -306,6 +306,8 @@ RUN phpaddmod imagick swoole xdebug
 
 > [!NOTE]
 > `phpaddmod` is a wrapper around the [`mlocati/docker-php-extension-installer`](https://github.com/mlocati/docker-php-extension-installer), which handles compiling and enabling extensions.
+>
+> An extension it does not know can be named by its [Packagist](https://packagist.org/extensions) package, such as `phpaddmod vendor/package`. It is then built with [PIE](https://github.com/php/pie), on PHP 8.1 and newer. Add the system libraries it needs with `pkg-add` first.
 
 > [!TIP]
 > See the supported extensions in their documentation: https://github.com/mlocati/docker-php-extension-installer/blob/master/README.md#supported-php-extensions
