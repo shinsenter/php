@@ -11,6 +11,7 @@ All notable changes to this project are documented in this file.
 - PHP 8.6 turns `session.use_strict_mode` on: unknown session IDs are rejected. A custom session handler needs `validateId()` and `create_sid()`, or set the option back to `0`.
 - Add `WAIT_FOR=db:3306`: wait for other services before migrations and autorun scripts. URLs and socket paths work too.
 - Add `SERVER_HTTP_PORT` and `SERVER_HTTPS_PORT` to change the listening ports of web images, so non-root containers can use ports above 1024. The defaults stay 80 and 443.
+- Rebuild images, base OS images included, when Debian, Ubuntu or Alpine releases a fix for a HIGH or CRITICAL CVE. Set the repository variable `CVE_REBUILD=off` to turn it off.
 - Add `WORKER_COMMAND`: keep one extra process, such as a queue consumer, running next to the web server.
 - Symfony: `SYMFONY_AUTO_MIGRATION=1` and `SYMFONY_AUTO_OPTIMIZE=1` run migrations and `cache:clear` at start.
 - Add a `healthcheck` command: `test: ["CMD", "healthcheck"]` works on every web and `fpm` image.
