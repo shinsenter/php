@@ -35,6 +35,17 @@ Set `ENABLE_SSHD=1` and publish port 22. See [SSH access](https://code.shin.comp
 | `DISABLE_GREETING`                 | Not set          | Suppress the startup greeting with `1` |
 | `SUPERVISOR_PHP_COMMAND`           | Not set          | Override the PHP command used by supervisor. Quotes group arguments that contain spaces. |
 
+## Health check
+
+See [Health checks](https://code.shin.company/php#health-checks) for the `healthcheck` command.
+
+| Setting Name | Default Value | Description |
+|---|---|---|
+| `HEALTH_PORT`                      | `2020`           | Port of the internal health server in web images, which answers `/healthz` and `/readyz`. |
+| `HEALTH_CHECK_URL`                 | `http://127.0.0.1:$HEALTH_PORT/healthz` in web images, not set in others | URL that `healthcheck` requests. A URL ending in `/healthz` is switched to `/readyz` when the image has PHP-FPM. |
+
+`HEALTH_CHECK_URL=http://127.0.0.1/up` makes `healthcheck` test the Laravel application instead of the server.
+
 ## Project startup and autorun
 
 | Setting Name | Default Value | Description |
