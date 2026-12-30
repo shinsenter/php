@@ -53,9 +53,10 @@ if ! has-cmd gcc >/dev/null 2>&1; then
     APK_PACKAGES="tar xz" APT_PACKAGES="xz-utils" pkg-add "$PHPIZE_DEPS" curl
 fi
 
-# Old images cannot complete a TLS handshake with secure.php.net
+# Old images cannot complete a TLS handshake with secure.php.net, and their
+# www.php.net/get mirror links are gone
 distribution_url() {
-    echo "$1" | sed 's|^https://secure\.php\.net/get/\(.*\)/from/this/mirror$|https://www.php.net/distributions/\1|'
+    echo "$1" | sed -E 's#^https://(secure|www)\.php\.net/get/(.*)/from/this/mirror$#https://www.php.net/distributions/\2#'
 }
 
 if [ ! -e "/usr/src/php.tar.xz" ] && [ -n "$PHP_URL" ]; then
