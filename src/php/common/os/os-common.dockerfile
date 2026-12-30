@@ -55,7 +55,7 @@ has-cmd vi || { [ ! -x /bin/busybox ] || ln -s /bin/busybox /usr/local/bin/vi; }
 BASH_PATH="$(command -v bash)"
 SH_PATH="$(command -v sh 2>/dev/null || echo '/bin/sh')"
 if [ -x "$BASH_PATH" ]; then
-    sed -i '1s|.*|#!/usr/bin/env bash|' /usr/local/utils/*
+    sed -i '1s|^#!.*|#!/usr/bin/env bash|' /usr/local/utils/*
     ln -nsf "$BASH_PATH" "$SH_PATH"
 fi
 
