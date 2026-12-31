@@ -38,6 +38,7 @@ All notable changes to this project are documented in this file.
 - **Breaking:** Security: `su-exec` is no longer setuid. Non-root users cannot switch users with it, and `web-do` and the app commands run as the current user. Use `docker exec -u root` when you need root.
 - Add `shinsenter/rector`: upgrade a mounted PHP project to a newer PHP with Rector, in one step. Run it with `-it` to pick the versions and preview the changes.
 - Fix images built but not published when a run had over 1000 artifacts.
+- Compress image layers with zstd level 11: about 9% smaller to pull in a local test.
 - Fix `rotatelogs` missing from the Apache images (#481).
 - Fix `phpaddmod` failing to add bundled modules on PHP 5.6 and 7.0: the PHP source now comes from `www.php.net`.
 - **Breaking:** Remove `git` from `shinsenter/dockerfile-x`. Includes from a `git+` URL no longer work.
