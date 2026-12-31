@@ -26,7 +26,7 @@ on:
         type: string
         default: ""
       apps:
-        description: "Web apps to build, separated by spaces, such as laravel wordpress (empty = all apps). PHP and server images are not filtered"
+        description: "Images to build, by the names tests/build-test.sh takes, such as fpm with-nginx app-laravel (empty = all). Parents that are not named come from the registry"
         required: false
         type: string
         default: ""
@@ -113,12 +113,18 @@ jobs:
           security="$(printf '%s' "$REQUESTED_SECURITY" | tr -s '[:space:]' ' ')"
           case "$security" in *base-os:*) build_base=true ;; esac
 
-          # Spaces around every name, so that template-php matches whole names
+          # Spaces around every name, so that the templates match whole names
           apps=
           for app in $REQUESTED_APPS; do
-              app="${app#app-}"
-              [ -d "src/webapps/$app" ] || { echo "::error::Unknown app: $app"; exit 1; }
-              apps="$apps app-$app"
+              case "$app" in
+              cli | fpm | zts) ;;
+              base-os | base-s6) build_base=true ;;
+              with-*) [ -d "src/php/$app" ] ;;
+              utl-*) [ -d "src/utilities/${app#utl-}" ] ;;
+              app-*) [ -d "src/webapps/${app#app-}" ] ;;
+              *) false ;;
+              esac || { echo "::error::Unknown app: $app"; exit 1; }
+              apps="$apps $app"
           done
           [ -z "$apps" ] || apps="$apps "
 
@@ -156,7 +162,7 @@ jobs:
   ##########################################################
 
   s6-overlay:
-    if: ${{ needs.prepare.outputs.build_base == 'true' }}
+    if: ${{ needs.prepare.outputs.build_base == 'true' && (needs.prepare.outputs.apps == '' || contains(needs.prepare.outputs.apps, ' base-s6 ')) }}
     uses: ./.github/workflows/template-common.yml
     permissions:
       contents: read
@@ -173,7 +179,7 @@ jobs:
 
   linux-s6:
     name: ${{ matrix.os == '' && 'debian' || matrix.os }}-s6
-    if: ${{ needs.prepare.outputs.build_base == 'true' }}
+    if: ${{ needs.prepare.outputs.build_base == 'true' && (needs.prepare.outputs.apps == '' || contains(needs.prepare.outputs.apps, ' base-os ')) }}
     uses: ./.github/workflows/template-common.yml
     permissions:
       contents: read
@@ -211,6 +217,7 @@ jobs:
       base: fpm
       servers: '["with-apache","with-nginx"]'
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
+      apps: ${{ needs.prepare.outputs.apps }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
       security: ${{ needs.prepare.outputs.security }}
@@ -228,6 +235,7 @@ jobs:
       base: cli
       servers: '["with-roadrunner","utl-rector"]'
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
+      apps: ${{ needs.prepare.outputs.apps }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
       security: ${{ needs.prepare.outputs.security }}
@@ -245,6 +253,7 @@ jobs:
       base: zts
       servers: '["with-f8p"]'
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
+      apps: ${{ needs.prepare.outputs.apps }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
       security: ${{ needs.prepare.outputs.security }}
@@ -255,6 +264,8 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
     needs: [prepare, cli, fpm]
+    # Skipped parents only mean that the apps input did not name them
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -298,6 +309,8 @@ jobs:
       id-token: write
     secrets: inherit
     needs: [prepare, server-cache]
+    # Skipped parents only mean that the apps input did not name them
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -339,6 +352,8 @@ jobs:
       id-token: write
     secrets: inherit
     needs: [prepare, server-cache]
+    # Skipped parents only mean that the apps input did not name them
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -361,8 +376,8 @@ jobs:
       id-token: write
     secrets: inherit
     needs: [prepare, popular-apps]
-    # popular-apps counts as skipped when the apps input names none of them
-    if: ${{ !cancelled() && (needs.popular-apps.result == 'success' || (needs.popular-apps.result == 'skipped' && needs.prepare.outputs.apps != '')) }}
+    # Skipped parents only mean that the apps input did not name them
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
     strategy:
       fail-fast: false
       matrix:
