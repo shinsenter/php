@@ -42,6 +42,16 @@ Pass them with `-e NAME=value` or in `environment:` of your compose file.
 
 RoadRunner serves static files from `DOCUMENT_ROOT`. To use another folder, set `http.static.dir` in your `.rr.yaml`. It blocks only the extensions in `http.static.forbid`, so keep dumps, logs and credentials out of the served folder.
 
+RoadRunner workers run on the PHP CLI, so `PHP_SAPI` is `cli`. The default `.rr.yaml` passes `APP_RUNNING_IN_CONSOLE=false` to the workers, which makes Laravel's `app()->runningInConsole()` return `false` for web requests. A project with its own `.rr.yaml` adds it under `server.env`:
+
+```yaml
+server:
+  env:
+    - APP_RUNNING_IN_CONSOLE: "false"
+```
+
+In your own code, check `getenv('RR_MODE') === 'http'`. Do not set `APP_RUNNING_IN_CONSOLE` on the container, or `artisan`, queues and cron read it too.
+
 The full list (cron, SSH, autorun switches) is in the [shinsenter/php](https://hub.docker.com/r/shinsenter/php) documentation.
 
 
