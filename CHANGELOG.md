@@ -3,7 +3,7 @@
 All notable changes to this project are documented in this file.
 
 
-## [Unreleased]
+## [7.0.0] - 2027-01-01
 - **Breaking:** Security: Apache images no longer trust `X-Forwarded-For` and `X-Forwarded-Proto` from any client while `TRUSTED_PROXIES` is empty (#456). Behind a proxy, set `TRUSTED_PROXIES`.
 - Fix `TRUSTED_PROXIES` on Apache with a proxy or clients on private addresses, and on FrankenPHP, where PHP saw neither the client address nor HTTPS. RoadRunner does not apply it: set trusted proxies in your framework. FrankenPHP now reads `X-Forwarded-For` from the right, so a client cannot forge its address.
 - A container built `FROM` a web image and run as non-root no longer prints `/tmp/hooks: Permission denied`.
