@@ -1,4 +1,4 @@
-#!/bin/sh -e
+#!/usr/bin/env bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -7,6 +7,7 @@
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
 
+set -e
 BASE_DIR="$(git rev-parse --show-toplevel)"
 LOG_DIR="$BASE_DIR/tests/logs"
 SQUASH_SCRIPT="$BASE_DIR/build/docker-squash/docker-squash.sh"

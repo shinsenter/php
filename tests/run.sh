@@ -87,6 +87,22 @@ test_lint() {
         esac
     done < <(git ls-files -z)
 
+    # Scripts are bash. These run with sh: before bash is installed on Alpine
+    # (pkg-add and what it calls), as `sh <file>` from a Dockerfile,
+    # or in the dockerfile-x build stage
+    local sh_allowed=" .dockerfile-x/patches/bump-go-deps.sh .dockerfile-x/patches/bump-yarn-deps.sh
+        src/php/common/os/patches/distro-patch src/php/common/os/patches/middleware-patch
+        src/php/with-apache/apache-build src/php/with-nginx/nginx-build
+        src/php/common/os/rootfs/usr/local/utils/pkg-add src/php/common/os/rootfs/usr/local/utils/has-cmd
+        src/php/common/os/rootfs/usr/local/utils/debug-echo src/php/common/os/rootfs/usr/local/utils/is-debug
+        src/php/common/os/rootfs/usr/local/utils/is-true "
+    local sh_files="" file
+    while IFS= read -r file; do
+        [ -f "$file" ] && head -n 1 "$file" 2>/dev/null | grep -qE '^#!.*[/ ]sh( |$)' || continue
+        [[ "$sh_allowed" == *[[:space:]]"$file"[[:space:]]* ]] || sh_files="$sh_files $file"
+    done < <(git ls-files | grep -v '^\.dockerfile-x/upstream')
+    check_eq "sh scripts outside the allowed list" "" "${sh_files# }"
+
     check_eq "files with a tab character" "" \
         "$(grep -l "$(printf '\t')" tests/*.sh tests/tools/*.sh build/*.sh)"
 
@@ -264,12 +280,12 @@ case "$url" in
 esac
 EOF
     chmod +x "$stub"/*
-    dl() { PATH="$stub:$PATH" sh "$script" "$@"; }
+    dl() { PATH="$stub:$PATH" bash "$script" "$@"; }
     check "download: a URL goes to curl" test "$(dl http://x/y)" = 'curl http://x/y'
     check "download --tag: latest release" test "$(dl --tag o/r)" = 1.2
     check "download --asset: first matching file" test "$(dl --asset o/r 'app\.zip$')" = https://github.com/o/r/releases/download/1.2/app.zip
-    check "download --tag: fails without a release" sh -c "! PATH='$stub':\$PATH sh '$script' --tag o/none"
-    check "download --asset: fails without a match" sh -c "! PATH='$stub':\$PATH sh '$script' --asset o/r nothing"
+    check "download --tag: fails without a release" bash -c "! PATH='$stub':\$PATH bash '$script' --tag o/none"
+    check "download --asset: fails without a match" bash -c "! PATH='$stub':\$PATH bash '$script' --asset o/r nothing"
     rm -rf "$stub"
     finish download
 }
@@ -293,7 +309,7 @@ test_defaults() {
     printf '#!/bin/sh\nexit 0\n' >"$bin/has-cmd"
     printf '#!/bin/sh\necho "su-exec $*"\n' >"$bin/su-exec"
     chmod +x "$bin"/*
-    run_web_do() { FAKE_UID="$1" APP_USER=app APP_GROUP=grp PATH="$bin:$PATH" sh "$web_do" echo ok; }
+    run_web_do() { FAKE_UID="$1" APP_USER=app APP_GROUP=grp PATH="$bin:$PATH" bash "$web_do" echo ok; }
     check_eq "web-do: root switches to APP_USER" "su-exec app:grp echo ok" "$(run_web_do 0)"
     check_eq "web-do: others run the command directly" "ok" "$(run_web_do 33)"
 
@@ -301,8 +317,8 @@ test_defaults() {
     printf '#!/bin/sh\necho "$*" >&2\n' >"$bin/debug-echo"
     printf '#!/bin/sh\nexit 1\n' >"$bin/keep-owner"
     chmod +x "$bin"/*
-    as_user() { FAKE_UID=1000 APP_USER=app APP_GROUP=grp PATH="$bin:$PATH" sh "$@"; }
-    check "web-mkdir: non-root creates the directory" sh -c "FAKE_UID=1000 PATH='$bin':\$PATH sh $utils/web-mkdir '$dir' && test -d '$dir'"
+    as_user() { FAKE_UID=1000 APP_USER=app APP_GROUP=grp PATH="$bin:$PATH" bash "$@"; }
+    check "web-mkdir: non-root creates the directory" bash -c "FAKE_UID=1000 PATH='$bin':\$PATH bash $utils/web-mkdir '$dir' && test -d '$dir'"
     check "web-chown: non-root skips" as_user "$utils/web-chown" fix "$dir"
     check "ownership: non-root skips" as_user "$utils/ownership" g 1 u 1
     check_not "pkg-add: non-root cannot install" as_user "$utils/pkg-add" some-package
@@ -325,12 +341,12 @@ test_defaults() {
     stub="$(mktemp -d)"
     printf '#!/bin/sh\necho "$@" >&2\n' >"$stub/debug-echo"
     chmod +x "$stub/debug-echo"
-    tp_run() { PATH="$stub:$PATH" TRUSTED_PROXIES="$1" sh "$tp" 2>/dev/null | join_lines; }
+    tp_run() { PATH="$stub:$PATH" TRUSTED_PROXIES="$1" bash "$tp" 2>/dev/null | join_lines; }
     check_eq "trusted-proxies: private" "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fd00::/8" "$(tp_run private)"
     check_eq "trusted-proxies: a mixed list" "203.0.113.0/24 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fd00::/8 2001:db8::/32" "$(tp_run '203.0.113.0/24,private 2001:db8::/32')"
     check_eq "trusted-proxies: a bad item is skipped" "10.1.2.3" "$(tp_run '10.1.2.3,bad!,a;b')"
     check_eq "trusted-proxies: empty list" "" "$(tp_run '')"
-    check "trusted-proxies: a bad item gives a warning on stderr" test -n "$(PATH="$stub:$PATH" TRUSTED_PROXIES='bad!' sh "$tp" 2>&1 >/dev/null)"
+    check "trusted-proxies: a bad item gives a warning on stderr" test -n "$(PATH="$stub:$PATH" TRUSTED_PROXIES='bad!' bash "$tp" 2>&1 >/dev/null)"
     rm -rf "$stub"
     for hook in "$nginx/rootfs/etc/hooks/server/init-nginx" "$apache/rootfs/etc/hooks/server/init-apache" \
         "$f8p/rootfs/etc/hooks/server/init-f8p" "$rr/rootfs/etc/hooks/server/init-roadrunner"; do
@@ -386,12 +402,12 @@ test_defaults() {
     stub="$(mktemp -d)"
     printf '#!/bin/sh\nfor a; do u=$a; done\necho "$u"\n' >"$stub/curl"
     chmod +x "$stub/curl"
-    rr_ask() { printf 'GET %s HTTP/1.1\r\nHost: x\r\n\r\n' "$1" | HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS= PATH="$stub:$PATH" sh "$health"; }
+    rr_ask() { printf 'GET %s HTTP/1.1\r\nHost: x\r\n\r\n' "$1" | HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS= PATH="$stub:$PATH" bash "$health"; }
     check_eq "roadrunner: /healthz" "http://127.0.0.1:2114/health?plugin=http" "$(rr_ask /healthz)"
     check_eq "roadrunner: /readyz" "http://127.0.0.1:2114/ready?plugin=http" "$(rr_ask /readyz)"
     check_eq "roadrunner: the old URL is passed as is" "http://127.0.0.1:2114/health?plugin=http" "$(rr_ask '/health?plugin=http')"
     check_eq "roadrunner: a target without a slash is refused" "" "$(rr_ask '@example.com/')"
-    rr_get() { HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS="$2" sh "$health" "$1"; }
+    rr_get() { HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS="$2" bash "$health" "$1"; }
     check_eq "roadrunner: a custom status.address is the backend" "0.0.0.0:9999" "$(rr_get backend '-o status.address=0.0.0.0:9999')"
     check_eq "roadrunner: a custom status.address on another port is kept" "" "$(rr_get override '-o status.address=0.0.0.0:9999')"
     check_eq "roadrunner: status.address on HEALTH_PORT is moved" "-o status.address=127.0.0.1:2114" "$(rr_get override '-o status.address=0.0.0.0:2020')"

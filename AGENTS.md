@@ -14,6 +14,7 @@ Environment variables change PHP and FPM settings, so a change needs no rebuild.
 - Same behavior across PHP versions. Differences live in data, such as a per-version patch folder.
 - No bloat in the base image: no extra files or packages. Remove build packages in the layer that installs them.
 - Short, readable code.
+- Scripts start with `#!/usr/bin/env bash`. Only scripts that run before bash exists or are called as `sh <file>` keep `sh`, and `tests/run.sh lint` lists them.
 - Spend few resources: bandwidth, runner time, CPU, memory, registry and API requests. Reuse a cached lookup, skip a job with no work, set a timeout on every job.
 - Default is no comment: code says what it does, and long comments go stale. Write a short one only for what the code cannot show (a trap, a limit, a non-obvious why), and a section label only where a long file needs it. No history and no issue number (`KNOWN_ISSUES.md` keeps those). Rules: spec `conventions`.
 - Wrap comments at about 80 columns, at sense breaks (after punctuation where possible), never inside a word or a command.

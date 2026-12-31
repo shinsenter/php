@@ -1,4 +1,4 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
 exec with-env sh -c '
 url="$HEALTH_CHECK_URL"
 # with PHP-FPM, /readyz answers only when PHP does too.
