@@ -25,6 +25,7 @@ All notable changes to this project are documented in this file.
 - Add `WORKER_COMMAND`: keep one extra process, such as a queue consumer, running next to the web server.
 - Symfony: `SYMFONY_AUTO_MIGRATION=1` and `SYMFONY_AUTO_OPTIMIZE=1` run migrations and `cache:clear` at start.
 - Add a `healthcheck` command: `test: ["CMD", "healthcheck"]` works on every web and `fpm` image.
+- The `onlive` hook runs only when `healthcheck` passes within 60 seconds, not on any answer such as a 404.
 - `phpaddmod vendor/package` falls back to PIE for extensions the installer does not know.
 - Add `app-info`: print the PHP version, modules, services, document root and health URL.
 - Run WP-Cron from system cron in the WordPress image with `WORDPRESS_CRON=1` (root only).

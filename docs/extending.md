@@ -60,13 +60,38 @@ Supported hooks:
 | `rebooted`  | Every container restart                                | Check crash logs           |
 | `migration` | Run database migrations                                | Apply DB migrations        |
 | `onready`   | After `migration`, when the app is almost ready        | Warm up caches             |
-| `onlive`    | After the web server starts (if included)              | Trigger a webhook          |
+| `onlive`    | After the web server starts and `healthcheck` passes   | Trigger a webhook          |
 | `onexit`    | When the container stops                               | Flush or notify            |
 | `post-create-project` | After a new project is created               | Run the app installer      |
 
 Example: To install PHP modules on first run, add `hooks/first-run` or `hooks/first-run/install-modules`.
 
 Enable `DEBUG=1` to see which hooks run.
+
+### When `onlive` runs
+
+By default, `onlive` waits up to 60 seconds for `healthcheck` to pass, and is skipped if it never does.
+
+An app that answers with a redirect or an error at start can set `ONLIVE_WAIT_CODES`, an extended regular expression for the HTTP status codes to accept. `onlive` then runs as soon as `HEALTH_CHECK_URL` answers with a matching code. The URL is requested as is, so a URL ending in `/healthz` only proves that the web server is up.
+
+| Value | Accepts |
+|---|---|
+| `^[2-5][0-9]{2}$` | Any answer: 2xx, 3xx, 4xx and 5xx |
+| `^[2-4][0-9]{2}$` | Anything but a server error |
+| `^(200\|302\|401)$` | Only the codes listed |
+
+```yaml
+services:
+  web:
+    image: shinsenter/laravel:latest
+    environment:
+      # Write $$ for a literal $ in a Compose file
+      ONLIVE_WAIT_CODES: "^[2-5][0-9]{2}$$"
+    volumes:
+      - ./hooks/onlive:/etc/hooks/onlive
+```
+
+It does not change what `healthcheck` reports. In RoadRunner images, `DEBUG=1` already sets it to accept any answer.
 
 
 ## Autorun Scripts

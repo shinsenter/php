@@ -115,7 +115,20 @@ if [ -n "$S6_VERSION" ] && ! has-s6; then
     if has-cmd s6-service; then
         s6-service \~verify-server oneshot '#!/usr/bin/env bash
 is-true "$DISABLE_ONLIVE_HOOK" && exit 0
-WAIT_FOR_CODES="$ONLIVE_WAIT_CODES" wait-for "${HEALTH_CHECK_URL:-http://127.0.0.1}" hook onlive || true
+# ONLIVE_WAIT_CODES is for a server that cannot be healthy yet
+if [ -n "$ONLIVE_WAIT_CODES" ]; then
+    WAIT_FOR_CODES="$ONLIVE_WAIT_CODES" wait-for "${HEALTH_CHECK_URL:-http://127.0.0.1}" hook onlive || true
+    exit 0
+fi
+SECONDS=0
+until healthcheck >/dev/null 2>&1; do
+    if [ "$SECONDS" -ge 60 ]; then
+        debug-echo -c "Not healthy, onlive hook skipped." >&2
+        exit 0
+    fi
+    sleep 0.5
+done
+in-app hook onlive || true
 '
         s6-service worker longrun '#!/usr/bin/env bash
 [ -n "$WORKER_COMMAND" ] || exec s6-svc -Od .
