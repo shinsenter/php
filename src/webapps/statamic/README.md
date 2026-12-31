@@ -60,6 +60,8 @@ Set these as environment variables to run extra services next to the web server.
 |---|---|---|
 | `LARAVEL_AUTO_MIGRATION` | Run `artisan migrate` when the app boots. `0` turns it off. | `1` |
 | `LARAVEL_AUTO_MIGRATION_OPTIONS` | Extra flags for `artisan migrate`, for example `--seed` | not set |
+| `LARAVEL_AUTO_OPTIMIZE` | `1` runs `artisan optimize` (config, events, routes, views) at every start. For production. | `0` |
+| `LARAVEL_AUTO_OPTIMIZE_OPTIONS` | Extra flags for `artisan optimize`, for example `--except=routes` | not set |
 | `LARAVEL_ENABLE_QUEUE_WORKER` | `1` starts a queue worker under supervisor | `0` |
 | `LARAVEL_QUEUE_WORKER_OPTIONS` | Options for the worker, for example connection or delay | not set |
 | `LARAVEL_ENABLE_SCHEDULER` | Run the Laravel scheduler. `0` turns it off. | `1` |
@@ -70,6 +72,10 @@ Set these as environment variables to run extra services next to the web server.
 | `LARAVEL_PULSE_OPTIONS` | Options for Pulse | not set |
 | `LARAVEL_ENABLE_REVERB` | `1` starts Laravel Reverb (WebSocket server) | `0` |
 | `LARAVEL_REVERB_OPTIONS` | Options for Reverb | not set |
+
+> With more than one replica, each one runs the scheduler. Set `LARAVEL_ENABLE_SCHEDULER=0` on all but one.
+
+> With `LARAVEL_AUTO_OPTIMIZE`, `env()` returns `null` outside config files, a new environment value needs a restart, and turning it off leaves the cache files in a mounted project until you run `artisan optimize:clear`.
 
 > Horizon, Pulse and Reverb need their Composer packages and config in your project. The image only starts the process.
 

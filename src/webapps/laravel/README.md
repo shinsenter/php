@@ -102,7 +102,7 @@ ADD --chown=$APP_USER:$APP_GROUP ./laravel/ /var/www/html/
 
 ## Image tags and platforms
 
-[All tags](https://hub.docker.com/r/shinsenter/laravel/tags) come in Debian and Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
+[All tags](https://hub.docker.com/r/shinsenter/laravel/tags) come in Debian and, from PHP 7.1, Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
 
 Tags start at PHP 5.6. Below PHP 8.0 no new project is installed: mount your own.
 Laravel releases before 12 have known security issues, so plan an upgrade.

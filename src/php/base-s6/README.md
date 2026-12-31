@@ -23,10 +23,9 @@ Copy the binaries into any image:
 ```Dockerfile
 # Any base image
 FROM ubuntu
-ARG  S6_OVERLAY_VERSION=v3.1.6.2
 
-# Copy the unpacked binaries
-ADD --from=shinsenter/s6-overlay:$S6_OVERLAY_VERSION / /
+# Copy the unpacked binaries (or pin an s6-overlay version tag, for example v3.2.3.2)
+COPY --from=shinsenter/s6-overlay:latest / /
 
 ENTRYPOINT ["/init"]
 ```

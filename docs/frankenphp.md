@@ -6,6 +6,7 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
+-->
 
 # FrankenPHP worker mode, Octane and image signatures
 

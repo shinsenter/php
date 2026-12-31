@@ -74,7 +74,7 @@ ADD --chown=$APP_USER:$APP_GROUP ./yii/ /var/www/html/
 
 ## Image tags and platforms
 
-[All tags](https://hub.docker.com/r/shinsenter/yii/tags) come in Debian and Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
+[All tags](https://hub.docker.com/r/shinsenter/yii/tags) come in Debian and, from PHP 7.1, Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
 
 
 ## Support the project

@@ -427,7 +427,7 @@ readinessProbe:
   periodSeconds: 5
 ```
 
-For load balancers, send traffic to port 80 and point the health check at port 2020, path `/readyz` (AWS ALB target group port override, GCP BackendConfig, Traefik `loadbalancer.healthcheck.port`).
+For load balancers, send traffic to port 80 and point the health check at port 2020, path `/readyz` (AWS ALB target group port override, GCP BackendConfig, Traefik `loadbalancer.healthcheck.port`). With RoadRunner, use `/healthz` there, because `/readyz` answers 503 while every worker is busy.
 
 
 ### Stopping and scaling

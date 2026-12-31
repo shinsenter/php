@@ -62,7 +62,7 @@ volumes:
   acme:
 ```
 
-Every web image (nginx, Apache, FrankenPHP and RoadRunner) answers `/readyz`, so the path above works for all of them.
+Every web image (nginx, Apache, FrankenPHP and RoadRunner) answers `/readyz`, so the path above works for all of them. With RoadRunner, use `/healthz` for the load balancer instead, because `/readyz` answers 503 while every worker is busy.
 
 
 ## What each setting does
@@ -113,7 +113,7 @@ If you raised Traefik's `idleConnTimeout`, raise these values above it. If you c
 | Client address in logs | Correct only when `TRUSTED_PROXIES` includes Traefik |
 | `X-Forwarded-Host`, `X-Forwarded-Prefix` | Passed to PHP as `HTTP_X_FORWARDED_*`. Your framework decides whether to trust them. Symfony and Laravel have their own trusted-proxy settings |
 | Health port 2020 | Not exposed and not published. Traefik reaches it over the Docker network |
-| Stop signal | `SIGTERM`, then `SHUTDOWN_DELAY`, then a graceful stop that lets running requests finish (see "Stopping a replica" in the README) |
+| Stop signal | `SIGTERM`, then `SHUTDOWN_DELAY`, then a graceful stop that lets running requests finish (see "Stopping and scaling" in the README) |
 
 
 ## What is verified and what is not

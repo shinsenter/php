@@ -8,6 +8,7 @@ _Production-ready PHP. Pull, code, ship - no Dockerfile homework._
 - GitHub Packages: https://code.shin.company/php/pkgs/container/rector
 - Main documentation (all environment variables, PHP extensions, hooks, cron): [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
 - Other pre-built images for popular PHP apps and frameworks: https://hub.docker.com/u/shinsenter
+- For AI agents: [llms.txt](https://raw.githubusercontent.com/shinsenter/php/main/llms.txt)
 
 Built on [shinsenter/php](https://hub.docker.com/r/shinsenter/php) (`8.6-cli`) with the latest [Rector](https://getrector.com/documentation) at build time. There is no web server in this image.
 

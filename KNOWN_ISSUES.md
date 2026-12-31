@@ -1,6 +1,6 @@
 # Known issues
 
-Bugs that users reported on [GitHub issues](https://github.com/shinsenter/php/issues) and that were fixed in the 5.x and 6.x releases. Each entry names the first release that contains the fix.
+Bugs that users reported on [GitHub issues](https://github.com/shinsenter/php/issues) and that were fixed in the 5.x, 6.x and 7.x releases. Each entry names the first release that contains the fix.
 
 Not listed: usage questions, behavior that works as designed, problems caused by the host or by upstream projects, and reports the maintainer could not reproduce.
 
@@ -60,6 +60,8 @@ Both build for `linux/amd64` and `linux/arm64` only (`platform=` in `APP_RULES` 
 - Cause, `hyperf`: IPE installs `swoole-5.0.3` on arm/v7, and it does not compile with PHP 8.2 to 8.5. Why IPE picks it is not recorded.
 - Cause, `mautic`: on Debian, `imap` needs `libc-client2007e`, which depends on `libssl3`, and apt cannot install it on armhf. Alpine built, but the rule skips both.
 - Fix: not fixed. Remove the `platform=` rule when `swoole` and `imap` install on arm/v7.
+
+## 7.0.0
 
 ### [#481](https://github.com/shinsenter/php/issues/481) `fpm-apache` stops: "Couldn't start ErrorLog process '/usr/bin/rotatelogs'"
 

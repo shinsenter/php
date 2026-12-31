@@ -9,6 +9,7 @@ All notable changes to this project are documented in this file.
 - A container built `FROM` a web image and run as non-root no longer prints `/tmp/hooks: Permission denied`.
 - Security: RoadRunner images no longer serve `.env` files. A project with its own `.rr.yaml` keeps its `http.static.forbid` list: add `.env` and its variants there.
 - **Breaking:** Security: RoadRunner serves static files from `DOCUMENT_ROOT`, not the whole application folder, and no longer serves `.htpasswd`, `.npmrc` or `.git-credentials`. A `http.static.dir` of your own is kept.
+- Security: `shinsenter/dockerfile-x` is built with patched Go and Node modules to clear known CVEs, and its CLI is packed with Node 26 instead of end-of-life Node 18.
 - Fix a new `mautic` project failing to install: Composer security blocking is off in that image, so check with `composer audit`.
 - Debian images no longer pass `--allow-unauthenticated` to `apt-get`.
 - Rebuild and publish an image when only its tag list or the mode of a file changes.
