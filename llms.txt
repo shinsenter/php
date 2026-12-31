@@ -17,7 +17,7 @@ Quick facts:
 - [System settings](https://raw.githubusercontent.com/shinsenter/php/main/docs/settings.md): every variable and its default
 - [Extending](https://raw.githubusercontent.com/shinsenter/php/main/docs/extending.md): extensions, hooks, startup scripts, cron
 - [Traefik](https://raw.githubusercontent.com/shinsenter/php/main/docs/traefik.md): Compose file and deploy settings
-- [Run as non-root](https://raw.githubusercontent.com/shinsenter/php/main/README.md): `docker run --user <uid>:0`, group `0` is required. Root is the default; cron, SSH and package installs need it
+- [Run as non-root](https://raw.githubusercontent.com/shinsenter/php/main/README.md#run-as-non-root): `docker run --user <uid>:0`, group `0` is required. Root is the default; cron, SSH and package installs need it
 
 ## Web server and base images
 
