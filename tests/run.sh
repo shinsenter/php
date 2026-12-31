@@ -1063,10 +1063,126 @@ PY
     finish
 }
 
+# properties: rules that fixed bugs broke, checked on random inputs with stub commands (offline).
+#   PROP_SEED=<n> repeats a failed run, PROP_RUNS=<n> sets the cases per property (default 40).
+test_properties() {
+    cd "$BASE_DIR" || exit 1
+    local u=src/php/common/os/rootfs/usr/local/utils runs="${PROP_RUNS:-40}" i n
+    local seed="${PROP_SEED:-$RANDOM}" tmp stubs log
+    RANDOM=$seed
+    echo "properties: seed $seed, $runs cases each"
+    tmp="$(mktemp -d)"; stubs="$tmp/bin"; log="$tmp/log"; mkdir -p "$stubs"
+    trap 'rm -rf "$tmp"' EXIT
+
+    # SUPERVISOR_PHP_COMMAND words reach the command unchanged: no added or repeated argument (#324, #353)
+    local block pool=(php artisan reverb:start --host=0.0.0.0 "a b" x=y 'tcp://r:6379?auth=t' -v) cmd want got
+    block="$(sed -n '/^if \[ -n "\$SUPERVISOR_PHP_COMMAND" \]; then$/,/^fi$/p' src/php/common/os/docker-php-entrypoint)"
+    check "entrypoint: the command block is found" test -n "$block"
+    for ((i = 0; i < runs; i++)); do
+        cmd=""; want=""
+        for ((n = 0; n <= RANDOM % 5; n++)); do
+            local w="${pool[RANDOM % ${#pool[@]}]}"
+            want="$want$w"$'\n'
+            case "$w" in *" "*) cmd="$cmd \"$w\"" ;; *) cmd="$cmd $w" ;; esac
+        done
+        got="$(debug-echo() { :; }; SUPERVISOR_PHP_COMMAND="$cmd"; eval "$block"; printf '%s\n' "$@")"
+        check_eq "entrypoint: argv of '$cmd' (seed $seed)" "${want%$'\n'}" "$got"
+    done
+
+    # A service script waits for its own dependency, never another service's (#363, #230)
+    local deps
+    deps="$(awk '{
+        if (match($0, /s6-service +[^ ]+ +longrun/)) {split(substr($0, RSTART, RLENGTH), a, " +"); cur=a[2]}
+        if (match($0, /s6-service +[^ ]+ +depends/)) {split(substr($0, RSTART, RLENGTH), a, " +"); n++; if (a[2] != cur) print FILENAME": "a[2]" in the script of "cur}
+    } END {if (!n) print "no depends line found"}' \
+        src/php/*.dockerfile src/php/with-*/*.dockerfile)"
+    check_eq "s6: service scripts depend on their own service" "" "$deps"
+
+    # Apache and Nginx files that the hooks write sit in a directory the main config loads (#378)
+    local dir dirs
+    dirs="$(grep -rhoE '>>? */etc/apache2/[a-z-]+/' src/php/with-apache | sed -E 's#.*(/etc/apache2/[a-z-]+/)#\1#' | sort -u)"
+    check "apache: hooks write to at least one config directory" test -n "$dirs"
+    for dir in $dirs; do
+        has "apache: $dir is loaded" src/php/with-apache/rootfs/etc/apache2/apache2.conf "IncludeOptional ${dir}"
+    done
+
+    # Image cleanup never deletes the time zone data that TZ needs (#394)
+    check_not "cleanup: zoneinfo is not deleted" \
+        grep -rhE '^[^#]*(rm|delete|unlink).*zoneinfo' src/php/common/os/rootfs/etc/hooks/cleanup
+    check_not "dockerfiles: zoneinfo is not deleted" \
+        grep -rhE '^[^#]*(rm|delete|unlink).*zoneinfo' src/php --include='*.dockerfile'
+
+    # Stub commands for the scripts below
+    printf '#!/bin/sh\nexit 1\n' >"$stubs/keep-owner"
+    printf '#!/bin/sh\necho "install $*" >>"$LOG"\n' >"$stubs/install"
+    printf '#!/bin/sh\necho "$*" >>"$LOG"\n' >"$stubs/debug-echo"
+    printf '#!/bin/sh\nexit 1\n' >"$stubs/is-true"
+    printf '#!/bin/sh\necho /var/www/html\n' >"$stubs/app-path"
+    cp "$stubs/app-path" "$stubs/app-root"
+    for n in groupadd useradd chown env-default; do printf '#!/bin/sh\nexit 0\n' >"$stubs/$n"; done
+    printf '#!/bin/sh\necho "find $*" >>"$LOG"\n' >"$stubs/find"
+    printf '#!/bin/sh\n[ "$G_FAIL" = 1 ] && exit 1\nexit 0\n' >"$stubs/groupmod"
+    printf '#!/bin/sh\necho "usermod $*" >>"$LOG"\n' >"$stubs/usermod"
+    # "id -u" is the caller (root), "id -u <user>" the account under test
+    printf '#!/bin/sh\ncase "$1:$#" in -u:1) echo 0 ;; -u:*) echo "$S_UID" ;; -g:*) echo "$S_GID" ;; -Gn:*) echo www-data ;; esac\nexit 0\n' >"$stubs/id"
+    printf '#!/bin/sh\necho "$2:x:$S_GID:"\n' >"$stubs/getent"
+    chmod +x "$stubs"/*
+
+    # web-mkdir creates only the directories that are missing (#380)
+    local made missing d
+    for ((i = 0; i < runs; i++)); do
+        rm -rf "$tmp/w"; mkdir "$tmp/w"; : >"$log"; made=""; missing=""
+        for ((n = 0; n < 4; n++)); do
+            d="$tmp/w/d$n"
+            if ((RANDOM % 2)); then mkdir "$d"; else missing="$missing $d"; fi
+            made="$made $d"
+        done
+        # shellcheck disable=SC2086
+        PATH="$stubs:$PATH" LOG="$log" APP_USER=u APP_GROUP=g bash "$u/web-mkdir" $made >/dev/null 2>&1
+        got="$(grep -c '^install' "$log")"
+        check_eq "web-mkdir: install runs once per missing directory (seed $seed)" "$(echo $missing | wc -w | tr -d ' ')" "$got"
+    done
+
+    # ownership reports a UID change only when the UID changed; a failed groupmod keeps the old GID (#364, #442)
+    local s_uid s_gid n_uid n_gid changed
+    for ((i = 0; i < runs; i++)); do
+        s_uid=$((RANDOM % 2000 + 1)); s_gid=$((RANDOM % 2000 + 1))
+        case $((RANDOM % 3)) in
+            0) n_uid=$s_uid; n_gid=$((RANDOM % 2000 + 1)) ;;
+            1) n_uid=$((RANDOM % 2000 + 1)); n_gid=$s_gid ;;
+            *) n_uid=$((RANDOM % 2000 + 1)); n_gid=$((RANDOM % 2000 + 1)) ;;
+        esac
+        : >"$log"
+        PATH="$stubs:$PATH" LOG="$log" S_UID=$s_uid S_GID=$s_gid bash "$u/ownership" g "$n_gid" u "$n_uid" >/dev/null 2>&1
+        changed=0; grep -q 'Changed u UID' "$log" && changed=1
+        check_eq "ownership: UID $s_uid to $n_uid, GID $s_gid to $n_gid (seed $seed)" "$((n_uid != s_uid))" "$changed"
+
+        : >"$log"
+        PATH="$stubs:$PATH" LOG="$log" S_UID=$s_uid S_GID=$s_gid G_FAIL=1 bash "$u/ownership" g "$n_gid" u "$n_uid" >/dev/null 2>&1
+        if [ "$n_uid" -ne "$s_uid" ]; then
+            check "ownership: failed groupmod keeps GID $s_gid for the user (seed $seed)" grep -q "usermod -u $n_uid -g $s_gid u" "$log"
+        fi
+    done
+
+    # The cleanup hook removes a package group only when apt takes nothing else with it (#451)
+    local safe extra pkgs
+    safe="$(sed -n '/^safe() {/,/^}/p' src/php/common/os/rootfs/etc/hooks/cleanup/10-toolchain-leftovers)"
+    printf '#!/bin/sh\nfor a; do case "$a" in -*|remove) ;; *) echo "Purg $a [1]" ;; esac; done\nfor e in $EXTRA; do echo "Purg $e [1]"; done\n' >"$stubs/apt-get"
+    chmod +x "$stubs/apt-get"
+    for ((i = 0; i < runs; i++)); do
+        pkgs="p$RANDOM p$RANDOM"; extra=""
+        ((RANDOM % 2)) && extra="e$RANDOM"
+        got=0; (PATH="$stubs:$PATH"; LOG="$log"; export EXTRA="$extra"; eval "$safe"; safe $pkgs) >/dev/null 2>&1 || got=1
+        check_eq "cleanup safe: '$pkgs' with extra '$extra' (seed $seed)" "$([ -n "$extra" ] && echo 1 || echo 0)" "$got"
+    done
+
+    finish
+}
+
 # A subshell per test keeps counters and sourced files private
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     status=0
-    for name in ${@:-lint backports config ssh defaults fingerprint helpers updates rector download}; do
+    for name in ${@:-lint backports config ssh defaults fingerprint helpers updates rector download properties}; do
         echo "== $name"
         (NAME="$name"; "test_$name") || status=1
     done

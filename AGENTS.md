@@ -77,7 +77,7 @@ Utilities inside the image: `pkg-add` and `pkg-del` (install and remove packages
 ## Build and test
 
 - Trial build: `tests/build-test.sh <os> <app> <php-version> [server]`, for example `tests/build-test.sh '' with-nginx 8.4`. An empty `<os>` is Debian. It also builds the images it depends on. Variables: `SKIP_SQUASH=1`, `BUILD_TAG_PREFIX`. Run it with the squash, not `SKIP_SQUASH=1`: the cleanup hooks run only there and can overwrite packages built from source, so check `apache2 -v` or `nginx -V` after it. `SKIP_SQUASH=1` never proves that an image works.
-- Offline tests need no Docker, so run them after a change and report the real output: `tests/run.sh`, or `tests/run.sh lint|backports|config|ssh|defaults|fingerprint|helpers|updates|rector|download`. A new test is `test_<topic>` ending in `finish`, added to the default list, with no Docker or network. Test behavior, not how a file is written.
+- Offline tests need no Docker, so run them after a change and report the real output: `tests/run.sh`, or `tests/run.sh lint|backports|config|ssh|defaults|fingerprint|helpers|updates|rector|download|properties` (`PROP_SEED=<n>` repeats a `properties` run). A new test is `test_<topic>` ending in `finish`, added to the default list, with no Docker or network. Test behavior, not how a file is written.
 - All images at once: `tests/compose-test.sh` starts the servers and webapps in batches. The manual `Compose test` workflow runs it on the published images, one job per service and OS. It pulls first, so retag a local build to a tag absent from ghcr and pass `IMAGE_TAG=`.
 - A failing check is a finding. Fix the cause or tell the user. Do not edit a test to make it pass.
 
