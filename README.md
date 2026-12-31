@@ -25,7 +25,7 @@ Lightweight images for PHP 5.6 to 8.6, on Debian and Alpine, ready to run.
 
 ## Introduction
 
-[![shinsenter/php](https://repository-images.githubusercontent.com/458053748/58e1c323-ab0b-46d2-94d2-f5472908e7f5)](https://docker.shin.company/php)
+[![shinsenter/php](https://repository-images.githubusercontent.com/458053748/e911700d-f0b3-4d66-b1a4-cff769304507)](https://docker.shin.company/php)
 
 These images are based on the [official PHP Docker images](https://hub.docker.com/_/php) and make it easy to change PHP and PHP-FPM settings using environment variables. No image rebuild required.
 
