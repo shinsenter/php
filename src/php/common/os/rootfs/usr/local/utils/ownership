@@ -79,6 +79,14 @@ else
     debug-echo -s "Created user $NEW_USER (UID=$(id -u "$NEW_USER")) with groups: $SUPP"
 fi
 
+# Cron takes the group from the user, not from APP_GROUP.
+# The old group stays as a supplementary one
+if [ "$NEW_GROUP" != "$OLD_GROUP" ] &&
+    [ "$(id -g "$NEW_USER")" != "$(getent group "$NEW_GROUP" | cut -d: -f3)" ]; then
+    usermod -aG "$(id -gn "$NEW_USER")" -g "$NEW_GROUP" "$NEW_USER" \
+        && debug-echo -s "Changed $NEW_USER group to $NEW_GROUP"
+fi
+
 if [ "$CHANGE_GROUP" -eq 1 ] || [ "$CHANGE_USER" -eq 1 ]; then
     FINAL_UID=$(id -u "$NEW_USER")
     FINAL_GID=$(getent group "$NEW_GROUP" | cut -d: -f3)
