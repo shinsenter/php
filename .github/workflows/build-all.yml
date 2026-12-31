@@ -25,6 +25,11 @@ on:
         required: false
         type: string
         default: ""
+      apps:
+        description: "Web apps to build, separated by spaces, such as laravel wordpress (empty = all apps). PHP and server images are not filtered"
+        required: false
+        type: string
+        default: ""
       force_build:
         description: "Build even when the published image is up to date"
         required: false
@@ -75,6 +80,7 @@ jobs:
       force_build: ${{ steps.init.outputs.force_build }}
       build_base: ${{ steps.init.outputs.build_base }}
       security: ${{ steps.init.outputs.security }}
+      apps: ${{ steps.init.outputs.apps }}
     steps:
       - uses: actions/checkout@v7
 
@@ -87,6 +93,7 @@ jobs:
           DOCKERHUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
           REQUESTED_VERSIONS: ${{ inputs.php_versions }}
           FORCE_BUILD: ${{ inputs.force_build }}
+          REQUESTED_APPS: ${{ inputs.apps }}
           REQUESTED_SECURITY: ${{ inputs.security }}
         run: |
           set -e
@@ -106,7 +113,17 @@ jobs:
           security="$(printf '%s' "$REQUESTED_SECURITY" | tr -s '[:space:]' ' ')"
           case "$security" in *base-os:*) build_base=true ;; esac
 
+          # Spaces around every name, so that template-php matches whole names
+          apps=
+          for app in $REQUESTED_APPS; do
+              app="${app#app-}"
+              [ -d "src/webapps/$app" ] || { echo "::error::Unknown app: $app"; exit 1; }
+              apps="$apps app-$app"
+          done
+          [ -z "$apps" ] || apps="$apps "
+
           {
+            echo "apps=$apps"
             echo "tag_prefix=$tag_prefix"
             echo "php_versions=$php_versions_json"
             echo "force_build=$force_build"
@@ -306,6 +323,7 @@ jobs:
           - ""
     with:
       app_name: ${{ matrix.app }}
+      apps: ${{ needs.prepare.outputs.apps }}
       server: ${{ matrix.server }}
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
@@ -328,6 +346,7 @@ jobs:
           - app-spiral
     with:
       app_name: ${{ matrix.app }}
+      apps: ${{ needs.prepare.outputs.apps }}
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
@@ -342,6 +361,8 @@ jobs:
       id-token: write
     secrets: inherit
     needs: [prepare, popular-apps]
+    # popular-apps counts as skipped when the apps input names none of them
+    if: ${{ !cancelled() && (needs.popular-apps.result == 'success' || (needs.popular-apps.result == 'skipped' && needs.prepare.outputs.apps != '')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -360,6 +381,7 @@ jobs:
           - app-tempest
     with:
       app_name: ${{ matrix.app }}
+      apps: ${{ needs.prepare.outputs.apps }}
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}

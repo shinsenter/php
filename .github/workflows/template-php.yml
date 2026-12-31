@@ -25,6 +25,11 @@ on:
         required: false
         type: string
         default: ""
+      apps:
+        description: "Apps to build, each name between spaces (empty = all)"
+        required: false
+        type: string
+        default: ""
       php_versions:
         description: "JSON array of PHP versions to build (the lists live in build/versions.sh)"
         required: true
@@ -43,6 +48,7 @@ on:
 
 jobs:
   build:
+    if: ${{ inputs.apps == '' || contains(inputs.apps, format(' {0} ', inputs.app_name)) }}
     name: ${{ matrix.php_version }} ${{ matrix.os == '' && 'debian' || matrix.os }}
     uses: ./.github/workflows/template-common.yml
     permissions:
