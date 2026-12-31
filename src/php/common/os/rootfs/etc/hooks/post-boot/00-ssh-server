@@ -60,7 +60,9 @@ fi
 HOME_DIR="$(realpath -mqs $(getent passwd "$SSHD_USER" | cut -d: -f6))"
 SSH_KEYS_CONF="$HOME_DIR/.ssh/authorized_keys"
 mkdir -p "$HOME_DIR" "$HOME_DIR/.ssh" && chmod 700 "$HOME_DIR/.ssh"
-chown -R "$SSHD_USER:$SSHD_GID" "$HOME_DIR"
+# The home may hold the application (/var/www on Debian), so recurse into .ssh only
+chown "$SSHD_USER:$SSHD_GID" "$HOME_DIR"
+chown -R "$SSHD_USER:$SSHD_GID" "$HOME_DIR/.ssh"
 
 if is-true "$SSHD_PASSWORD_AUTH" && [ -n "$SSHD_PASSWORD" ]; then
     echo "$SSHD_USER:$SSHD_PASSWORD" | chpasswd
