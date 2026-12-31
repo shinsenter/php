@@ -10,6 +10,27 @@ Where an entry says "cause not recorded", the issue thread does not say what was
 
 ## Open
 
+### RoadRunner serves the whole application folder
+
+`DOCUMENT_ROOT` does not limit the static files. Only `.php` and `.env` files are blocked, so a dump, a log or `auth.json` can be downloaded.
+
+- Cause: the shipped `.rr.yaml` sets `http.static.dir` to the application folder.
+- Fix: not fixed. Set `http.static.dir` to the public folder in your `.rr.yaml`.
+
+### PHP 8.6: `docker stop` returns 137 when PHP is the main process
+
+Seen on `cli`, and on nginx and apache with `SUPERVISOR_PHP_COMMAND`. The official `php:8.6-cli` image does the same.
+
+- Cause: not recorded.
+- Fix: not fixed. Handle the signal with `pcntl_signal`, or run with `--init`.
+
+### Some new projects do not install
+
+A new `mautic` project, and `INITIAL_PROJECT` with Laravel `^5.6` or `^7`, stop on Composer security advisories.
+
+- Cause: Composer refuses releases with advisories, and these have no `composer.lock` to fall back to.
+- Fix: not fixed. Mount an existing project.
+
 ### Some modules are not ready for PHP 8.6
 
 The `8.6` images have `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. docker-php-extension-installer (IPE) does not list every module for 8.6 yet, so `phpaddmod` can fail for one that installs on 8.5. `imap` does not build on 8.6, so Mautic stays on 8.5. InvoiceShelf stays on 8.5: its Laravel `FileSessionHandler` lacks `create_sid()` on 8.6 and every page returns HTTP 500.

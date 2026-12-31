@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 - **Breaking:** Security: Apache images no longer trust `X-Forwarded-For` and `X-Forwarded-Proto` from any client while `TRUSTED_PROXIES` is empty (#456). Behind a proxy, set `TRUSTED_PROXIES`.
-- Security: RoadRunner images no longer serve `.env` files. A project with its own `.rr.yaml` keeps its `http.static.forbid` list: add `.env` and its variants there.
+- Security: RoadRunner images no longer serve `.env` files. A project with its own `.rr.yaml` keeps its `http.static.forbid` list: add `.env` and its variants there. Other files of the application folder are still served, whatever `DOCUMENT_ROOT` is.
 - Security: `download` and the build helpers check TLS certificates. `INITIAL_PROJECT` URLs behave as before. If your own scripts call `download` on a self-signed host, set `CURL_OPTIONS=--insecure`.
 - Add `download --tag <owner/repo>` and `download --asset <owner/repo> <regex>` to find the latest GitHub release without the API.
 - Clearer messages for non-root users: a read-only filesystem is no longer reported as a missing group, and a uid with no passwd entry no longer prints "no such user".
