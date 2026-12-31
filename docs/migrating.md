@@ -68,6 +68,7 @@ Check these before you move to 7.0:
 - On PHP 8.6, unknown session IDs are rejected. A custom session handler needs `validateId()` and `create_sid()`.
 - Apache behind a proxy: set `TRUSTED_PROXIES`, for example `private`. Without it the app sees the proxy address and no HTTPS.
 - `/var/www/html` belongs to group `root` instead of `www-data`, and group `0` can write it.
+- RoadRunner serves static files from `DOCUMENT_ROOT` only.
 - `su-exec` is no longer setuid. Use `docker exec -u root` when you need root.
 - The Debian trixie and Ubuntu 26.04 images have no `systemd`, so `systemctl` and `journalctl` are gone.
 - `shinsenter/dockerfile-x` has no shell and no `git`.

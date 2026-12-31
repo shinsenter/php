@@ -39,7 +39,7 @@ Pass them with `-e NAME=value` or in `environment:` of your compose file.
 | `ENABLE_CRONTAB`, `CRONTAB_SETTINGS` | Turn on cron and define jobs, for example `* * * * * php -f /var/www/html/cron.php` | not set |
 | `PHP_*` | Any php.ini setting, for example `PHP_MEMORY_LIMIT=512M`, `PHP_UPLOAD_MAX_FILESIZE=100M`. Run `php-envvars` in the container to list them. | image defaults |
 
-RoadRunner serves the files of the whole application folder, even when `DOCUMENT_ROOT` is a subfolder. It blocks `.php` and `.env` files only, so keep dumps, logs and credentials out of that folder, or set `http.static.dir` to the public folder in your `.rr.yaml`.
+RoadRunner serves static files from `DOCUMENT_ROOT`. To use another folder, set `http.static.dir` in your `.rr.yaml`. It blocks only the extensions in `http.static.forbid`, so keep dumps, logs and credentials out of the served folder.
 
 The full list (cron, SSH, autorun switches) is in the [shinsenter/php](https://hub.docker.com/r/shinsenter/php) documentation.
 

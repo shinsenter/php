@@ -522,6 +522,9 @@ BUILD_TAG="${BUILD_TAGS%%,*}"
 [ -z "$BUILD_TAG_PREFIX" ] && expand_tags ":" ":dev-"
 [ "$PUBLISH_TO_GHCR" = "1" ] && expand_tags "$DEFAULT_REPO" "ghcr.io/$DEFAULT_REPO"
 
+# Taken before the archive tags: they carry the date
+tags_key="$(echo "$BUILD_TAGS" | shasum | head -c10)"
+
 if [ -n "$ARCHIVES_REPO" ] && [ -z "$BUILD_TAG_PREFIX" ]; then
     unique_id="$(date +%Y%m%d)"
     expand_tags "${DEFAULT_BUILD_NAME}:" "${ARCHIVES_REPO}:${unique_id}-" ":dev-"
@@ -627,6 +630,8 @@ if [ "$SKIP_BUILD" != "1" ]; then
         fi
     fi
 
+    # A rule that only moves a tag, such as latest=, needs a publish too
+    add_cache_key "tags:$tags_key"
     add_cache_key "buildfile:$(path_hash "$BUILD_DOCKERFILE" | head -c10)"
     context_hash="$(get_context_hash "$BUILD_CONTEXT" "$BUILD_DOCKERFILE")"
     add_cache_key "buildcontext:$context_hash"

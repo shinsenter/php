@@ -445,8 +445,17 @@ hash_files() {
     sort -dbfi | xargs -r shasum 2>/dev/null
 }
 
-# INCLUDEd fragments count, other images' Dockerfiles,
-# Markdown and hidden files do not
+# A chmod alone changes the image too
+hash_files_and_modes() {
+    local file
+    sort -dbfi | while IFS= read -r file; do
+        [ -x "$file" ] && echo "+x $file"
+        shasum "$file" 2>/dev/null
+    done
+}
+
+# INCLUDEd fragments and file modes count,
+# other images' Dockerfiles and Markdown do not
 get_context_hash() {
     local context="$1" own folder fragment name unused="-"
     own="$(basename "${2%.dockerfile}")"
@@ -465,7 +474,7 @@ get_context_hash() {
         ! -path '*/php-backports/*' \
         ! \( -path "$context/*.dockerfile" ! -path "$context/*/*" ! -name 'meta.dockerfile' \) \
         ! \( -path "$context/with-*/*" ! -path "$context/$own/*" \) \
-        | grep -vxF -e "$unused" | hash_files | shasum | head -c10
+        | grep -vxF -e "$unused" | hash_files_and_modes | shasum | head -c10
 }
 
 path_hash() {

@@ -41,7 +41,8 @@ alpine() {
 }
 
 debian() {
-    local options="-y --allow-unauthenticated"
+    # Releases with expired keys are marked trusted by distro-patch
+    local options="-y"
     export DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes APT_LISTCHANGES_FRONTEND=none
     if [ "$#" -gt 0 ] || [ "$upgrade" -eq 1 ]; then
         apt-get $options -qq update || true

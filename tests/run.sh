@@ -180,6 +180,11 @@ test_config() {
         grep -qx "SKIP_BUILD='0'" <<<"$(SECURITY_TARGETS='base-os:debian:-=ab' plan_of)"
     rm -rf "$stub"
 
+    # No prefix: only released images get archive tags
+    fp() { BUILD_TAG_PREFIX= "$BASE_DIR/build/config.sh" '' cli 8.5 2>/dev/null | grep '^BUILD_FINGERPRINT='; }
+    check_eq "the dated archive tags stay out of the fingerprint" \
+        "$(ARCHIVES_REPO= fp)" "$(ARCHIVES_REPO=example/archives fp)"
+
     local snippet
     snippet="$(sed -n '/# Detect the target architecture/,/^    untar() {/p' \
         "$BASE_DIR/src/php/common/os/os-s6-overlay.dockerfile" | sed '$d')"
@@ -344,6 +349,18 @@ test_defaults() {
 
     check "apache: /readyz is allowed" sh -c 'grep -A1 "<Location \"/readyz\">" "$1" | grep -q "Require all granted"' _ "$apache/rootfs/etc/apache2/sites-enabled/01-health.conf"
 
+    static_dir() { # <static.dir in .rr.yaml>
+        (
+            has-cmd() { return 0; }
+            yq() { echo "$dir"; }
+            app-root() { echo /tmp; }
+            dir="$1" APP_PATH=/tmp
+            . "$rr/rootfs/usr/local/bin/roadrunner-static"
+        )
+    }
+    check_eq "roadrunner: static files come from DOCUMENT_ROOT" "-o http.static.dir=/tmp" "$(static_dir .)"
+    check_eq "roadrunner: a static.dir of your own is kept" "" "$(static_dir public)"
+
     local health="$rr/rootfs/usr/local/bin/roadrunner-health"
     stub="$(mktemp -d)"
     printf '#!/bin/sh\nfor a; do u=$a; done\necho "$u"\n' >"$stub/curl"
@@ -390,6 +407,12 @@ test_fingerprint() {
     check_eq "the shutdown delay changes nginx, not base" "nginx" "$(changes common/web/web-shutdown-delay.dockerfile)"
     check_eq "an included fragment changes the base image" "base nginx" "$(changes common/php/php-ini-directives.dockerfile)"
     check_eq "a common rootfs file changes both images" "base nginx" "$(changes common/os/rootfs/etc/welcome.txt)"
+
+    local mode
+    mode="$(get_context_hash "$ctx" "$ctx/base-php/base-php.dockerfile")"
+    chmod +x "$ctx/common/os/rootfs/etc/welcome.txt"
+    check_not "a chmod alone changes the hash" \
+        [ "$mode" = "$(get_context_hash "$ctx" "$ctx/base-php/base-php.dockerfile")" ]
 
     fragments() { grep '^INCLUDE ./common/' "$ctx/$1/$1.dockerfile"; }
     check_eq "base-s6 and base-os include the same fragments" "$(fragments base-os)" "$(fragments base-s6)"

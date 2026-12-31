@@ -10,13 +10,6 @@ Where an entry says "cause not recorded", the issue thread does not say what was
 
 ## Open
 
-### RoadRunner serves the whole application folder
-
-`DOCUMENT_ROOT` does not limit the static files. Only `.php` and `.env` files are blocked, so a dump, a log or `auth.json` can be downloaded.
-
-- Cause: the shipped `.rr.yaml` sets `http.static.dir` to the application folder.
-- Fix: not fixed. Set `http.static.dir` to the public folder in your `.rr.yaml`.
-
 ### PHP 8.6: `docker stop` returns 137 when PHP is the main process
 
 Seen on `cli`, and on nginx and apache with `SUPERVISOR_PHP_COMMAND`. The official `php:8.6-cli` image does the same.
@@ -24,12 +17,12 @@ Seen on `cli`, and on nginx and apache with `SUPERVISOR_PHP_COMMAND`. The offici
 - Cause: not recorded.
 - Fix: not fixed. Handle the signal with `pcntl_signal`, or run with `--init`.
 
-### Some new projects do not install
+### Old Laravel does not install as a new project
 
-A new `mautic` project, and `INITIAL_PROJECT` with Laravel `^5.6` or `^7`, stop on Composer security advisories.
+`INITIAL_PROJECT=laravel/laravel:^7` (also `^5.6`) stops on Composer security advisories.
 
-- Cause: Composer refuses releases with advisories, and these have no `composer.lock` to fall back to.
-- Fix: not fixed. Mount an existing project.
+- Cause: Composer refuses releases with advisories, and a new project has no `composer.lock` to fall back to.
+- Fix: by design. Set `COMPOSER_NO_BLOCKING=1` to install it anyway, then check with `composer audit`.
 
 ### Some modules are not ready for PHP 8.6
 

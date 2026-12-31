@@ -37,6 +37,9 @@ echo 'Install PHP extensions'
 
 env-default PHP_MEMORY_LIMIT 1G
 
+# Composer blocks guzzle for advisories, and upstream ships no composer.lock
+env-default COMPOSER_NO_BLOCKING '1'
+
 phpaddmod imap sockets
 
 web-cmd console 'php "$APP_PATH"/bin/console'
