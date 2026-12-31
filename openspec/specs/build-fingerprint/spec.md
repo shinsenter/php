@@ -48,6 +48,10 @@ After a workflow change `tests/tools/workflow-check.sh` MUST exit 0.
 The `apps` input of Build all SHALL take the names that `tests/build-test.sh` takes (`base-os`, `base-s6`, `cli`, `fpm`, `zts`, `with-*`, `utl-*`, `app-*`) and refuse an unknown name. Only the named images SHALL be built; a parent that is not named comes from the registry.
 An empty `apps` SHALL build everything, so the default run and Watch updates behave as before.
 
+### Requirement: Dry runs
+
+The `dry_run` input of Build all SHALL build the selected images, up to date or not, and write nothing to a registry or to Docker Hub. Only a dry run takes `tag_prefix`; parent images with that prefix must already be published.
+
 #### Scenario: Test one app
 - **WHEN** `apps` is `app-laravel`
 - **THEN** only Laravel images are built, on the published `fpm-nginx`

@@ -10,7 +10,7 @@ name: Build all
 
 # The keys in the name stop the same CVE fix from starting a build again.
 # Empty gives the default name
-run-name: ${{ inputs.security != '' && format('Build all (security {0})', inputs.security_keys) || '' }}
+run-name: ${{ inputs.dry_run && 'Build all (dry run)' || inputs.security != '' && format('Build all (security {0})', inputs.security_keys) || '' }}
 
 ################################################################################
 ################################################################################
@@ -35,6 +35,16 @@ on:
         required: false
         type: boolean
         default: false
+      dry_run:
+        description: "Debug: build without pushing anything"
+        required: false
+        type: boolean
+        default: false
+      tag_prefix:
+        description: "Dry run only: tag prefix instead of the default (dev- off main). Parent images with this prefix must exist"
+        required: false
+        type: string
+        default: ""
       security:
         description: "Images to build for an OS CVE fix, as <app>:<os>:<version> (base-os uses - as version)"
         required: false
@@ -60,7 +70,7 @@ on:
       - '!src/**.md'
 
 concurrency:
-  group: build-all-${{ github.ref }}
+  group: build-all-${{ github.ref }}${{ inputs.dry_run && '-dry' || '' }}
   cancel-in-progress: false
 
 # A reusable workflow cannot get more permissions than its caller grants
@@ -93,6 +103,8 @@ jobs:
           DOCKERHUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
           REQUESTED_VERSIONS: ${{ inputs.php_versions }}
           FORCE_BUILD: ${{ inputs.force_build }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REQUESTED_PREFIX: ${{ inputs.tag_prefix }}
           REQUESTED_APPS: ${{ inputs.apps }}
           REQUESTED_SECURITY: ${{ inputs.security }}
         run: |
@@ -104,6 +116,15 @@ jobs:
           if [ "$GITHUB_REF_TYPE" != 'tag' ] && [ "$GITHUB_REF" != 'refs/heads/main' ]; then tag_prefix='dev-'; fi
           force_build=false
           if [ "$FORCE_BUILD" = "true" ]; then force_build=true; fi
+          # A dry run must build, also when the published image is up to date
+          if [ "$DRY_RUN" = "true" ]; then
+              force_build=true
+              if [ -n "$REQUESTED_PREFIX" ]; then
+                  [[ "$REQUESTED_PREFIX" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,30}$ ]] \
+                      || { echo "::error::Invalid tag prefix"; exit 1; }
+                  tag_prefix="$REQUESTED_PREFIX"
+              fi
+          fi
 
           version_lines="$(select_php_versions "$REQUESTED_VERSIONS")"
           mapfile -t php_versions <<< "$version_lines"
@@ -409,7 +430,7 @@ jobs:
   readme:
     name: Docker Hub READMEs
     needs: [prepare, s6-overlay, linux-s6, fpm, cli, zts, popular-apps, other-apps, extended-apps]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && !inputs.dry_run }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
     permissions:

@@ -47,7 +47,7 @@ docker buildx imagetools inspect --raw shinsenter/php:8.6-fpm | jq '.annotations
 
 These images are built from the official `php` image, so they can only be rebuilt after the official image for the new PHP release is published on Docker Hub. To check the PHP version in a container, run `php -v`.
 
-Maintainers can start a build by hand from the [Build all](https://code.shin.company/php/actions/workflows/build-all.yml) workflow, with `php_versions` (for example `8.6 8.5`) and `force_build`.
+Maintainers can start a build by hand from the [Build all](https://code.shin.company/php/actions/workflows/build-all.yml) workflow, with `php_versions` (for example `8.6 8.5`) and `force_build`. Tick `dry_run` to build without pushing anything.
 
 
 ## Security updates

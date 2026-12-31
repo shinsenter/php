@@ -164,6 +164,8 @@ jobs:
       DOCKER_BUILD_SUMMARY: false
       DOCKER_BUILDKIT: "1"
       PUBLISH_TO_GHCR: "1"
+      # Read from the dispatch event, so no caller has to pass it down
+      SKIP_PUSH: ${{ github.event.inputs.dry_run == 'true' && '1' || '0' }}
     steps:
       - # The submodule .dockerfile-x/upstream (58 MB) is not needed here, only docker-squash is
         uses: actions/checkout@v7
