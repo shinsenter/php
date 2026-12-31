@@ -41,6 +41,7 @@ Change flow (`openspec/changes/<id>/`): spec `conventions`. Edit code directly i
 | Area | Read |
 |---|---|
 | Health endpoints, proxy trust, keep-alive, stop signals, load balancer labels | spec `scaling` |
+| Cron jobs, `CRONTAB_*`, `sendmail` | spec `cron` |
 | `src/php-backports/php<X.Y>/` | spec `backports` |
 | Fingerprint, `build/`, source builds, workflows | spec `build-fingerprint` |
 | Comments, `KNOWN_ISSUES.md`, specs, published docs, release notes | spec `conventions` |

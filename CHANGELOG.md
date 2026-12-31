@@ -4,6 +4,9 @@ All notable changes to this project are documented in this file.
 
 
 ## [7.0.0] - 2027-01-01
+- `mail()` without a `From` header and without `SMTP_FROM` sends as `user@hostname` instead of failing.
+- `APP_GROUP` also applies to cron when it names an existing group, such as `daemon`.
+- The default RoadRunner `.rr.yaml` sets `APP_RUNNING_IN_CONSOLE=false` for web workers, so Laravel does not treat a request as a console run.
 - **Breaking:** Security: Apache images no longer trust `X-Forwarded-For` and `X-Forwarded-Proto` from any client while `TRUSTED_PROXIES` is empty (#456). Behind a proxy, set `TRUSTED_PROXIES`.
 - Fix `TRUSTED_PROXIES` on Apache with a proxy or clients on private addresses, and on FrankenPHP, where PHP saw neither the client address nor HTTPS. RoadRunner does not apply it: set trusted proxies in your framework. FrankenPHP now reads `X-Forwarded-For` from the right, so a client cannot forge its address.
 - A container built `FROM` a web image and run as non-root no longer prints `/tmp/hooks: Permission denied`.
@@ -27,6 +30,8 @@ All notable changes to this project are documented in this file.
 - Add a `healthcheck` command: `test: ["CMD", "healthcheck"]` works on every web and `fpm` image.
 - The `onlive` hook runs only when `healthcheck` passes within 60 seconds, not on any answer such as a 404.
 - Cron jobs run in `$CRONTAB_HOME` and log to `docker logs` on both Debian and Alpine, and `CRONTAB_TZ` now takes effect.
+- `/usr/sbin/sendmail` sends through the `SMTP_*` settings on Debian and Alpine, like PHP `mail()`.
+- Debian images have `ip`, `nc`, `netstat`, `nslookup`, `ping` and `wget` from BusyBox, like Alpine.
 - `phpaddmod vendor/package` falls back to PIE for extensions the installer does not know.
 - Add `app-info`: print the PHP version, modules, services, document root and health URL.
 - Run WP-Cron from system cron in the WordPress image with `WORDPRESS_CRON=1` (root only).

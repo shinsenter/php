@@ -31,6 +31,7 @@ Set `ENABLE_SSHD=1` and publish port 22. See [SSH access](https://code.shin.comp
 | `DEFAULT_LOG_PATH`                 | `/proc/1/fd/2`   | Where logs are written. By default, logs are sent to the container's stdout. |
 | `DEBUG` or `DEBUG_MODE`            | Not set          | Enable verbose logging when set to `1` |
 | `TZ`                               | `UTC`            | Set the container's timezone. See the list of timezones. |
+| `LANG`, `LC_ALL`                   | `C.UTF-8`, `C`   | `LC_ALL` wins over `LANG`, so PHP uses UTF-8 but shell tools count bytes. Set `LC_ALL=C.UTF-8` to count characters. |
 | `ALLOW_RUNTIME_PHP_ENVVARS`        | Not set          | Allow `$PHP_*` variables to override PHP configuration at runtime |
 | `DISABLE_GREETING`                 | Not set          | Suppress the startup greeting with `1` |
 | `SERVER_HTTP_PORT`, `SERVER_HTTPS_PORT` | `80`, `443`      | Ports that the web server listens on inside web images. A value that is not a number is ignored. |

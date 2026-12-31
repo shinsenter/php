@@ -43,6 +43,15 @@ After a workflow change `tests/tools/workflow-check.sh` MUST exit 0.
 - **WHEN** the published fingerprint matches
 - **THEN** the image is not built
 
+### Requirement: Partial builds
+
+The `apps` input of Build all SHALL take the names that `tests/build-test.sh` takes (`base-os`, `base-s6`, `cli`, `fpm`, `zts`, `with-*`, `utl-*`, `app-*`) and refuse an unknown name. Only the named images SHALL be built; a parent that is not named comes from the registry.
+An empty `apps` SHALL build everything, so the default run and Watch updates behave as before.
+
+#### Scenario: Test one app
+- **WHEN** `apps` is `app-laravel`
+- **THEN** only Laravel images are built, on the published `fpm-nginx`
+
 ### Requirement: Newest versions
 
 Actions and upstream images SHALL follow a tag that moves to new releases, not a digest. Where an action has no major tag (`sigstore/cosign-installer`), use the exact latest tag; Dependabot raises it, also inside `.github/actions/*`.

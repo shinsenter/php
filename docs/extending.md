@@ -131,7 +131,7 @@ docker run -e DISABLE_AUTORUN_SCRIPTS=1 shinsenter/php:8.6-cli bash
 
 This project supports simple cron jobs; build a custom image for advanced cron features.
 
-Enable cron with `ENABLE_CRONTAB=1`. The service loads jobs from `$CRONTAB_DIR` (default: `/etc/crontab.d`) and runs them as `$APP_USER:$APP_GROUP` (default `www-data:www-data`), with `$CRONTAB_HOME` (default: `/var/www/html`) as the home and working directory. Job output goes to `docker logs`, on both Debian and Alpine.
+Enable cron with `ENABLE_CRONTAB=1`. The service loads jobs from `$CRONTAB_DIR` (default: `/etc/crontab.d`) and runs them as `$APP_USER:$APP_GROUP` (default `www-data:www-data`), with `$CRONTAB_HOME` (default: `/var/www/html`) as the home and working directory. Job output goes to `docker logs`, and is also mailed through your `SMTP_*` settings when `CRONTAB_MAILTO` is set.
 
 Example Dockerfile to add a crontab:
 
@@ -171,3 +171,24 @@ services:
 ```
 
 For more cron-related variables, see [System settings](settings.md).
+
+`sendmail` does not speak SMTP on its standard input (`-bs`). For Laravel's `sendmail` mailer, set `MAIL_SENDMAIL_PATH="/usr/sbin/sendmail -t -i"`.
+
+## Debian and Alpine differences
+
+The two use different C libraries, so a few things do not behave alike.
+
+| Feature | Debian | Alpine |
+|---|---|---|
+| `intl` locales | All | English only, so `de_DE` numbers come out as `1,234.5` |
+| `iconv('UTF-8', 'ASCII//TRANSLIT', 'é')` | `e` | `'e` |
+| `setlocale(LC_ALL, 'ja_JP.UTF-8')` | `false` | Accepted, with little effect |
+| `ping` as a user other than root | Refused | Works |
+| Home of `www-data` | `/var/www` | `/home/www-data` |
+
+For the same results on both, format and transliterate with `intl` (`NumberFormatter`, `transliterator_transliterate`). On Alpine, add the full locale data, about 30 MB:
+
+```Dockerfile
+FROM shinsenter/php:8.4-fpm-alpine
+RUN pkg-add icu-data-full
+```

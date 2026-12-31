@@ -31,9 +31,15 @@ RoadRunner has no `/healthz`, so a small `s6-tcpserver` service answers on `HEAL
 
 Why a separate port: it does not depend on `Host`, HTTPS redirects or app routes, and a public load balancer cannot reach it.
 
+The `onlive` hook SHALL run once, only after `healthcheck` passes, so it never acts on a server that answers with errors. After 60 s without a pass it is skipped. `ONLIVE_WAIT_CODES` keeps the wait on HTTP codes for a server that cannot be healthy yet.
+
 #### Scenario: Container starts
 - **WHEN** the bootstrap is still creating a project
 - **THEN** `/healthz` does not answer yet
+
+#### Scenario: App answers 500 at start
+- **WHEN** `/healthz` never passes within 60 s
+- **THEN** the `onlive` hook does not run, and one line says so
 
 ### Requirement: Proxy trust
 
