@@ -21,6 +21,14 @@ debian() {
     fi
     apt-get -yqq --purge autoremove || true
     apt-get -yqq clean || true
+
+    # Debian ships BusyBox without the links Alpine has. They are in /usr/bin
+    # for a real package to replace them, so removing one drops the link too
+    if has-cmd busybox; then
+        for cmd in ip nc netstat nslookup ping wget; do
+            has-cmd $cmd || ln -s "$(command -v busybox)" /usr/bin/$cmd
+        done
+    fi
 }
 
 ################################################################################
