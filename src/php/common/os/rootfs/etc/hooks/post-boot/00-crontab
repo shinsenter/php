@@ -38,7 +38,7 @@ else
 CRON_TZ=${CRONTAB_TZ:-${TZ:-UTC}}
 HOME=${CRONTAB_HOME:-$APP_PATH}
 PATH=${CRONTAB_PATH:-$PATH}
-$(if [ -n "$CRONTAB_SHELL" ];  then echo "SHELL=${CRONTAB_SHELL}"; fi)
+SHELL=$(command -v cron-shell)
 $(if [ -n "$CRONTAB_MAILTO" ]; then echo "MAILTO=${CRONTAB_MAILTO}"; fi)
 
 # Job definition:

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# Debian cron drops job output without sendmail, so jobs write to this pipe
+pipe=/run/cron-output
+rm -f "$pipe"
+if mkfifo -m 600 "$pipe" && chown "${APP_USER:-root}" "$pipe"; then
+    exec 3<>"$pipe"
+    cat <&3 &
+fi
+
+[ -z "$CRONTAB_TZ" ] || export TZ="$CRONTAB_TZ"
+exec in-app crond "$@"

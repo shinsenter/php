@@ -131,7 +131,7 @@ docker run -e DISABLE_AUTORUN_SCRIPTS=1 shinsenter/php:8.6-cli bash
 
 This project supports simple cron jobs; build a custom image for advanced cron features.
 
-Enable cron with `ENABLE_CRONTAB=1`. The service loads jobs from `$CRONTAB_DIR` (default: `/etc/crontab.d`) and runs them as `$APP_USER:$APP_GROUP` (default `www-data:www-data`), with `$CRONTAB_HOME` (default: `/var/www/html`) as the home directory.
+Enable cron with `ENABLE_CRONTAB=1`. The service loads jobs from `$CRONTAB_DIR` (default: `/etc/crontab.d`) and runs them as `$APP_USER:$APP_GROUP` (default `www-data:www-data`), with `$CRONTAB_HOME` (default: `/var/www/html`) as the home and working directory. Job output goes to `docker logs`, on both Debian and Alpine.
 
 Example Dockerfile to add a crontab:
 

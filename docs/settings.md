@@ -72,7 +72,7 @@ See [Health checks](https://code.shin.company/php#health-checks) for the `health
 | `ENABLE_CRONTAB_DEBUG`             | Not set          | Adds a debug cron job that runs every minute when `1`. When set, it takes priority over `DEBUG`, so `0` removes the job even if `DEBUG=1`. |
 | `CRONTAB_DIR`                      | `/etc/crontab.d` | Directory for crontab definitions. Jobs run as `$APP_USER`. |
 | `CRONTAB_HOME`                     | `$APP_PATH`      | Home directory for cron jobs |
-| `CRONTAB_MAILTO`                   | Not set          | Email address to receive cron output |
+| `CRONTAB_MAILTO`                   | `$APP_ADMIN`     | Email address to receive cron output |
 | `CRONTAB_PATH`                     | `$PATH`          | Executable search path used by cron jobs |
 | `CRONTAB_SETTINGS`                 | Not set          | Define cron jobs directly via environment variable |
 | `CRONTAB_SHELL`                    | `/bin/bash`      | Default shell for cron jobs |

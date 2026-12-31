@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# Gives a job the same home, clock and output under either cron daemon
+export HOME="${CRONTAB_HOME:-${APP_PATH:-/var/www/html}}"
+SHELL="${CRONTAB_SHELL-/bin/bash}"
+export SHELL="${SHELL:-/bin/sh}"
+[ -z "$CRONTAB_TZ" ] || export TZ="$CRONTAB_TZ"
+cd "$HOME" 2>/dev/null
+
+# Only Debian cron mails output, and it needs sendmail for that
+if { has-cmd apk || [ ! -x /usr/sbin/sendmail ]; } && [ -w /run/cron-output ]; then
+    exec >>/run/cron-output 2>&1
+fi
+
+exec "$SHELL" "$@"
