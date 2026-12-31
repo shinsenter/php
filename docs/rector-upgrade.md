@@ -22,7 +22,7 @@ docker run --rm -it -v "$PWD":/app shinsenter/rector:latest
 
 It reads your current version from `composer.json`, offers the newest version the image has, and asks whether to preview first. Press Enter to accept the value in brackets.
 
-<!-- shot rector-1: docs/images/rector-questions.png -->
+![Terminal showing the questions: current PHP version, target version, then preview or apply](images/rector-questions.png)
 
 ## Look before you apply
 
@@ -34,13 +34,13 @@ docker run --rm -v "$PWD":/app \
 
 Nothing in your code changes. The diff is in `.rector-report/rector.diff`. The exit code is 2 when something would change, so CI can use it.
 
-<!-- shot rector-2: docs/images/rector-preview.png -->
+![Terminal listing the two files and the Rector rules that would apply, with a note that the code was not changed](images/rector-preview.png)
 
 ## Apply and review
 
 Run the first command again and choose to apply. In a git project the changes go to a new branch, `migration-to-php-8.6`. Review them with `git diff` and run your tests.
 
-<!-- shot rector-3: docs/images/rector-applied.png -->
+![Terminal showing the changes applied on the branch migration-to-php-8.6 and the git diff summary of three files](images/rector-applied.png)
 
 ## What it does not do
 

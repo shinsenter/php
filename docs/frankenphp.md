@@ -25,7 +25,7 @@ docker run -p 80:80 -p 443:443 \
 
 The number at the end is the number of workers. The server answers only for the host in `SERVER_NAME`, which is `localhost` by default.
 
-<!-- shot f8p-1: docs/images/frankenphp-worker.png -->
+![Three curl requests answered by the same FrankenPHP worker: the boot time stays the same while the request count goes from 4 to 6](images/frankenphp-worker.png)
 
 ## Laravel Octane
 

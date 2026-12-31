@@ -45,7 +45,7 @@ RUN phpaddmod intl
 
 Check the two differences that bite: the ports, and migrations running by default.
 
-<!-- shot migrate-2: docs/images/migrate-serversideup.png -->
+![Response of curl on port 80: HTTP 200 from nginx running PHP 8.6.1](images/migrate-serversideup.png)
 
 Their settings are listed in [their reference](https://serversideup.net/open-source/docker-php/docs/reference/environment-variable-specification).
 
@@ -59,7 +59,7 @@ Their settings are listed in [their reference](https://serversideup.net/open-sou
 
 Move PHP settings to `PHP_*` variables, one directive each.
 
-<!-- shot migrate-3: docs/images/migrate-webdevops.png -->
+![Response of curl with APP_PATH=/app and DOCUMENT_ROOT=public: HTTP 200, served from /app/public](images/migrate-webdevops.png)
 
 ## Upgrading from 6.x
 
