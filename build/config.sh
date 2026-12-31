@@ -31,7 +31,7 @@ cakephp5:min=8.1 server=apache
 codeigniter4:min=8.2 latest=8.5 server=apache
 
 # https://coolify.io/docs/installation
-coolify:min=8.2 base=laravel
+coolify:min=8.2 latest=8.5 base=laravel
 
 # https://craftcms.com/docs/5.x/requirements
 craftcms:min=8.2 latest=8.5 server=nginx
