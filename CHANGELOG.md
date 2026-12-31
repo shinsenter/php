@@ -9,6 +9,7 @@ All notable changes to this project are documented in this file.
 - The default RoadRunner `.rr.yaml` sets `APP_RUNNING_IN_CONSOLE=false` for web workers, so Laravel does not treat a request as a console run.
 - **Breaking:** Security: Apache images no longer trust `X-Forwarded-For` and `X-Forwarded-Proto` from any client while `TRUSTED_PROXIES` is empty (#456). Behind a proxy, set `TRUSTED_PROXIES`.
 - Fix `TRUSTED_PROXIES` on Apache with a proxy or clients on private addresses, and on FrankenPHP, where PHP saw neither the client address nor HTTPS. RoadRunner does not apply it: set trusted proxies in your framework. FrankenPHP now reads `X-Forwarded-For` from the right, so a client cannot forge its address.
+- Fix RoadRunner not starting when `TRUSTED_PROXIES` has an address without a prefix length, such as `10.1.2.3`.
 - A container built `FROM` a web image and run as non-root no longer prints `/tmp/hooks: Permission denied`.
 - Security: RoadRunner images no longer serve `.env` files. A project with its own `.rr.yaml` keeps its `http.static.forbid` list: add `.env` and its variants there.
 - **Breaking:** Security: RoadRunner serves static files from `DOCUMENT_ROOT`, not the whole application folder, and no longer serves `.htpasswd`, `.npmrc` or `.git-credentials`. A `http.static.dir` of your own is kept.

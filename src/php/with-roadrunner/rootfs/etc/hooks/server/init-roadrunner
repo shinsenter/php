@@ -24,6 +24,12 @@ fi
 if has-cmd yq; then
     subnets='"127.0.0.1/32"'
     for cidr in $(trusted-proxies); do
+        # RoadRunner does not start on an address without a prefix length
+        case "$cidr" in
+            */*) ;;
+            *:*) cidr="$cidr/128" ;;
+            *) cidr="$cidr/32" ;;
+        esac
         subnets="$subnets,\"$cidr\""
     done
     yq -i ".http.trusted_subnets = [$subnets]" "$APP_PATH/.rr.yaml"
