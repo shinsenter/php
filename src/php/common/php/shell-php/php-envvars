@@ -7,7 +7,7 @@
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
 if ! has-cmd php; then exit 0; fi
-if [ -d "$PHP_INI_DIR" ]; then find "$PHP_INI_DIR"* -type f -name *generated-settings* -delete; fi
+if [ -d "$PHP_INI_DIR" ]; then find "$PHP_INI_DIR"* -type f -name '*generated-settings*' -delete; fi
 
 exec with-env php -d variables_order=EGPCS -- "$@" <<'DockerPHP'
 <?php

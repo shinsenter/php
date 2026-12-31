@@ -118,8 +118,8 @@ if [ "$type" = "longrun" ]; then
 exec hook ${hook_name}"
 fi
 
-if [ -n "$@" ]; then
-    content="$@"
+if [ "$#" -gt 0 ]; then
+    content="$*"
 else
     if [ -t 0 ]; then
         content=""

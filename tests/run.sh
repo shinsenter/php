@@ -324,6 +324,15 @@ test_defaults() {
     check_not "pkg-add: non-root cannot install" as_user "$utils/pkg-add" some-package
     check "pkg-add: non-root with nothing to do succeeds" as_user "$utils/pkg-add"
     check_not "pkg-del: non-root cannot remove" as_user "$utils/pkg-del" some-package
+
+    local svc="$bin/s6"
+    s6_add() { S6_RUNTIME_BUNDLEDIR="$svc" PATH="$bin:$PATH" bash "$utils/s6-service" "$@" 2>/dev/null; }
+    s6_add one longrun 'echo one' </dev/null
+    check_eq "s6-service: one script argument" "echo one" "$(cat "$svc/one/run")"
+    s6_add many longrun echo a b </dev/null
+    check_eq "s6-service: several words are joined" "echo a b" "$(cat "$svc/many/run")"
+    printf 'echo piped\n' | s6_add piped longrun
+    check_eq "s6-service: the script can come from stdin" "echo piped" "$(cat "$svc/piped/run")"
     rm -rf "$bin"
 
     local nginx=src/php/with-nginx apache=src/php/with-apache f8p=src/php/with-f8p rr=src/php/with-roadrunner
