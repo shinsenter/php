@@ -6,9 +6,11 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# Serve static files from DOCUMENT_ROOT. A static.dir of your own is kept
+# The static.dir override for DOCUMENT_ROOT. Your own static.dir or config
+# file is kept
+case " $ROADRUNNER_COMMAND_OPTIONS " in *" -c"* | *" --config"*) exit 0 ;; esac
 has-cmd yq || exit 0
 [ "$(yq '.http.static.dir // ""' "$APP_PATH/.rr.yaml")" = . ] || exit 0
 root="$(app-root)"
-[ -d "$root" ] && echo "-o http.static.dir=$root"
+[ -d "$root" ] && echo "http.static.dir=$root"
 exit 0

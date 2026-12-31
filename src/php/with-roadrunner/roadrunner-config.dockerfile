@@ -21,6 +21,7 @@ env-default ONLIVE_WAIT_CODES "\$(is-debug && echo '^[1-5][0-9]{2}\$')"
 
 if has-cmd s6-service; then
     s6-service roadrunner longrun '#!/usr/bin/env bash
+static="$(roadrunner-static)"
 exec in-app /usr/local/bin/rr \
     -w "$APP_PATH" \
     $([ "$(id -u)" != 0 ] || echo "-o server.user=$APP_USER -o server.group=$APP_GROUP") \
@@ -33,7 +34,7 @@ exec in-app /usr/local/bin/rr \
     -o logs.output=$(log-path stdout) \
     -o rpc.listen=tcp://127.0.0.1:6001 \
     -o status.address=$(roadrunner-health backend) \
-    $(roadrunner-static) \
+    ${static:+-o "$static"} \
     $ROADRUNNER_COMMAND_OPTIONS \
     $(roadrunner-health override) \
     $(if is-debug; then echo "-o http.pool.debug=1 -d"; fi) \

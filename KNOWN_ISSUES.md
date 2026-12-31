@@ -17,6 +17,13 @@ Seen on `cli`, and on nginx and apache with `SUPERVISOR_PHP_COMMAND`. The offici
 - Cause: not recorded.
 - Fix: not fixed. Handle the signal with `pcntl_signal`, or run with `--init`.
 
+### `coolify` web pages return 500
+
+A new project answers `Vite manifest not found`.
+
+- Cause: the Coolify source has no built front-end assets, and the image has no Node.js.
+- Fix: none yet. Build the assets (`npm run build`) outside the container and mount `public/build`.
+
 ### Old Laravel does not install as a new project
 
 `INITIAL_PROJECT=laravel/laravel:^7` (also `^5.6`) stops on Composer security advisories.

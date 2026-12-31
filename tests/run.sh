@@ -349,17 +349,38 @@ test_defaults() {
 
     check "apache: /readyz is allowed" sh -c 'grep -A1 "<Location \"/readyz\">" "$1" | grep -q "Require all granted"' _ "$apache/rootfs/etc/apache2/sites-enabled/01-health.conf"
 
-    static_dir() { # <static.dir in .rr.yaml>
+    static_dir() { # <static.dir in .rr.yaml> [root] [options]
         (
             has-cmd() { return 0; }
             yq() { echo "$dir"; }
-            app-root() { echo /tmp; }
-            dir="$1" APP_PATH=/tmp
+            app-root() { echo "$root"; }
+            dir="$1" root="${2:-/tmp}" APP_PATH=/tmp ROADRUNNER_COMMAND_OPTIONS="${3:-}"
             . "$rr/rootfs/usr/local/bin/roadrunner-static"
         )
     }
-    check_eq "roadrunner: static files come from DOCUMENT_ROOT" "-o http.static.dir=/tmp" "$(static_dir .)"
+    check_eq "roadrunner: static files come from DOCUMENT_ROOT" "http.static.dir=/tmp" "$(static_dir .)"
     check_eq "roadrunner: a static.dir of your own is kept" "" "$(static_dir public)"
+    check_eq "roadrunner: a config file of your own is kept" "" "$(static_dir . /tmp '-c /tmp/other.yaml')"
+
+    rr_args() { # <root>: the arguments the start script passes to rr
+        (
+            id() { echo 0; }
+            in-app() { printf '[%s]' "$@"; }
+            exec() { "$@"; }
+            listen-port() { echo "$2"; }
+            is-debug() { return 1; }
+            log-path() { :; }
+            roadrunner-health() { :; }
+            roadrunner-static() { static_dir . "$root"; }
+            root="$1" ROADRUNNER_COMMAND_OPTIONS=
+            eval "$(sed -n "/s6-service roadrunner longrun/,/^'$/p" "$rr/roadrunner-config.dockerfile" | sed '1d;$d')"
+        )
+    }
+    local space
+    space="$(mktemp -d)/my public"
+    mkdir "$space"
+    check "roadrunner: a DOCUMENT_ROOT with a space stays one argument" \
+        grep -qF "[-o][http.static.dir=$space]" <<<"$(rr_args "$space")"
 
     local health="$rr/rootfs/usr/local/bin/roadrunner-health"
     stub="$(mktemp -d)"
