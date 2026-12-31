@@ -20,7 +20,9 @@ FROM --platform=$BUILDPLATFORM golang:alpine AS go
 ARG TARGETARCH
 ARG ORAS_VERSION
 ARG ORAS_COMMIT
-ENV CGO_ENABLED=0 \
+# "|" also falls back to the source repo when the proxy drops a download
+ENV GOPROXY="https://proxy.golang.org|direct" \
+    CGO_ENABLED=0 \
     GOOS=linux \
     GOARCH=$TARGETARCH
 
