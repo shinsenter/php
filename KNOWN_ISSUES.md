@@ -10,6 +10,20 @@ Where an entry says "cause not recorded", the issue thread does not say what was
 
 ## Open
 
+### RoadRunner does not apply `TRUSTED_PROXIES`
+
+`REMOTE_ADDR` stays the proxy address and `$_SERVER['HTTPS']` is not set.
+
+- Cause: the only built-in option, `proxy_ip_parser`, takes the first `X-Forwarded-For` address, which a client can forge.
+- Fix: not fixed. Set trusted proxies in your framework.
+
+### FrankenPHP keeps the proxy address for some clients
+
+When every address in `X-Forwarded-For` is itself in `TRUSTED_PROXIES`, `REMOTE_ADDR` stays the proxy address. Nginx and Apache give the first of them.
+
+- Cause: the Caddy `trusted_proxies_strict` rule, which stops clients from forging the address.
+- Fix: none. List only your proxies.
+
 ### PHP 8.6: `docker stop` returns 137 when PHP is the main process
 
 Seen on `cli`, and on nginx and apache with `SUPERVISOR_PHP_COMMAND`. The official `php:8.6-cli` image does the same.

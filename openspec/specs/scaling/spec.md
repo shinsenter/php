@@ -37,7 +37,9 @@ Why a separate port: it does not depend on `Host`, HTTPS redirects or app routes
 
 ### Requirement: Proxy trust
 
-No proxy SHALL be trusted while `TRUSTED_PROXIES` is empty. Forwarded headers SHALL be honored only from a listed proxy, the same way on all four servers (`private` = `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fd00::/8`).
+No proxy SHALL be trusted while `TRUSTED_PROXIES` is empty. Forwarded headers SHALL be honored only from a listed proxy, on Nginx, Apache and FrankenPHP (`private` = `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fd00::/8`). The client address SHALL be the last `X-Forwarded-For` entry that is not a listed proxy.
+
+RoadRunner SHALL NOT enable `proxy_ip_parser`: it takes the first `X-Forwarded-For` entry and also believes `Forwarded`, so a client can forge its address.
 
 #### Scenario: Forged header
 - **WHEN** a direct client sends `X-Forwarded-Proto: https`

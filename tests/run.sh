@@ -360,6 +360,12 @@ test_defaults() {
         "$(grep -E '^[[:space:]]*RemoteIP(Trusted|Internal)Proxy' "$apache/rootfs/etc/apache2/apache2.conf" | xargs)"
     check_not "roadrunner: private ranges are not trusted by default" grep -q '10.0.0.0/8' "$rr/rootfs/etc/hooks/server/init-roadrunner"
     has "frankenphp: trusted proxies come from TRUSTED_PROXIES only" "$f8p/rootfs/etc/caddy/Caddyfile" 'trusted_proxies static {$CADDY_TRUSTED_PROXIES}'
+    has "frankenphp: a forged X-Forwarded-For entry is skipped" "$f8p/rootfs/etc/caddy/Caddyfile" 'trusted_proxies_strict'
+    has "frankenphp: no proxy sets HTTPS by default" "$f8p/rootfs/etc/caddy/Caddyfile" 'remote_ip {$CADDY_TRUSTED_PROXIES:192.0.2.1}'
+    check_eq "frankenphp: both sites pass the client to PHP" "2" "$(grep -c 'import php-client' "$f8p/rootfs/etc/caddy/Caddyfile")"
+    has "apache: a listed proxy may report a private client" "$apache/rootfs/etc/hooks/server/init-apache" 'RemoteIPInternalProxy $cidr'
+    check_not "roadrunner: the forgeable proxy_ip_parser stays off" grep -rq 'proxy_ip_parser' "$rr/rootfs"
+    check_eq "hook: a marker that cannot be written is silent" "" "$(bash "$common/os/rootfs/usr/local/utils/hook" no-such-dir/marker 2>&1)"
     has "apache: the OS package is removed after the source build (#479)" "$apache/apache-install.dockerfile" 'keep-libs'
     lacks "apache: no fallback to the OS package" "$apache/apache-install.dockerfile" 'APACHE_VERSION=os'
 

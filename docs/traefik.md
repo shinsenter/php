@@ -120,7 +120,7 @@ If you raised Traefik's `idleConnTimeout`, raise these values above it. If you c
 
 Verified by the offline tests (`tests/run.sh defaults`):
 
-- `TRUSTED_PROXIES` is expanded by one utility for all four servers, and `private` gives the four ranges. Bad items are skipped with a warning.
+- `TRUSTED_PROXIES` is expanded by one utility for all four servers (RoadRunner does not apply it, see "Running in Production" in the README), and `private` gives the four ranges. Bad items are skipped with a warning.
 - No proxy is trusted by default.
 
 Not verified, because it needs Docker and Traefik running:

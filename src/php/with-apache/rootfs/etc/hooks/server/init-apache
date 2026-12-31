@@ -29,7 +29,7 @@ fi
 \rm -f /etc/apache2/mods-enabled/trusted-proxies.conf
 if [ -n "$TRUSTED_PROXIES" ]; then
     for cidr in $(trusted-proxies); do
-        echo "RemoteIPTrustedProxy $cidr" >>/etc/apache2/mods-enabled/trusted-proxies.conf
+        echo "RemoteIPInternalProxy $cidr" >>/etc/apache2/mods-enabled/trusted-proxies.conf
     done
 fi
 

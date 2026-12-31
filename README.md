@@ -363,6 +363,8 @@ docker run -p 80:80 -p 443:443 -p 443:443/udp \
     shinsenter/php:8.6-fpm-nginx
 ```
 
+Non-root containers need a key that group 0 can read, not `600` owned by root.
+
 If a proxy or load balancer ends TLS for you, see the next section.
 
 
@@ -370,7 +372,7 @@ If a proxy or load balancer ends TLS for you, see the next section.
 
 By default no proxy is trusted. `REMOTE_ADDR` stays the address of the connection, and your app reads `X-Forwarded-For` itself.
 
-Set `TRUSTED_PROXIES` (CIDRs, separated by comma or space) to use the client address from `X-Forwarded-For` and the scheme from `X-Forwarded-Proto` (it then sets `$_SERVER['HTTPS']`). It works on Nginx, Apache, FrankenPHP and RoadRunner. `private` stands for `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fd00::/8`, where Docker networks and Kubernetes pods live:
+Set `TRUSTED_PROXIES` (CIDRs, separated by comma or space) to use the client address from `X-Forwarded-For` and the scheme from `X-Forwarded-Proto` (it then sets `$_SERVER['HTTPS']`). It works on Nginx, Apache and FrankenPHP ([not RoadRunner](https://code.shin.company/php/blob/main/KNOWN_ISSUES.md)). `private` stands for `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fd00::/8`, where Docker networks and Kubernetes pods live:
 
 ```shell
 docker run -e TRUSTED_PROXIES=private \

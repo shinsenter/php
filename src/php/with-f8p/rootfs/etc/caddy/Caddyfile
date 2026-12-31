@@ -12,6 +12,8 @@
 	# Trust X-Forwarded-For and X-Forwarded-Proto only from TRUSTED_PROXIES
 	servers {
 		trusted_proxies static {$CADDY_TRUSTED_PROXIES}
+		# The default reads the spoofable left end of X-Forwarded-For
+		trusted_proxies_strict
 		# Close connections that send their request headers too slowly
 		timeouts {
 			read_header {$CADDY_READ_HEADER_TIMEOUT:10s}
@@ -62,6 +64,23 @@ http://:{$HEALTH_PORT:2020} {
 	respond @dotfiles 404
 }
 
+# PHP sees the client and the scheme that a trusted proxy reports.
+# 192.0.2.1 is reserved: no client has it
+(php-client) {
+	@tls protocol https
+	vars @tls php_https on
+	@proxied_https {
+		remote_ip {$CADDY_TRUSTED_PROXIES:192.0.2.1}
+		header X-Forwarded-Proto https
+	}
+	vars @proxied_https php_https on
+
+	php_server {
+		env REMOTE_ADDR {client_ip}
+		env HTTPS {vars.php_https}
+	}
+}
+
 http://{$SERVER_NAME:localhost} {
 	root * {$APP_ROOT}
 	# Compressed SSE streams cost memory per subscriber
@@ -74,7 +93,7 @@ http://{$SERVER_NAME:localhost} {
 	import deny-dotfiles
 	import security-headers
 
-	php_server
+	import php-client
 }
 
 {$SERVER_NAME:localhost} {
@@ -91,7 +110,7 @@ http://{$SERVER_NAME:localhost} {
 	import deny-dotfiles
 	import security-headers
 
-	php_server
+	import php-client
 }
 
 import Caddyfile.d/*.caddyfile
