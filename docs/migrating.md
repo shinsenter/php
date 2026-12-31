@@ -74,5 +74,7 @@ Check these before you move to 7.0:
 - The Debian trixie and Ubuntu 26.04 images have no `systemd`, so `systemctl` and `journalctl` are gone.
 - `shinsenter/dockerfile-x` has no shell and no `git`.
 - InvoiceShelf images need PHP 8.4 or newer.
+- The `onlive` hook runs only when `healthcheck` passes. Set `ONLIVE_WAIT_CODES` if your app answers with an error until it is set up.
+- Cron jobs run in `/var/www/html` on Alpine too, and their output shows up in `docker logs`.
 
 The [changelog](../CHANGELOG.md) lists every change.
