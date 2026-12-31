@@ -52,10 +52,15 @@ RUN upx --best --lzma -q /out/oras /out/dockerfile-x-frontend
 
 ################################################################################
 ################################################################################
-FROM node:18 AS cli
+FROM node:26 AS cli
 ARG TARGETARCH
+# upstream's pkg stops at Node 18, this is its maintained fork
+ARG PKG_VERSION=6.27.0
 
 WORKDIR /app
+# Node 26 has no corepack, so call the yarn that upstream ships
+RUN printf '#!/bin/sh\nexec node /app/.yarn/releases/yarn-3.6.3.cjs "$@"\n' >/usr/local/bin/yarn \
+    && chmod +x /usr/local/bin/yarn
 COPY upstream/.yarnrc.yml upstream/yarn.lock upstream/package.json ./
 COPY upstream/.yarn .yarn
 RUN --mount=type=bind,source=patches/bump-yarn-deps.sh,target=/patches/bump-yarn-deps.sh \
@@ -71,7 +76,7 @@ RUN case "$TARGETARCH" in \
         *)     arch="$TARGETARCH" ;; \
     esac \
     && yarn build:ncc \
-    && yarn pkg -t "node18-linuxstatic-$arch" \
+    && npx -y "@yao-pkg/pkg@$PKG_VERSION" -t "node26-linuxstatic-$arch" \
         -o /out/dockerfile-x --compress=GZip ./dist/index.js
 
 ################################################################################

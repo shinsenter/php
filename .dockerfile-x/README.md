@@ -36,4 +36,4 @@ Never edit files inside `upstream/`.
 
 ## Known residual risk
 
-- The CLI is packed by `pkg` with Node 18 (end of life). Upstream 1.6.0 still does.
+- The CLI is packed by `@yao-pkg/pkg` with Node 26, not by the end-of-life `pkg` that upstream uses.
