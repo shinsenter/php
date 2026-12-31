@@ -1,0 +1,86 @@
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+
+name: Test build
+
+################################################################################
+################################################################################
+
+# Builds with the parents on one runner and pushes nothing
+on:
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: "Images to build, by the names tests/build-test.sh takes, such as fpm with-nginx app-laravel"
+        required: true
+        type: string
+        default: "fpm"
+      php_version:
+        description: "PHP version (empty = the newest that each image supports)"
+        required: false
+        type: string
+        default: ""
+      platform:
+        description: "Platform to build"
+        required: false
+        type: choice
+        default: "arm64"
+        options:
+          - arm64
+          - amd64
+          - arm/v7
+
+permissions:
+  contents: read
+
+################################################################################
+################################################################################
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ inputs.platform == 'amd64' && 'ubuntu-latest' || 'ubuntu-26.04-arm' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [debian, alpine]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get docker-squash
+        run: git submodule update --init --depth 1 -- build/docker-squash
+
+      - if: ${{ inputs.platform == 'arm/v7' }}
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm
+          image: mirror.gcr.io/tonistiigi/binfmt:latest
+
+      - name: Build with the parents
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          APPS: ${{ inputs.apps }}
+          PHP_VERSION: ${{ inputs.php_version }}
+          OS: ${{ matrix.os }}
+          PLATFORM: ${{ inputs.platform || 'arm64' }}
+        run: |
+          os="${OS#debian}"
+          for app in $APPS; do
+              version="${PHP_VERSION:-$(GITHUB_ENV= build/config.sh "$os" "$app" 8.4 2>/dev/null | sed -n "s/^LATEST_PHP='\(.*\)'$/\1/p")}"
+              tests/build-test.sh "$os" "$app" "$version"
+          done
+
+      - name: Start every built image
+        run: |
+          images="$(docker images --filter 'reference=*/*:local-*' --format '{{.Repository}}:{{.Tag}}')"
+          [ -n "$images" ] || { echo "::error::No image was built"; exit 1; }
+          for image in $images; do
+              echo "== $image"
+              docker run --rm "$image" sh -c '! command -v php >/dev/null || php -v'
+          done

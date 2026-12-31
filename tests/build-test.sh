@@ -35,7 +35,8 @@ slugify() {
 
 ################################################################################
 
-eval $(BUILD_TAG_PREFIX=${BUILD_TAG_PREFIX:-local-} $BASE_DIR/build/config.sh "$@" 2>/dev/null | grep -vF 'BUILD_DESC')
+# Without GITHUB_ENV the values come out quoted, which eval needs
+eval $(GITHUB_ENV= BUILD_TAG_PREFIX=${BUILD_TAG_PREFIX:-local-} $BASE_DIR/build/config.sh "$@" 2>/dev/null | grep -vF 'BUILD_DESC')
 
 if [ "$SKIP_BUILD" = "1" ]; then
     echo "Skip building $BUILD_TAG."
