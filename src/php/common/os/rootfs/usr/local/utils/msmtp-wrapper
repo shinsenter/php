@@ -17,22 +17,40 @@ options=""
 
 has_t=0
 has_f=0
+sends=1
 for arg; do
     case "$arg" in
         -t|--read-recipients) has_t=1 ;;
         -f*|--from|--from=*)  has_f=1 ;;
+        # SMTP on stdin, or nothing to send: stdin has no message to read
+        -b[!m]*|-S|--serverinfo|--help|--version) sends=0 ;;
     esac
 done
 
 [ "$has_t" -eq 1 ] || options="$options -t"
 
-[ "$has_f" -eq 1 ] || {
-    if [ -n "$SMTP_FROM" ]; then
-        options="$options --from=$SMTP_FROM"
-    else
-        options="$options --read-envelope-from"
-    fi
-}
+headers=""
+buffered=0
+if [ "$has_f" -eq 1 ]; then
+    :
+elif [ -n "$SMTP_FROM" ]; then
+    options="$options --from=$SMTP_FROM"
+elif [ "$sends" -eq 0 ]; then
+    options="$options --read-envelope-from"
+else
+    # msmtp refuses a message without a sender, so send one without
+    # a From header as user@hostname, like sendmail does
+    buffered=1
+    sender="--from=$(id -un 2>/dev/null || id -u)@${HOSTNAME:-localhost}"
+    while IFS= read -r line || [ -n "$line" ]; do
+        headers+="$line"$'\n'
+        case "$line" in
+            [Ff][Rr][Oo][Mm]:*) sender="--read-envelope-from" ;;
+            ''|$'\r') break ;;
+        esac
+    done
+    options="$options $sender"
+fi
 
 if [ -f /etc/ssl/certs/ca-certificates.crt ]; then
     options="$options --tls-trust-file=/etc/ssl/certs/ca-certificates.crt"
@@ -69,4 +87,7 @@ fi
 # TLS is on by default when credentials are set
 [ -n "$SMTP_TLS" ] && options="$options --tls=$SMTP_TLS"
 
-exec msmtp $options "$@"
+[ "$buffered" -eq 1 ] || exec msmtp $options "$@"
+
+# Put back the headers read above
+{ printf '%s' "$headers"; cat; } | msmtp $options "$@"

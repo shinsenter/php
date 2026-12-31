@@ -6,7 +6,7 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# Debian cron drops job output without sendmail, so jobs write to this pipe
+# Cron daemons drop or mail job output, so jobs write to this pipe
 pipe=/run/cron-output
 rm -f "$pipe"
 if mkfifo -m 600 "$pipe" && chown "${APP_USER:-root}" "$pipe"; then

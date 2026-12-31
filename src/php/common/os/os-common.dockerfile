@@ -147,6 +147,8 @@ if has-cmd msmtp-wrapper; then
 
     new="$(type -P msmtp-wrapper)"
     mv -f $new "$(dirname $new)/sendmail"
+    # Callers of the usual path get the same SMTP settings as PHP
+    ln -nsf "$(dirname $new)/sendmail" /usr/sbin/sendmail
 fi
 
 mkcert --days 3652 \

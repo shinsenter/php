@@ -13,9 +13,18 @@ export SHELL="${SHELL:-/bin/sh}"
 [ -z "$CRONTAB_TZ" ] || export TZ="$CRONTAB_TZ"
 cd "$HOME" 2>/dev/null
 
-# Only Debian cron mails output, and it needs sendmail for that
-if { has-cmd apk || [ ! -x /usr/sbin/sendmail ]; } && [ -w /run/cron-output ]; then
+if [ -w /run/cron-output ]; then
     exec >>/run/cron-output 2>&1
 fi
 
-exec "$SHELL" "$@"
+[ -n "$CRONTAB_MAILTO" ] || exec "$SHELL" "$@"
+
+# Mailed from here: the two cron daemons do not mail alike
+output="$("$SHELL" "$@" 2>&1)"
+status=$?
+if [ -n "$output" ]; then
+    printf '%s\n' "$output"
+    printf 'From: %s\nTo: %s\nSubject: Cron on %s\n\n%s\n' \
+        "${SMTP_FROM:-cron@$HOSTNAME}" "$CRONTAB_MAILTO" "$HOSTNAME" "$output" | sendmail
+fi
+exit $status
