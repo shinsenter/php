@@ -333,6 +333,23 @@ test_defaults() {
     check_eq "s6-service: several words are joined" "echo a b" "$(cat "$svc/many/run")"
     printf 'echo piped\n' | s6_add piped longrun
     check_eq "s6-service: the script can come from stdin" "echo piped" "$(cat "$svc/piped/run")"
+
+    check_eq "listen-port: a number is used" "8080" "$(bash "$utils/listen-port" 8080 80)"
+    check_eq "listen-port: empty gives the default" "80" "$(bash "$utils/listen-port" '' 80)"
+    check_eq "listen-port: a Kubernetes service URL is ignored" "443" "$(bash "$utils/listen-port" tcp://10.0.0.1:443 443)"
+    check_eq "listen-port: not a number gives the default" "80" "$(bash "$utils/listen-port" 80a 80)"
+
+    printf '#!/bin/bash\nexec "$@"\n' >"$bin/with-env"
+    printf '#!/bin/bash\n[ "$1" != php-fpm ] || [ -n "$FAKE_FPM" ]\n' >"$bin/has-cmd"
+    printf '#!/bin/bash\necho "curl ${*: -1}"\n' >"$bin/curl"
+    printf '#!/bin/bash\necho "php $*"\n' >"$bin/php"
+    chmod +x "$bin"/*
+    health() { HEALTH_CHECK_URL="$1" FAKE_FPM="$2" PATH="$bin:$PATH" bash "$utils/healthcheck" 2>&1; }
+    check_eq "healthcheck: /healthz becomes /readyz with PHP-FPM" "curl http://127.0.0.1:2020/readyz" "$(health http://127.0.0.1:2020/healthz 1)"
+    check_eq "healthcheck: /healthz stays without PHP-FPM" "curl http://127.0.0.1:2020/healthz" "$(health http://127.0.0.1:2020/healthz '')"
+    check_eq "healthcheck: another URL is kept" "curl http://127.0.0.1/up" "$(health http://127.0.0.1/up 1)"
+    check_eq "healthcheck: no URL pings PHP-FPM" "php -n /usr/local/utils/fpm-ping" "$(health '' 1)"
+    check_not "healthcheck: no URL and no PHP-FPM fails" health '' ''
     rm -rf "$bin"
 
     local nginx=src/php/with-nginx apache=src/php/with-apache f8p=src/php/with-f8p rr=src/php/with-roadrunner
