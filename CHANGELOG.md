@@ -3,6 +3,12 @@
 All notable changes to this project are documented in this file.
 
 
+## [7.1.0] - 2027-01-03
+- Containers with `ALLOW_RUNTIME_PHP_ENVVARS=1` start about a second faster.
+- Fix values with a quote or a backslash being lost or altered when the PHP settings are rewritten, and a multi-line value being able to run as a shell command.
+- A rate limit or server error from a version lookup is no longer cached, so it cannot cause needless image rebuilds.
+
+
 ## [7.0.0] - 2027-01-01
 - `mail()` without a `From` header and without `SMTP_FROM` sends as `user@hostname` instead of failing.
 - `APP_GROUP` also applies to cron when it names an existing group, such as `daemon`.

@@ -150,21 +150,53 @@ final class DockerPHP
     {
         $this->build_env_vars();
         $this->recreate_env_file();
-        $command = "env-default {$this->php_env_file}";
 
-        run("$command '# Environment variables for PHP'");
+        // Creates the file when missing, and the section header
+        run("env-default {$this->php_env_file} '# Environment variables for PHP'");
 
+        $file    = $this->php_env_file ?: trim((string) shell_exec('env-path @'));
+        $content = (string) file_get_contents($file);
+
+        // One write for all variables, in the format of env-default
+        $lines = [];
         foreach ($this->all_env_vars as $env_key => $env_val) {
             if (!$override && isset($_ENV[$env_key])) {
                 continue;
             }
 
-            run("$command '$env_key' '$env_val'");
+            $value = rtrim(str_replace("\\'", "'", $env_val), "\n");
+            $value = str_replace(['\\', '"'], ['\\\\', '\\"'], $value);
+
+            $lines[$env_key] = 'export ' . $env_key . '="${' . $env_key . ':="' . $value . '"}"';
 
             if (DEBUG_MODE) {
                 echo "$env_key='$env_val'\n";
             }
         }
+
+        // Entries are read whole and in order: a value may span lines, and
+        // a line inside it must never be taken for an entry of its own
+        $entry   = '/^export (\w+)="\$\{\1:="(?:[^"\\\\]++|\\\\.)*+"\}"$|^export (\w+)=[^\n]*$/ms';
+        $found   = [];
+        $content = preg_replace_callback($entry, function ($match) use ($lines, &$found) {
+            $env_key = $match[2] ?? $match[1];
+            if (!isset($lines[$env_key])) {
+                return $match[0];
+            }
+            $found[$env_key] = true;
+            return $lines[$env_key];
+        }, $content);
+
+        if (null === $content) {
+            fwrite(STDERR, "Cannot update $file\n");
+            return;
+        }
+
+        foreach (array_diff_key($lines, $found) as $line) {
+            $content .= "$line\n";
+        }
+
+        file_put_contents($file, $content);
 
         // Cache environment variables for other processes
         run('with-env @');

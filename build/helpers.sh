@@ -64,23 +64,31 @@ fetch_with_cache() {
         cat "$cache_file"
     else
         echo "Fetching $url" >&2
-        content="$(
-            if [ "$TOKEN" != "" ]; then
-                curl --retry 3 --retry-delay 5 -sSLRJ $@ \
-                    --header "Authorization: Bearer $TOKEN" \
-                    "$url"
-            else
-                curl --retry 3 --retry-delay 5 -sSLRJ $@ "$url"
-            fi
-        )"
-
-        if [ "$?" -eq 0 ] && [ -n "$content" ]; then
-            echo "$content" | tr -d '[:cntrl:]' >"$cache_file"
-            cat "$cache_file"
+        local body status content=""
+        body="$(mktemp)"
+        if [ "$TOKEN" != "" ]; then
+            status="$(curl --retry 3 --retry-delay 5 -sSLR -o "$body" -w '%{http_code}' $@ \
+                --header "Authorization: Bearer $TOKEN" \
+                "$url")"
         else
-            echo "Failed to fetch content from $url" >&2
-            return 1
+            status="$(curl --retry 3 --retry-delay 5 -sSLR -o "$body" -w '%{http_code}' $@ "$url")"
         fi
+        [ "$?" -eq 0 ] && content="$(cat "$body")"
+        rm -f "$body"
+
+        # A rate limit or an outage must not be read again as the answer
+        case "$status" in
+            200|404)
+                if [ -n "$content" ]; then
+                    echo "$content" | tr -d '[:cntrl:]' >"$cache_file"
+                    cat "$cache_file"
+                    return 0
+                fi
+                ;;
+        esac
+        [ -z "$content" ] || echo "$content" | tr -d '[:cntrl:]'
+        echo "Failed to fetch content from $url (HTTP $status)" >&2
+        return 1
     fi
 }
 
@@ -206,7 +214,7 @@ cache_middleware_sources() {
 
 cache_nginx_source() {
     local version
-    version="$(resolve_nginx_version "${NGINX_VERSION:-mainline}")"
+    version="$(resolve_nginx_version "${NGINX_VERSION:-mainline}")" || return 0
     [ -n "$version" ] || return 0
     cache_file "https://nginx.org/download/nginx-$version.tar.gz" "nginx-$version.tar.gz" \
         || echo "Cannot cache Nginx $version" >&2
@@ -217,7 +225,7 @@ cache_nginx_source() {
 
 cache_apache_source() {
     local version
-    version="$(resolve_apache_version "${APACHE_VERSION:-stable}")"
+    version="$(resolve_apache_version "${APACHE_VERSION:-stable}")" || return 0
     [ -n "$version" ] || return 0
     cache_file "https://dlcdn.apache.org/httpd/httpd-$version.tar.gz" "httpd-$version.tar.gz" \
         || cache_file "https://archive.apache.org/dist/httpd/httpd-$version.tar.gz" "httpd-$version.tar.gz" \
@@ -447,10 +455,20 @@ hash_files() {
 
 # A chmod alone changes the image too
 hash_files_and_modes() {
-    local file
-    sort -dbfi | while IFS= read -r file; do
+    local file i=0 files=() readable=() sums=()
+    while IFS= read -r file; do
+        files+=("$file")
+        [ -r "$file" ] && readable+=("$file")
+    done < <(sort -dbfi)
+    # One shasum call: it starts Perl, far too slow once per file.
+    # Only readable files go in, so the sums stay in step with them
+    if [ "${#readable[@]}" -gt 0 ]; then
+        while IFS= read -r file; do sums+=("$file"); done \
+            < <(printf '%s\0' "${readable[@]}" | xargs -0 shasum 2>/dev/null)
+    fi
+    for file in "${files[@]}"; do
         [ -x "$file" ] && echo "+x $file"
-        shasum "$file" 2>/dev/null
+        [ -r "$file" ] && echo "${sums[i++]}"
     done
 }
 

@@ -290,6 +290,51 @@ EOF
     finish download
 }
 
+# Needs PHP, which the host may not have
+envfile_multiline() {
+    if ! command -v php >/dev/null 2>&1; then
+        echo "skip: env file with multi-line values (no php)"
+        return
+    fi
+    local tmp utils name pass
+    utils="$BASE_DIR/src/php/common/os/rootfs/usr/local/utils"
+    tmp="$(mktemp -d)"
+    printf '#!/bin/sh\n[ "$1" = @ ] || exec "$@"\n' >"$tmp/with-env"
+    printf '#!/bin/sh\necho "$ENV_FILE"\n' >"$tmp/env-path"
+    printf '#!/bin/sh\nexit 0\n' >"$tmp/has-cmd"
+    printf '#!/bin/sh\nexit 1\n' >"$tmp/is-debug"
+    chmod +x "$tmp"/*
+    cp "$utils/env-default" "$tmp/env-default"
+    echo 'export PHP_FROM=plain' >"$tmp/.env"
+
+    local agent from prepend
+    agent="x
+touch $tmp/pwned #"
+    from="a
+export PHP_USER_AGENT=touch $tmp/pwned
+export PHP_ERROR_APPEND_STRING=\"b\""
+    prepend='q " b \ end'
+    for pass in 1 2 3; do
+        env -u PHP_INI_DIR PATH="$tmp:$PATH" ENV_FILE="$tmp/.env" PHP_USER_AGENT="$agent" \
+            PHP_FROM="$from" PHP_ERROR_PREPEND_STRING="$prepend" \
+            bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" reset_envvars >/dev/null
+        cp "$tmp/.env" "$tmp/env.$pass"
+    done
+    check "env file: repeated runs change nothing" cmp -s "$tmp/env.1" "$tmp/env.3"
+
+    for name in PHP_USER_AGENT PHP_FROM PHP_ERROR_PREPEND_STRING; do
+        case "$name" in
+            PHP_USER_AGENT) pass="$agent" ;;
+            PHP_FROM) pass="$from" ;;
+            *) pass="$prepend" ;;
+        esac
+        check_eq "env file: $name is read back as written" "$pass" \
+            "$(env -i bash -c 'source "$1"; printf %s "${!2}"' _ "$tmp/.env" "$name" 2>/dev/null)"
+    done
+    check_not "env file: a value never runs as code" [ -e "$tmp/pwned" ]
+    rm -rf "$tmp"
+}
+
 test_defaults() {
     cd "$BASE_DIR" || exit 1
     local wrapper=src/php/common/os/rootfs/usr/local/utils/msmtp-wrapper
@@ -445,6 +490,7 @@ test_defaults() {
     check_eq "roadrunner: status.address on HEALTH_PORT is moved" "-o status.address=127.0.0.1:2114" "$(rr_get override '-o status.address=0.0.0.0:2020')"
     rm -rf "$stub"
 
+    envfile_multiline
     finish
 }
 
@@ -490,6 +536,20 @@ test_fingerprint() {
     echo "# changed" >> "$ctx/common/os/os-s6-overlay.dockerfile"
     check_not "a fragment of base-os changes base-s6" \
         [ "$before" = "$(get_context_hash "$ctx" "$ctx/base-s6/base-s6.dockerfile")" ]
+
+    mkdir "$tmp/h"
+    echo 1 > "$tmp/h/a b"; echo 2 > "$tmp/h/run"; echo 3 > "$tmp/h/secret"; echo 4 > "$tmp/h/z"
+    chmod +x "$tmp/h/run"; chmod 000 "$tmp/h/secret"
+    per_file() {
+        find "$tmp/h" -type f | sort -dbfi | while IFS= read -r f; do
+            [ -x "$f" ] && echo "+x $f"
+            shasum "$f" 2>/dev/null
+        done
+    }
+    check_eq "one shasum call hashes like one per file" \
+        "$(per_file)" "$(find "$tmp/h" -type f | hash_files_and_modes)"
+    check_eq "no files give no hash lines" "" "$(printf '' | hash_files_and_modes)"
+    unset -f per_file
 
     rm -rf "$tmp"
     finish
@@ -643,6 +703,32 @@ echo "${modules[*]}"' _ "$1" "$2" 2>/dev/null | tail -1
     rm -rf "$cache_dir"
     unset -f fetch_with_cache download_file get_github_latest_tag resolve_nginx_version resolve_apache_version
 
+    local stub="$tmp/stub" url
+    source "$BASE_DIR/build/helpers.sh"
+    url="http://stub.invalid/$RANDOM$$"
+    mkdir "$stub"
+    cat >"$stub/curl" <<'EOF'
+#!/bin/bash
+while [ "$#" -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
+read -r status body <"$ANSWERS"
+sed -i.bak 1d "$ANSWERS"
+echo "$body" >"$out"
+printf '%s' "$status"
+EOF
+    chmod +x "$stub/curl"
+    fetch() { PATH="$stub:$PATH" ANSWERS="$tmp/answers" fetch_with_cache "$1" 2>/dev/null; }
+
+    printf '429 slow down\n200 the page\n' >"$tmp/answers"
+    check_not "fetch_with_cache: a 429 fails" fetch "$url"
+    check_eq "fetch_with_cache: the next call asks again" "the page" "$(fetch "$url")"
+    check_eq "fetch_with_cache: a 200 is cached" "the page" "$(fetch "$url")"
+
+    echo '404 httperror 404: not found' >"$tmp/answers"
+    check "fetch_with_cache: a 404 is an answer" fetch "$url/404"
+    check "dockerhub_tag_missing reads the cached 404" \
+        grep -q "httperror 404" <<< "$(fetch "$url/404")"
+    unset -f fetch
+
     local server
     for server in nginx apache; do
         resolve() { bash -c 'source "$1/build/helpers.sh"; resolve_"$2"_version "$3"' _ "$BASE_DIR" "$server" "$1"; }
@@ -651,6 +737,13 @@ echo "${modules[*]}"' _ "$1" "$2" 2>/dev/null | tail -1
         check_eq "versions: $server keeps a number" "2.4.1" "$(resolve 2.4.1)"
     done
     unset -f resolve
+
+    for server in nginx apache; do
+        check "cache: a failed $server lookup does not stop the build" bash -ec '
+            source "$1/build/helpers.sh"
+            fetch_with_cache() { return 1; }
+            cache_"$2"_source' _ "$BASE_DIR" "$server"
+    done
 
     rm -rf "$tmp"
     finish
