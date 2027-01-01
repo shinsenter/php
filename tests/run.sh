@@ -401,12 +401,18 @@ fpm_pools() {
     mkdir "$tmp/php-fpm.d"
     cat >"$tmp/php-fpm" <<'STUB'
 #!/bin/sh
+# Like FPM, no dump when a loaded file holds a wrong value
+files="${0%/*}"/php-fpm.d/*.conf
+while [ $# -gt 0 ]; do [ "$1" != -y ] || files="$(sed -n 's/^include *= *//p' "$2")"; shift; done
+! grep -qs '^pm = bogus' $files || exit 78
+! echo $files | grep -q 'bad\.conf' || { echo '[01-Jan-2027 00:00:00] ERROR: [bad.conf:5] unable to parse'; exit 78; }
 printf '[%s]\n' global
 echo 'daemonize = no'
 echo '[www]'
 echo 'user = www-data'
 echo 'group = www-data'
 echo 'listen = 9000'
+echo 'pm = dynamic'
 echo 'pm.max_children = 5'
 echo '[two]'
 echo 'user = www-data'
@@ -437,6 +443,37 @@ STUB
             "$(echo "$conf" | sed -n '/^\[two\]/,$p' | awk -F' = ' '$1 ~ /^(clear_env|catch_workers_output|request_terminate_timeout|php_value|env)/{printf "%s%s", sep, $2; sep="|"}')"
         check_not "FPM pools: no slowlog depth without a slowlog ($pool)" grep -q trace_depth "$tmp"/php-fpm.d/*.conf
         rm "$tmp"/php-fpm.d/*.conf
+    done
+
+    # A wrong value must reach FPM on every start, so that the test stops the container
+    for pass in 1 2 3; do
+        env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" PHP_PM=bogus \
+            bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config >/dev/null 2>&1
+        check_eq "FPM pools: a wrong value is written again on restart ($pass)" "pm = bogus|[two]" \
+            "$(grep -E '^pm =|^\[two\]' "$tmp"/php-fpm.d/*.conf | head -n2 | paste -sd'|' -)"
+    done
+    rm "$tmp"/php-fpm.d/*.conf
+
+    # FPM names a file of yours it cannot read, the config test then finds no pool
+    touch "$tmp/php-fpm.d/bad.conf"
+    check_eq "FPM pools: the error of a file FPM cannot read is shown" \
+        "[01-Jan-2027 00:00:00] ERROR: [bad.conf:5] unable to parse" \
+        "$(env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config 2>&1 >/dev/null)"
+    check_not "FPM pools: and the generated file has no pool" grep -q '^\[www\]' "$tmp/php-fpm.d/zz-docker-shinsenter-php.conf"
+    rm "$tmp"/php-fpm.d/*.conf
+
+    # The settings of the user apply to PHP and FPM, not to the script that writes them.
+    # A new value at each pass shows that both files are written again
+    local ini="$tmp/php/conf.d" opts
+    for opts in "PHP_DISABLE_FUNCTIONS=exec" "PHP_OPEN_BASEDIR=/nowhere PHP_AUTO_PREPEND_FILE=/nowhere.php" \
+        "PHP_DISABLE_FUNCTIONS=exec,shell_exec,passthru,system,proc_open PHP_OPEN_BASEDIR=/nowhere"; do
+        for pass in 1 2 3; do
+            env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" PHP_INI_SCAN_DIR="$ini" $opts PHP_PRECISION="1$pass" PHP_PM_MAX_CHILDREN="$pass" \
+                bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config >/dev/null 2>&1
+            check_eq "FPM pools: $opts does not stop the script ($pass)" "precision = 1$pass|pm.max_children = $pass|[two]" \
+                "$(cat "$ini"/*.ini "$tmp"/php-fpm.d/*.conf | grep -E '^(precision|pm.max_children) =|^\[two\]' | head -n3 | paste -sd'|' -)"
+        done
+        rm -r "$ini" "$tmp"/php-fpm.d/*.conf
     done
 
     # Without root, FPM logs a notice for every user or group it is given.

@@ -26,7 +26,10 @@ esac
 # Files of old releases
 if [ -d "$PHP_INI_DIR" ]; then find "$PHP_INI_DIR"* -type f -name '*generated-settings*' -delete; fi
 
-exec with-env php -d variables_order=EGPCS -- "$php_conf" "$fpm_conf" "$@" <<'DockerPHP'
+# The settings of the user are for the apps: this script runs commands and
+# writes files outside their folders, and must not load their code
+exec with-env php -d variables_order=EGPCS -d disable_functions= -d open_basedir= \
+    -d auto_prepend_file= -d auto_append_file= -- "$php_conf" "$fpm_conf" "$@" <<'DockerPHP'
 <?php
 
 define('DEBUG_MODE', (bool) trim((string) shell_exec('is-debug && echo 1 || echo 0')));
@@ -302,28 +305,29 @@ final class DockerPHP
 
     private function get_fpm_ini()
     {
-        // The last run may have renamed the main pool. Next to [www] that is
-        // two pools on one address, and FPM then dumps nothing
-        $written = null;
-        if ('www' !== $this->pool_name() && is_writable($this->fpm_conf_path)) {
-            $written = file_get_contents($this->fpm_conf_path);
-            $headers = ["\n[{$this->pool_name()}]\n", "\n[\${PHP_POOL_NAME}]\n"];
-            file_put_contents($this->fpm_conf_path, str_replace($headers, "\n[www]\n", $written));
-        }
+        // FPM reads every pool file but the last generated one: with a wrong
+        // value or a renamed pool in it, FPM would dump nothing
+        $files = array_diff(glob(dirname($this->fpm_conf_path) . '/*.conf'), [$this->fpm_conf_path]);
+        $main  = tempnam(sys_get_temp_dir(), 'fpm');
+        file_put_contents($main, "[global]\ninclude=" . implode("\ninclude=", $files) . "\n");
 
         exec(
-            "php-fpm -n -d log_level=notice -tt 2>&1 | sed -e 's#^.*\?NOTICE:[ \t]*##' | uniq | grep '[=\[]'",
+            "php-fpm -n -d log_level=notice -tt -y $main 2>&1 | sed -e 's#^.*\?NOTICE:[ \t]*##' | uniq | grep '[=\[]'",
             $lines
         );
-
-        if (null !== $written) {
-            file_put_contents($this->fpm_conf_path, $written);
-        }
+        unlink($main);
 
         $outputs = [];
         $scope   = 'global';
 
         foreach ($lines as $line) {
+            // A file FPM cannot read, the generated one has no pool then
+            // and the config test stops the container
+            if (false !== strpos($line, '] ERROR: ')) {
+                file_put_contents('php://stderr', "$line\n");
+                continue;
+            }
+
             if (preg_match("/^\[(.+)\]/", $line, $matches)) {
                 $scope = (strtolower($matches[1]) == 'general') ? 'global' : $matches[1];
                 continue;
