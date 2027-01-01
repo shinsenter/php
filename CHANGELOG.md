@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file.
 - Security: on Alpine images, after `reset_envvars`, the text after a line break in a setting such as `PHP_USER_DIR` ran as a shell command. It is now kept as part of the value.
 - Containers with `ALLOW_RUNTIME_PHP_ENVVARS=1` start about a second faster.
 - Fix Nginx images leaving requests to wait for seconds: idle FastCGI connections held every PHP-FPM child.
+- Fix Nginx images not starting when `PHP_LISTEN` is a TCP address such as `127.0.0.1:9000`.
 - Fix Composer failing at first boot with `Failed to set memory limit to 0 bytes` when `ALLOW_RUNTIME_PHP_ENVVARS=1`, which left a new project without `vendor/`.
 - Fix `ALLOW_RUNTIME_PHP_ENVVARS=1` setting `error_reporting` to 0, which hid every PHP error, when `PHP_ERROR_REPORTING` uses `E_*` constants as the default does. Such an expression is now fixed at container start; a number can still be changed at runtime. (#495)
 - Fix values with a quote or a backslash being lost or altered when the PHP settings are rewritten.

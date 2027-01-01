@@ -11,7 +11,16 @@ set -e
 if [ "$#" -gt 0 ]; then
     case "$1" in
     ""|http*|tcp://*|/*) target="$1"; shift ;;
-    *) target="" ;;
+    *)
+        target=""
+        # A port or host:port, as PHP_LISTEN takes it
+        if [[ "$1" =~ ^((.*):)?([0-9]+)$ ]]; then
+            host="${BASH_REMATCH[2]//[\[\]]/}"
+            case "$host" in ""|"*"|0.0.0.0|::) host=127.0.0.1 ;; esac
+            target="tcp://$host:${BASH_REMATCH[3]}"
+            shift
+        fi
+        ;;
     esac
 fi
 

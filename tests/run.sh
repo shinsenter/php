@@ -638,6 +638,15 @@ test_helpers() {
     local tmp
     tmp="$(mktemp -d)"
 
+    waited() {
+        ( debug-echo() { shift; echo "$*"; }; export -f debug-echo
+          TIMEOUT=1 bash "$BASE_DIR/src/php/common/os/rootfs/usr/local/utils/wait-for" "$1" true 2>&1 ) || true
+    }
+    local listen
+    for listen in 9000 0.0.0.0:9000 '[::]:9000' 127.0.0.1:9000; do
+        check_eq "wait-for reads $listen as an address" "Timeout waiting for tcp://127.0.0.1:9000." "$(waited "$listen")"
+    done
+
     check_eq "parse_json first value" "a" "$(parse_json '[{"n":"a"},{"n":"b"}]' 1 '.[].n')"
     check_eq "parse_json two values" "a b" "$(parse_json '[{"n":"a"},{"n":"b"}]' 2 '.[].n' | join_lines)"
     check_not "parse_json fails without a result" parse_json '[]' 1 '.[].n'
