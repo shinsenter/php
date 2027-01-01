@@ -434,9 +434,9 @@ final class DockerPHP
 
     private function copy_conf($settings)
     {
-        // Without root, FPM cannot change the socket owner
+        // Without root, FPM cannot change its user or the socket owner
         if (trim((string) shell_exec('id -u')) !== '0') {
-            unset($settings['listen.owner'], $settings['listen.group']);
+            unset($settings['user'], $settings['group'], $settings['listen.owner'], $settings['listen.group']);
         }
 
         // The dump has a depth even without a slowlog, and FPM refuses it
@@ -444,11 +444,14 @@ final class DockerPHP
             unset($settings['request_slowlog_trace_depth']);
         }
 
-        // Quoted, or FPM reads a word such as "off" as empty
+        // An env value is text, so it is quoted: FPM reads a bare "off" as empty.
+        // Other values stay bare, as FPM before 8.2 refuses a quoted boolean
         $conf = [];
         foreach ($settings as $key => $val) {
             if (null !== $val && '' !== $val) {
-                $conf[] = "{$key} = \"" . str_replace(['\\', '"'], ['\\\\', '\\"'], $val) . '"';
+                $conf[] = "{$key} = " . (0 === strpos($key, 'env[')
+                    ? '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $val) . '"'
+                    : $this->ini_val($val));
             }
         }
 
@@ -499,9 +502,9 @@ final class DockerPHP
             return array_key_exists($key, $defaults) || array_key_exists($this->env_key($key), $_ENV);
         }, ARRAY_FILTER_USE_BOTH);
 
-        // Without root, FPM cannot change the socket owner
+        // Without root, FPM cannot change its user or the socket owner
         if (trim((string) shell_exec('id -u')) !== '0') {
-            unset($settings['listen.owner'], $settings['listen.group']);
+            unset($settings['user'], $settings['group'], $settings['listen.owner'], $settings['listen.group']);
         }
 
         // export the settings

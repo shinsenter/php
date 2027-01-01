@@ -376,27 +376,64 @@ fpm_pools() {
 printf '[%s]\n' global
 echo 'daemonize = no'
 echo '[www]'
+echo 'user = www-data'
+echo 'group = www-data'
 echo 'listen = 9000'
 echo 'pm.max_children = 5'
 echo '[two]'
+echo 'user = www-data'
+echo 'group = www-data'
 echo 'listen = 9001'
 echo 'pm.max_children = 2'
 echo 'request_slowlog_trace_depth = 20'
 echo 'clear_env = yes'
+echo 'catch_workers_output = no'
+echo 'request_terminate_timeout = 30s'
+echo 'php_value[error_reporting] = E_ALL & ~E_NOTICE'
 echo 'env[MODE] = off'
+echo 'env[SEMI] = a;b'
 STUB
-    chmod +x "$tmp/php-fpm"
+    printf '#!/bin/sh\necho "${FAKE_UID:-0}"\n' >"$tmp/id"
+    chmod +x "$tmp/php-fpm" "$tmp/id"
     for pool in www app; do
         for pass in 1 2; do
             env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" PHP_POOL_NAME="$pool" PHP_PM_MAX_CHILDREN=7 \
                 bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config >/dev/null 2>&1
         done
         conf="$(cat "$tmp"/php-fpm.d/*.conf)"
-        check_eq "FPM pools: PHP_* reaches only the main pool $pool" "[$pool] 7 [two] \"2\"" \
+        check_eq "FPM pools: PHP_* reaches only the main pool $pool" "[$pool] 7 [two] 2" \
             "$(echo "$conf" | awk '/^\[(www|app|two)\]/{s=$0} /^pm.max_children/{printf "%s%s %s", sep, s, $3; sep=" "}')"
-        check_eq "FPM pools: another pool keeps its values ($pool)" '"yes" "off"' \
-            "$(echo "$conf" | sed -n '/^\[two\]/,$p' | awk -F' = ' '$1=="clear_env"||$1=="env[MODE]"{printf "%s%s", sep, $2; sep=" "}')"
+        # FPM before 8.2 refuses a quoted boolean, and reads a bare "off" in env as empty
+        check_eq "FPM pools: another pool keeps its values ($pool)" \
+            "no|yes|\"off\"|\"a;b\"|'E_ALL & ~E_NOTICE'|30s" \
+            "$(echo "$conf" | sed -n '/^\[two\]/,$p' | awk -F' = ' '$1 ~ /^(clear_env|catch_workers_output|request_terminate_timeout|php_value|env)/{printf "%s%s", sep, $2; sep="|"}')"
         check_not "FPM pools: no slowlog depth without a slowlog ($pool)" grep -q trace_depth "$tmp"/php-fpm.d/*.conf
+        rm "$tmp"/php-fpm.d/*.conf
+    done
+
+    # Without root, FPM logs a notice for every user or group it is given.
+    # The dump above holds them in both pools, as www.conf does
+    local uid mode owners
+    fpm_owners() {
+        env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" FAKE_UID="$1" PHP_USER=app PHP_GROUP=grp PHP_PM_MAX_CHILDREN=7 \
+            bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" "write_$2_config" >/dev/null 2>&1
+        awk '/^\[/{s=($0 == "[two]" ? "two" : "main")} /^(user|group) =/{printf "%s%s:%s", sep, s, $1; sep=" "}' \
+            "$tmp"/php-fpm.d/*.conf
+    }
+    for mode in static dynamic; do
+        owners="$(fpm_owners 0 "$mode")"
+        check_eq "FPM pools: root keeps every owner ($mode)" \
+            "main:group main:user two:group two:user" "$owners"
+        owners="$(fpm_owners 1000 "$mode")"
+        check_eq "FPM pools: non-root writes no owner, even over a root run ($mode)" "" "$owners"
+        check_eq "FPM pools: non-root keeps the other settings ($mode)" "2" \
+            "$(grep -c '^pm.max_children' "$tmp"/php-fpm.d/*.conf)"
+        sed '/^; Generated at/d' "$tmp"/php-fpm.d/*.conf >"$tmp/first"
+        fpm_owners 1000 "$mode" >/dev/null
+        check "FPM pools: a non-root restart writes the same file ($mode)" \
+            cmp -s "$tmp/first" <(sed '/^; Generated at/d' "$tmp"/php-fpm.d/*.conf)
+        check_eq "FPM pools: root after non-root gets the owners back ($mode)" \
+            "main:group main:user two:group two:user" "$(fpm_owners 0 "$mode")"
         rm "$tmp"/php-fpm.d/*.conf
     done
     rm -rf "$tmp"
@@ -469,6 +506,26 @@ test_defaults() {
     run_web_do() { FAKE_UID="$1" APP_USER=app APP_GROUP=grp PATH="$bin:$PATH" bash "$web_do" echo ok; }
     check_eq "web-do: root switches to APP_USER" "su-exec app:grp echo ok" "$(run_web_do 0)"
     check_eq "web-do: others run the command directly" "ok" "$(run_web_do 33)"
+
+    # The Nginx service script, run as it is written, with stub commands
+    local nginx_run
+    nginx_run="$(awk "/s6-service nginx longrun '/{on=1; next} on && /^'\$/{exit} on" \
+        src/php/with-nginx/nginx-config.dockerfile)"
+    check "nginx: the service script is found and parses" bash -n <(printf '%s\n' "$nginx_run")
+    mkdir "$bin/nginx-stubs"
+    printf '#!/bin/sh\nexit 0\n' >"$bin/nginx-stubs/s6-service"
+    printf '#!/bin/sh\nshift; exec "$@"\n' >"$bin/nginx-stubs/wait-for"
+    printf '#!/bin/sh\necho "$*"\n' >"$bin/nginx-stubs/nginx"
+    chmod +x "$bin/nginx-stubs"/*
+    run_nginx() {
+        FAKE_UID="$1" APP_USER=app APP_GROUP=grp NGINX_PID="$bin/nginx.pid" PATH="$bin/nginx-stubs:$bin:$PATH" \
+            bash -c "$nginx_run"
+    }
+    touch "$bin/nginx.pid"
+    check_eq "nginx: root drops the workers to APP_USER" "-g daemon off;user app grp;pid $bin/nginx.pid;" "$(run_nginx 0)"
+    check_not "nginx: the old PID file is removed" [ -e "$bin/nginx.pid" ]
+    check_eq "nginx: non-root passes no user, which Nginx would ignore with a warning" \
+        "-g daemon off;pid $bin/nginx.pid;" "$(run_nginx 1000)"
 
     local utils="${web_do%/*}" dir="$bin/made"
     printf '#!/bin/sh\necho "$*" >&2\n' >"$bin/debug-echo"
