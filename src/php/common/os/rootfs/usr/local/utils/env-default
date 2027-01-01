@@ -48,8 +48,12 @@ export TERM PATH APP_PATH APP_ROOT
 # Begin extra sources
 # End extra sources
 
-# Asked once here instead of in each default below
-if is-debug; then _debug=1; else _debug=0; fi
+# Asked once here instead of in each default below,
+# and is-debug only when DEBUG is not the default 0
+case "$DEBUG:$DEBUG_MODE" in
+:|0:|:0|0:0) _debug=0 ;;
+*) if is-debug; then _debug=1; else _debug=0; fi ;;
+esac
 _stdout="${DEFAULT_LOG_PATH:-/dev/stdout}"
 _stderr="${DEFAULT_LOG_PATH:-/dev/stderr}"
 ENVVARS
