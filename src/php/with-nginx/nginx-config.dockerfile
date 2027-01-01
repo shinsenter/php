@@ -47,7 +47,7 @@ if has-cmd s6-service; then
 NGINX_PID="${NGINX_PID:-/run/nginx.pid}"
 \rm -rf "$NGINX_PID" || true
 exec wait-for "$(s6-service nginx depends php-fpm && echo $PHP_LISTEN)" \
-    nginx -g "daemon off;user $APP_USER $APP_GROUP;pid $NGINX_PID;"
+    nginx -g "daemon off;$([ "$(id -u)" != 0 ] || echo "user $APP_USER $APP_GROUP;")pid $NGINX_PID;"
 '
     # SIGQUIT lets running requests finish
     s6-service nginx down-signal SIGQUIT

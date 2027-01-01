@@ -1,6 +1,7 @@
 # These setups are part of the project: https://code.shin.company/php
 # Author: Mai Nhut Tan <shin@shin.company>
 # License: https://code.shin.company/php/blob/main/LICENSE
+
 schema: spec-driven
 
 context: |
@@ -10,6 +11,7 @@ context: |
 
 rules:
   specs:
-    - Short requirements with SHALL or MUST. One-line Why. Say "Unverified" when not tested.
+    - Short requirements with SHALL or MUST. One-line why. Say "Unverified" when not tested.
+    - Only what the code cannot show.
   proposal:
-    - State scope and the check for each task. No speculative features.
+    - Why, what changes, and a check for each task. Drop what is done.

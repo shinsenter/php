@@ -150,21 +150,53 @@ final class DockerPHP
     {
         $this->build_env_vars();
         $this->recreate_env_file();
-        $command = "env-default {$this->php_env_file}";
 
-        run("$command '# Environment variables for PHP'");
+        // Creates the file when missing, and the section header
+        run("env-default {$this->php_env_file} '# Environment variables for PHP'");
 
+        $file    = $this->php_env_file ?: (getenv('ENV') ?: '/usr/local/etc/.env');
+        $content = (string) file_get_contents($file);
+
+        // One write for all variables, in the format of env-default
+        $lines = [];
         foreach ($this->all_env_vars as $env_key => $env_val) {
             if (!$override && isset($_ENV[$env_key])) {
                 continue;
             }
 
-            run("$command '$env_key' '$env_val'");
+            $value = rtrim(str_replace("\\'", "'", $env_val), "\n");
+            $value = str_replace(['\\', '"'], ['\\\\', '\\"'], $value);
+
+            $lines[$env_key] = 'export ' . $env_key . '="${' . $env_key . ':="' . $value . '"}"';
 
             if (DEBUG_MODE) {
                 echo "$env_key='$env_val'\n";
             }
         }
+
+        // Entries are read whole and in order: a value may span lines, and
+        // a line inside it must never be taken for an entry of its own
+        $entry   = '/^export (\w+)="\$\{\1:="(?:[^"\\\\]++|\\\\.)*+"\}"$|^export (\w+)=[^\n]*$/ms';
+        $found   = [];
+        $content = preg_replace_callback($entry, function ($match) use ($lines, &$found) {
+            $env_key = isset($match[2]) ? $match[2] : $match[1];
+            if (!isset($lines[$env_key])) {
+                return $match[0];
+            }
+            $found[$env_key] = true;
+            return $lines[$env_key];
+        }, $content);
+
+        if (null === $content) {
+            fwrite(STDERR, "Cannot update $file\n");
+            return;
+        }
+
+        foreach (array_diff_key($lines, $found) as $line) {
+            $content .= "$line\n";
+        }
+
+        file_put_contents($file, $content);
 
         // Cache environment variables for other processes
         run('with-env @');
@@ -191,6 +223,7 @@ final class DockerPHP
 
         $fpm_conf = [];
         foreach ($this->fpm_settings as $scope => $settings) {
+            $main = $this->is_main_scope($scope);
             if ($scope == 'www') {
                 if ($dynamic) {
                     $scope = '${PHP_POOL_NAME}';
@@ -200,7 +233,11 @@ final class DockerPHP
             }
 
             $fpm_conf[] = "[$scope]";
-            $fpm_conf   = array_merge($fpm_conf, $this->build_conf($settings, $defaults, $dynamic), ['']);
+            $fpm_conf   = array_merge(
+                $fpm_conf,
+                $main ? $this->build_conf($settings, $defaults, $dynamic) : $this->copy_conf($settings),
+                ['']
+            );
         }
 
         save($this->fpm_conf_path, $fpm_conf);
@@ -247,12 +284,30 @@ final class DockerPHP
         ]);
     }
 
+    private function pool_name()
+    {
+        return empty($_ENV['PHP_POOL_NAME']) ? 'www' : $_ENV['PHP_POOL_NAME'];
+    }
+
     private function get_fpm_ini()
     {
+        // The last run may have renamed the main pool. Next to [www] that is
+        // two pools on one address, and FPM then dumps nothing
+        $written = null;
+        if ('www' !== $this->pool_name() && is_writable($this->fpm_conf_path)) {
+            $written = file_get_contents($this->fpm_conf_path);
+            $headers = ["\n[{$this->pool_name()}]\n", "\n[\${PHP_POOL_NAME}]\n"];
+            file_put_contents($this->fpm_conf_path, str_replace($headers, "\n[www]\n", $written));
+        }
+
         exec(
             "php-fpm -n -d log_level=notice -tt 2>&1 | sed -e 's#^.*\?NOTICE:[ \t]*##' | uniq | grep '[=\[]'",
             $lines
         );
+
+        if (null !== $written) {
+            file_put_contents($this->fpm_conf_path, $written);
+        }
 
         $outputs = [];
         $scope   = 'global';
@@ -275,7 +330,12 @@ final class DockerPHP
                     $outputs[$scope] = [];
                 }
 
-                $outputs[$scope][$key] = $this->clean_val($parts[1], $key);
+                // Other pools keep what FPM read, not the container defaults
+                if ($this->is_main_scope($scope)) {
+                    $outputs[$scope][$key] = $this->clean_val($parts[1], $key);
+                } else {
+                    $outputs[$scope][$key] = 'undefined' === $parts[1] ? null : $parts[1];
+                }
             }
         }
 
@@ -346,12 +406,65 @@ final class DockerPHP
         return addcslashes((string) $val, "'");
     }
 
+    // Quotes what the ini parser would read as syntax or as a comment.
+    // Plain text and values the user quoted are left alone
+    private function ini_val($val)
+    {
+        $val = (string) $val;
+        // A keyword such as "on" among other words is a syntax error too
+        $words = '/\s.*\b(?:on|off|yes|no|true|false|none|null)\b|\b(?:on|off|yes|no|true|false|none|null)\b.*\s/is';
+        if (!preg_match('/[;#&|^!~()\[\]{}?="\'$\n]/', $val) && !preg_match($words, $val)
+            || preg_match('/^(?:"(?:[^"\\\\]++|\\\\.)*+"|\'[^\']*\')$/sD', $val)) {
+            return $val;
+        }
+
+        // Single quotes keep every byte, but cannot hold a ' or expand ${VAR}
+        if (false === strpos($val, "'") && !preg_match('/\$\{[^{}]+\}/', $val)) {
+            return "'$val'";
+        }
+
+        return '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $val) . '"';
+    }
+
+    // PHP_* variables belong to these scopes, not to the pools a user adds
+    private function is_main_scope($scope)
+    {
+        return 'global' === $scope || 'www' === $scope;
+    }
+
+    private function copy_conf($settings)
+    {
+        // Without root, FPM cannot change its user or the socket owner
+        if (trim((string) shell_exec('id -u')) !== '0') {
+            unset($settings['user'], $settings['group'], $settings['listen.owner'], $settings['listen.group']);
+        }
+
+        // The dump has a depth even without a slowlog, and FPM refuses it
+        if (empty($settings['slowlog'])) {
+            unset($settings['request_slowlog_trace_depth']);
+        }
+
+        // An env value is text, so it is quoted: FPM reads a bare "off" as empty.
+        // Other values stay bare, as FPM before 8.2 refuses a quoted boolean
+        $conf = [];
+        foreach ($settings as $key => $val) {
+            if (null !== $val && '' !== $val) {
+                $conf[] = "{$key} = " . (0 === strpos($key, 'env[')
+                    ? '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $val) . '"'
+                    : $this->ini_val($val));
+            }
+        }
+
+        return $conf;
+    }
+
     // Reads every setting, so only the commands that use them call it
     private function build_env_vars()
     {
         if ($this->loaded) {
             return;
         }
+        
         $this->loaded       = true;
         $this->php_settings = $this->get_php_ini();
         $this->fpm_settings = $this->get_fpm_ini();
@@ -361,9 +474,19 @@ final class DockerPHP
             $this->$key = $val;
         }
 
+        // The main pool stays under "www" until it is written
+        $name = $this->pool_name();
+        if ('www' !== $name && isset($this->fpm_settings[$name])) {
+            $www = isset($this->fpm_settings['www']) ? $this->fpm_settings['www'] : [];
+            $this->fpm_settings['www'] = array_merge($www, $this->fpm_settings[$name]);
+            unset($this->fpm_settings[$name]);
+        }
+
         foreach ($this->fpm_settings as $scope => $settings) {
-            foreach ($settings as $key => $val) {
-                $this->$key = $val;
+            if ($this->is_main_scope($scope)) {
+                foreach ($settings as $key => $val) {
+                    $this->$key = $val;
+                }
             }
         }
 
@@ -379,9 +502,9 @@ final class DockerPHP
             return array_key_exists($key, $defaults) || array_key_exists($this->env_key($key), $_ENV);
         }, ARRAY_FILTER_USE_BOTH);
 
-        // Without root, FPM cannot change the socket owner
+        // Without root, FPM cannot change its user or the socket owner
         if (trim((string) shell_exec('id -u')) !== '0') {
-            unset($settings['listen.owner'], $settings['listen.group']);
+            unset($settings['user'], $settings['group'], $settings['listen.owner'], $settings['listen.group']);
         }
 
         // export the settings
@@ -389,22 +512,29 @@ final class DockerPHP
             foreach ($settings as $key => $val) {
                 $env_key = $this->env_key($key);
 
+                // ini evaluates an expression only when written out as is, not
+                // out of ${VAR}. A plain number stays changeable at runtime
+                $literal = ('error_reporting' === $key || 'intl.error_level' === $key) && isset($_ENV[$env_key])
+                    // a broken one would drop the whole generated ini
+                    && preg_match('/^(?![0-9]+$)(?<e> *(?:[~!] *)*+(?:E_[A-Z_]+|-?[0-9]+|\((?&e)\)) *(?:[&|^](?&e))?)$/D', $_ENV[$env_key]);
+
+                // Here "None" is a value, not an empty setting
+                $none = 'session.cookie_samesite' === $key && isset($_ENV[$env_key])
+                    && 'none' === strtolower($_ENV[$env_key]);
+
                 if (array_key_exists($key, $defaults)) {
                     $conf[] = "{$key} = {$defaults[$key]}";
-                } elseif ($this->$env_key === '' && is_null($val)) {
+                } elseif ($this->$env_key === '' && is_null($val) && !$none) {
                     $conf[] = ";{$key} = none";
-                } elseif ($dynamic) {
+                } elseif ($dynamic && !$literal) {
                     $conf[] = "{$key} = \${{$env_key}}";
                 } else {
                     if (array_key_exists($env_key, $_ENV)) {
                         $val = $this->clean_val($_ENV[$env_key]);
+                        $val = $none ? '"None"' : $val;
                     }
 
-                    if (strstr((string) $val, '=')) {
-                        $val = '"' . $val . '"';
-                    }
-
-                    $conf[] = "{$key} = {$val}";
+                    $conf[] = "{$key} = " . ($literal ? $val : $this->ini_val($val));
                 }
             }
         } else {

@@ -14,6 +14,7 @@ cd "$APP_PATH" || exit 0
 debug-echo -i "Unpack prestashop.zip in $APP_PATH."
 tmp="$(mktemp -d)"
 unzip -q prestashop.zip -d "$tmp"
-cp -rpf "$tmp"/. "$APP_PATH"/
+# Without root, -p fails on the times of $APP_PATH, a folder owned by root
+cp -rf $([ "$(id -u)" != 0 ] || echo -p) "$tmp"/. "$APP_PATH"/
 rm -rf "$tmp" prestashop.zip Install_PrestaShop.html
 debug-echo -s "PrestaShop is unpacked in $APP_PATH."

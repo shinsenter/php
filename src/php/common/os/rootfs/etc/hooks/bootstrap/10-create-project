@@ -32,7 +32,7 @@ install_deps() {
 }
 
 composer_exec() {
-    [ "$has_composer" -eq 1 ] && composer --no-interaction "$@"
+    [ "$has_composer" -eq 1 ] && with-env composer --no-interaction "$@"
 }
 
 composer_hook() {
@@ -134,7 +134,8 @@ if [ -z "$(ls -A "$APP_PATH")" ]; then
 
     if [ -d /source/ ] && ! is-true "$DISABLE_AUTORUN_COPYING_SOURCE"; then
         debug-echo -i "Copying files from /source/ to $APP_PATH."
-        cp -rpn /source/. "$APP_PATH"/
+        # Without root, -p fails on the times of $APP_PATH, a folder owned by root
+        cp -rn $([ "$(id -u)" != 0 ] || echo -p) /source/. "$APP_PATH"/
         debug-echo -s "Copied files from /source/ to $APP_PATH"
     fi
 

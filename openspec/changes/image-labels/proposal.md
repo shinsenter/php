@@ -6,48 +6,23 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
+-->
 
 # Images describe themselves to deploy tools
 
-Planned after 7.0.0.
-
 ## Why
 
-A deploy tool has to know the port, the health URL and the commands to run beside the web server. Today each tool keeps its own preset per image, and presets drift.
+Deploy tools keep their own port, health URL and command presets per image, and the presets drift.
 
-## Rules
+## What changes
 
-- Open and documented in `docs/`. Any tool may read the labels.
-- The images work without any tool, and a tool works without the labels.
-- Labels only describe. No entrypoint or script reads them, and nothing behaves differently for another image.
-- One `LABEL` per line (docker-squash).
-- No new label where the image config or an OCI key already says it.
-
-## Already in the image config
-
-| Fact | Where |
-|---|---|
-| Stop signal | `STOPSIGNAL` |
-| Container user | `USER` (root today) |
-| Version, source, docs | `org.opencontainers.image.*` |
-
-## New labels
-
-Prefix `org.shinsenter.deploy.`, our own namespace like `org.shinsenter.image.llms`.
+Labels `org.shinsenter.deploy.<key>`, documented in `docs/settings.md`. Keys are added, never renamed. No script reads them, and images work without any tool. A missing key means unknown.
 
 | Key | Example | Images |
 |---|---|---|
-| `http-port` | `80` | web images. `EXPOSE` lists several ports, so it cannot say which |
-| `health-port` | `2020` | web images |
-| `health-path` | `/readyz` | web images |
-| `app-user` | `www-data` | all. The user the application runs as |
-| `app-path` | `/var/www/html` | all |
-| `migrate` | `artisan migrate --force` | `laravel` and its children |
-| `worker` | `artisan queue:work` | the same |
-| `scheduler` | `artisan schedule:work` | the same |
+| `http-port` | `80` | web (`EXPOSE` lists several) |
+| `health-port`, `health-path` | `2020`, `/readyz` | web |
+| `app-user`, `app-path` | `www-data`, `/var/www/html` | all |
+| `migrate`, `worker`, `scheduler` | `artisan migrate --force` | `laravel` and children; other apps once the command is tried |
 
-Values are the image defaults. A variable such as `HEALTH_PORT` or `APP_USER` overrides them, and a tool reads the container's environment first. Commands are what to pass to the image with its entrypoint kept. Other apps get `migrate`, `worker` and `scheduler` only after the command is tried on that image. A missing key means unknown.
-
-## Cost
-
-Labels add no layer. A change to them rebuilds the images that carry them.
+Values are image defaults: a tool reads the container environment first. Stop signal, user and version are already in the image config. One `LABEL` per key (docker-squash). A change rebuilds the images that carry the labels.

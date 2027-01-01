@@ -300,6 +300,16 @@ exec in-app php-fpm --nodaemonize \
     s6-service php-fpm down-signal SIGQUIT
 fi
 
+# Fails the build when this PHP cannot parse the script, writes nothing
+if has-cmd php; then
+    sed '1,/^exec /d;/^DockerPHP$/,$d' /usr/local/utils/php-envvars >/tmp/envvars.php
+    # An empty or cut-off extract would lint as valid
+    grep -qx '<?php' /tmp/envvars.php
+    grep -qx DockerPHP /usr/local/utils/php-envvars
+    php -l </tmp/envvars.php
+    rm /tmp/envvars.php
+fi
+
 EOF
 
 ################################################################################

@@ -54,6 +54,8 @@ RoadRunner SHALL NOT enable `proxy_ip_parser`: it takes the first `X-Forwarded-F
 ### Requirement: Keep-alive and stop
 
 The idle keep-alive of Nginx and Apache SHALL stay longer than that of the proxy in front (default 120 s), or the proxy answers 502.
+Nginx SHALL NOT keep FastCGI connections to PHP-FPM open (`fastcgi_keep_conn off`): an idle one holds an FPM child, and other requests wait for it.
+`PHP_LISTEN` SHALL never keep a web server from starting. Nginx reaches PHP-FPM on the socket or on `127.0.0.1:9000`; Apache only on the socket.
 On `SIGTERM` the container SHALL wait `SHUTDOWN_DELAY` (default `0`), then let running requests finish, and stop the web server before PHP-FPM.
 
 #### Scenario: Stop with a delay

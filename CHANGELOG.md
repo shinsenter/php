@@ -4,69 +4,18 @@ All notable changes to this project are documented in this file.
 
 
 ## [7.0.0] - 2027-01-01
-- `mail()` without a `From` header and without `SMTP_FROM` sends as `user@hostname` instead of failing.
-- `APP_GROUP` also applies to cron when it names an existing group, such as `daemon`.
-- The default RoadRunner `.rr.yaml` sets `APP_RUNNING_IN_CONSOLE=false` for web workers, so Laravel does not treat a request as a console run.
-- **Breaking:** Security: Apache images no longer trust `X-Forwarded-For` and `X-Forwarded-Proto` from any client while `TRUSTED_PROXIES` is empty (#456). Behind a proxy, set `TRUSTED_PROXIES`.
-- Fix `TRUSTED_PROXIES` on Apache with a proxy or clients on private addresses, and on FrankenPHP, where PHP saw neither the client address nor HTTPS. RoadRunner does not apply it: set trusted proxies in your framework. FrankenPHP now reads `X-Forwarded-For` from the right, so a client cannot forge its address.
-- Fix RoadRunner not starting when `TRUSTED_PROXIES` has an address without a prefix length, such as `10.1.2.3`.
-- A container built `FROM` a web image and run as non-root no longer prints `/tmp/hooks: Permission denied`.
-- Security: RoadRunner images no longer serve `.env` files. A project with its own `.rr.yaml` keeps its `http.static.forbid` list: add `.env` and its variants there.
-- **Breaking:** Security: RoadRunner serves static files from `DOCUMENT_ROOT`, not the whole application folder, and no longer serves `.htpasswd`, `.npmrc` or `.git-credentials`. A `http.static.dir` of your own is kept.
-- Security: `shinsenter/dockerfile-x` is built with patched Go and Node modules to clear known CVEs, and its CLI is packed with Node 26 instead of end-of-life Node 18.
-- Fix a new `mautic` project failing to install: Composer security blocking is off in that image, so check with `composer audit`.
-- Debian images no longer pass `--allow-unauthenticated` to `apt-get`.
-- Rebuild and publish an image when only its tag list or the mode of a file changes.
-- Security: `download` and the build helpers check TLS certificates. `INITIAL_PROJECT` URLs behave as before. If your own scripts call `download` on a self-signed host, set `CURL_OPTIONS=--insecure`.
-- Add `download --tag <owner/repo>` and `download --asset <owner/repo> <regex>` to find the latest GitHub release without the API.
-- Clearer messages for non-root users: a read-only filesystem is no longer reported as a missing group, and a uid with no passwd entry no longer prints "no such user".
-- PHP 8.2 moves to the outdated versions, as its security support ends on 2026-12-31. Its tags are rebuilt only when the official `php:8.2` image changes.
-- **Breaking:** PHP 8.6 turns `session.use_strict_mode` on: unknown session IDs are rejected. A custom session handler needs `validateId()` and `create_sid()`, or set the option back to `0`.
-- Add `WAIT_FOR=db:3306`: wait for other services before migrations and autorun scripts. URLs and socket paths work too.
-- Add `SERVER_HTTP_PORT` and `SERVER_HTTPS_PORT` to change the listening ports of web images, so non-root containers can use ports above 1024. The defaults stay 80 and 443.
-- Rebuild images, base OS images included, when Debian, Ubuntu or Alpine releases a fix for a HIGH or CRITICAL CVE. Set the repository variable `CVE_REBUILD=off` to turn it off.
-- Fix: a base OS image that was the only stale one was never rebuilt, and the same build started every hour.
-- Add `WORKER_COMMAND`: keep one extra process, such as a queue consumer, running next to the web server.
-- Symfony: `SYMFONY_AUTO_MIGRATION=1` and `SYMFONY_AUTO_OPTIMIZE=1` run migrations and `cache:clear` at start.
-- Add a `healthcheck` command: `test: ["CMD", "healthcheck"]` works on every web and `fpm` image.
-- The `onlive` hook runs only when `healthcheck` passes within 60 seconds, not on any answer such as a 404.
-- Cron jobs run in `$CRONTAB_HOME` and log to `docker logs` on both Debian and Alpine, and `CRONTAB_TZ` now takes effect.
-- `/usr/sbin/sendmail` sends through the `SMTP_*` settings on Debian and Alpine, like PHP `mail()`.
-- Debian images have `ip`, `nc`, `netstat`, `nslookup`, `ping` and `wget` from BusyBox, like Alpine.
-- `phpaddmod vendor/package` falls back to PIE for extensions the installer does not know.
-- Add `app-info`: print the PHP version, modules, services, document root and health URL.
-- Run WP-Cron from system cron in the WordPress image with `WORDPRESS_CRON=1` (root only).
-- Symfony images start at PHP 7.2, where a new project up to PHP 8.0 is Symfony 5.4, and `console` also finds `app/console` in older projects.
-- Symfony images serve `web/` when a project has no `public/` folder. `DOCUMENT_ROOT_FALLBACK=` turns it off.
-- A new WordPress install below PHP 7.4 gets the newest release that supports that PHP.
-- Laravel images start at PHP 5.6 to run existing older projects. Tags below PHP 8.0 no longer install a new app.
-- Laravel start tasks and the queue worker skip or adapt what an old release does not have.
-- Fix `phpaddmod` failing to add bundled modules on PHP 7.1.
-- Kirby and Sulu images start at PHP 8.2.
-- When Composer refuses to update a new project because of security advisories, its `composer.lock` is installed instead, so `bagisto`, `coolify`, `drupal`, `matomo` and `phpmyadmin` start again; check them with `composer audit`.
-- Add the `sockets` extension to the Coolify image.
-- Run any image as non-root with `--user <uid>:0`. Root stays the default. Cron, SSH and package installs still need root.
-- **Breaking:** Security: `su-exec` is no longer setuid. Non-root users cannot switch users with it, and `web-do` and the app commands run as the current user. Use `docker exec -u root` when you need root.
-- Add `shinsenter/rector`: upgrade a mounted PHP project to a newer PHP with Rector, in one step. Run it with `-it` to pick the versions and preview the changes.
-- Fix images built but not published when a run had over 1000 artifacts.
-- Compress image layers with zstd level 11: about 9% smaller to pull in a local test.
-- Fix `rotatelogs` missing from the Apache images (#481).
-- Fix `phpaddmod` failing to add bundled modules on PHP 5.6 and 7.0: the PHP source now comes from `www.php.net`.
-- **Breaking:** Remove `git` from `shinsenter/dockerfile-x`. Includes from a `git+` URL no longer work.
-- Backport the CVE-2026-109618 and CVE-2026-109619 fixes to PHP 7.2, 7.1 and 7.0. PHP 5.6 is still unpatched.
-- Fix the backport rebuild for PHP 7.2 and older.
-- Drop the Nginx brotli config when Nginx is built without brotli.
-- **Breaking:** Remove `systemd` from the Debian trixie and Ubuntu 26.04 images. A Dockerfile that runs `systemctl` or `journalctl` there fails.
-- **Breaking:** `shinsenter/dockerfile-x` is now a `scratch` image with no shell. `# syntax=` works as before.
-- **Breaking:** `latest` moves to PHP 8.6. The 8.6 images get `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. Bedrock, CodeIgniter, Coolify, Craft CMS, Drupal, EspoCRM, Hyperf, InvoiceShelf, Joomla, Magento, Mautic, Nextcloud, PrestaShop, Shopware, Tempest, WordPress and Yii stay on 8.5, and Bagisto on 8.4, until they or their dependencies accept 8.6.
-- **Breaking:** InvoiceShelf images need PHP 8.4 or newer. The 8.2 and 8.3 tags are no longer built: InvoiceShelf does not run on them.
-- `phpaddmod` reports the modules it cannot install and still installs the others. A failed IPE list download now fails the image build.
-- RoadRunner images answer `/healthz` and `/readyz` like the other web images, and `HEALTH_CHECK_URL` points to `/healthz`. The `?plugin=http` URLs still work.
-- Laravel containers no longer log an error when `public/storage` is already linked.
-- Fix Laravel auto migration doing nothing on a new database when the cache store is the database.
-- Fix `/readyz` answering 403 in the Apache images.
-- Add `LARAVEL_AUTO_OPTIMIZE` (default `0`): run `artisan optimize` at every start of the Laravel images.
-- Containers start faster: Composer and PHP boot fewer times, and package installs no longer run three processes per log line.
+- **Breaking:** `latest` is PHP 8.6, which rejects unknown session IDs. Some apps stay on 8.5 or 8.4.
+- **Breaking:** Apache trusts `X-Forwarded-*` only from `TRUSTED_PROXIES` (#456), and RoadRunner serves static files from `DOCUMENT_ROOT` only.
+- **Breaking:** `su-exec` is no longer setuid, the trixie and Ubuntu 26.04 images have no `systemd`, and InvoiceShelf needs PHP 8.4. The full list is in [Upgrading from 6.x](docs/migrating.md#upgrading-from-6x).
+- Run any image as non-root with `--user <uid>:0` (#497) and on any port with `SERVER_HTTP_PORT` and `SERVER_HTTPS_PORT`.
+- Web images answer `/healthz` and `/readyz` on port 2020, behind a load balancer or an orchestrator.
+- Add `WAIT_FOR`, `WORKER_COMMAND`, the `healthcheck` and `app-info` commands, and the `shinsenter/rector` image.
+- Security: images are rebuilt when the distribution fixes a HIGH or CRITICAL CVE, and PHP 7.0 to 7.2 get the fixes for CVE-2026-109618 and CVE-2026-109619.
+- Security: RoadRunner no longer serves `.env` files, and on Alpine a line break in a setting can no longer run as a command after `reset_envvars`.
+- Fix PHP settings that were lost or changed, and `error_reporting` at 0 with `ALLOW_RUNTIME_PHP_ENVVARS=1` (#495).
+- Fix Nginx requests that waited for seconds, `fpm-apache` stopping on `rotatelogs` (#481), and WP-CLI on PHP older than 7.2.24.
+- Cron behaves the same on Debian and Alpine, and `CRONTAB_MAILTO` mails job output.
+- Images are about 9% smaller to pull, and containers start faster.
 
 
 ## [6.3.0] - 2026-11-21
