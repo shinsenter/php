@@ -74,7 +74,9 @@ Check these before you move to 7.0:
 - The Debian trixie and Ubuntu 26.04 images have no `systemd`, so `systemctl` and `journalctl` are gone.
 - `shinsenter/dockerfile-x` has no shell and no `git`.
 - InvoiceShelf images need PHP 8.4 or newer.
+- The FPM access log line follows the default `access.format`, quotes and spaces included. Check your log parsers.
+- With `ALLOW_RUNTIME_PHP_ENVVARS=1`, an `E_*` expression in `PHP_ERROR_REPORTING` is fixed at container start.
 - The `onlive` hook runs only when `healthcheck` passes. Set `ONLIVE_WAIT_CODES` if your app answers with an error until it is set up.
 - Cron jobs run in `/var/www/html` on Alpine too, and their output shows up in `docker logs`.
 
-The [changelog](../CHANGELOG.md) lists every change.
+See the [changelog](../CHANGELOG.md) for the rest.
