@@ -154,7 +154,7 @@ final class DockerPHP
         // Creates the file when missing, and the section header
         run("env-default {$this->php_env_file} '# Environment variables for PHP'");
 
-        $file    = $this->php_env_file ?: trim((string) shell_exec('env-path @'));
+        $file    = $this->php_env_file ?: (getenv('ENV') ?: '/usr/local/etc/.env');
         $content = (string) file_get_contents($file);
 
         // One write for all variables, in the format of env-default
@@ -179,7 +179,7 @@ final class DockerPHP
         $entry   = '/^export (\w+)="\$\{\1:="(?:[^"\\\\]++|\\\\.)*+"\}"$|^export (\w+)=[^\n]*$/ms';
         $found   = [];
         $content = preg_replace_callback($entry, function ($match) use ($lines, &$found) {
-            $env_key = $match[2] ?? $match[1];
+            $env_key = isset($match[2]) ? $match[2] : $match[1];
             if (!isset($lines[$env_key])) {
                 return $match[0];
             }
@@ -378,6 +378,26 @@ final class DockerPHP
         return addcslashes((string) $val, "'");
     }
 
+    // Quotes what the ini parser would read as syntax or as a comment.
+    // Plain text and values the user quoted are left alone
+    private function ini_val($val)
+    {
+        $val = (string) $val;
+        // A keyword such as "on" among other words is a syntax error too
+        $words = '/\s.*\b(?:on|off|yes|no|true|false|none|null)\b|\b(?:on|off|yes|no|true|false|none|null)\b.*\s/is';
+        if (!preg_match('/[;#&|^!~()\[\]{}?="\'$\n]/', $val) && !preg_match($words, $val)
+            || preg_match('/^(?:"(?:[^"\\\\]++|\\\\.)*+"|\'[^\']*\')$/sD', $val)) {
+            return $val;
+        }
+
+        // Single quotes keep every byte, but cannot hold a ' or expand ${VAR}
+        if (false === strpos($val, "'") && !preg_match('/\$\{[^{}]+\}/', $val)) {
+            return "'$val'";
+        }
+
+        return '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $val) . '"';
+    }
+
     // Reads every setting, so only the commands that use them call it
     private function build_env_vars()
     {
@@ -421,22 +441,29 @@ final class DockerPHP
             foreach ($settings as $key => $val) {
                 $env_key = $this->env_key($key);
 
+                // ini evaluates an expression only when written out as is, not
+                // out of ${VAR}. A plain number stays changeable at runtime
+                $literal = ('error_reporting' === $key || 'intl.error_level' === $key) && isset($_ENV[$env_key])
+                    // a broken one would drop the whole generated ini
+                    && preg_match('/^(?![0-9]+$)(?<e> *(?:[~!] *)*+(?:E_[A-Z_]+|-?[0-9]+|\((?&e)\)) *(?:[&|^](?&e))?)$/D', $_ENV[$env_key]);
+
+                // Here "None" is a value, not an empty setting
+                $none = 'session.cookie_samesite' === $key && isset($_ENV[$env_key])
+                    && 'none' === strtolower($_ENV[$env_key]);
+
                 if (array_key_exists($key, $defaults)) {
                     $conf[] = "{$key} = {$defaults[$key]}";
-                } elseif ($this->$env_key === '' && is_null($val)) {
+                } elseif ($this->$env_key === '' && is_null($val) && !$none) {
                     $conf[] = ";{$key} = none";
-                } elseif ($dynamic) {
+                } elseif ($dynamic && !$literal) {
                     $conf[] = "{$key} = \${{$env_key}}";
                 } else {
                     if (array_key_exists($env_key, $_ENV)) {
                         $val = $this->clean_val($_ENV[$env_key]);
+                        $val = $none ? '"None"' : $val;
                     }
 
-                    if (strstr((string) $val, '=')) {
-                        $val = '"' . $val . '"';
-                    }
-
-                    $conf[] = "{$key} = {$val}";
+                    $conf[] = "{$key} = " . ($literal ? $val : $this->ini_val($val));
                 }
             }
         } else {

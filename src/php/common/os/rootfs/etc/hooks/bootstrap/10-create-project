@@ -32,7 +32,7 @@ install_deps() {
 }
 
 composer_exec() {
-    [ "$has_composer" -eq 1 ] && composer --no-interaction "$@"
+    [ "$has_composer" -eq 1 ] && with-env composer --no-interaction "$@"
 }
 
 composer_hook() {
@@ -86,7 +86,7 @@ download_and_extract() {
 
     if echo "$url" | grep -qE '\.zip$'; then
         filename="/tmp/${url##*/}"
-        tmp="/tmp/project-unpack-$(php -r 'echo uniqid();')"
+        tmp="/tmp/project-unpack-$(with-env php -r 'echo uniqid();')"
         mkdir -p "$tmp"
         CURL_OPTIONS="--insecure ${CURL_OPTIONS:-}" download "$url" -o "$filename" && unzip "$filename" -d "$tmp"
         [ "$(ls -1 "$tmp" | wc -l)" = "1" ] && tmp="$tmp/$(ls -1 "$tmp")"
