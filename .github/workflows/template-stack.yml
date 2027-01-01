@@ -11,9 +11,7 @@ name: Build Template Stack
 ################################################################################
 ################################################################################
 
-# One PHP variant, then the server images built on top of it after it is published.
-# GitHub allows four levels of reusable workflows (build-all > stack > php > common).
-# Do not nest any deeper.
+# GitHub allows four levels of reusable workflows, do not nest deeper
 
 on:
   workflow_call:
@@ -31,6 +29,10 @@ on:
         required: false
         type: string
         default: ""
+      apps:
+        required: false
+        type: string
+        default: ""
       php_versions:
         description: "JSON array of PHP versions to build"
         required: true
@@ -39,6 +41,10 @@ on:
         required: false
         type: boolean
         default: false
+      security:
+        required: false
+        type: string
+        default: ""
 
 ################################################################################
 ################################################################################
@@ -56,12 +62,14 @@ jobs:
     with:
       app_name: ${{ inputs.base }}
       tag_prefix: ${{ inputs.tag_prefix }}
+      apps: ${{ inputs.apps }}
       php_versions: ${{ inputs.php_versions }}
       force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}
 
   servers:
     name: ${{ matrix.app }}
-    if: ${{ inputs.servers != '[]' }}
+    if: ${{ !cancelled() && inputs.servers != '[]' && (needs.base.result == 'success' || (needs.base.result == 'skipped' && inputs.apps != '')) }}
     needs: base
     uses: ./.github/workflows/template-php.yml
     permissions:
@@ -77,5 +85,7 @@ jobs:
     with:
       app_name: ${{ matrix.app }}
       tag_prefix: ${{ inputs.tag_prefix }}
+      apps: ${{ inputs.apps }}
       php_versions: ${{ inputs.php_versions }}
       force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}

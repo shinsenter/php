@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -7,23 +7,16 @@
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
 
-# Helper functions of the build scripts and workflows, one section per purpose:
-# versions, remote content, downloads, IPE modules, published images, build plan, build context and hashes.
-# The functions only use each other at call time, so the order of the sections does not matter.
-
-# Where the build steps find the files that were downloaded once per run
 HELPER_CACHE_DIR="${HELPER_CACHE_DIR:-/tmp/helper_cache}"
 
 ################################################################################
 # Versions
 ################################################################################
 
-# True when $1 is less than or equal to $2
 verlte() {
     printf '%s\n' "$1" "$2" | sort -C -V
 }
 
-# True when $1 is less than $2
 verlt() {
     ! verlte "$2" "$1"
 }
@@ -36,8 +29,21 @@ is_active_version() {
 # Remote content
 ################################################################################
 
-# Fetch a URL and cache the answer for the rest of the day in /tmp/helper_cache.
-# TOKEN, when set, goes in as a bearer token. Other arguments go to curl.
+# Three attempts, 10s then 40s apart;
+# only the output of a successful one is printed
+retry() {
+    local out attempt
+    for attempt in 1 2 3; do
+        if out="$("$@")"; then
+            [ -z "$out" ] || printf '%s\n' "$out"
+            return 0
+        fi
+        [ -z "$out" ] || printf '%s\n' "$out" >&2
+        [ "$attempt" = 3 ] || sleep "$((attempt * attempt * ${RETRY_DELAY:-10}))"
+    done
+    return 1
+}
+
 fetch_with_cache() {
     local url="$1"
 
@@ -60,11 +66,11 @@ fetch_with_cache() {
         echo "Fetching $url" >&2
         content="$(
             if [ "$TOKEN" != "" ]; then
-                curl --retry 3 --retry-delay 5 -ksSLRJ $@ \
+                curl --retry 3 --retry-delay 5 -sSLRJ $@ \
                     --header "Authorization: Bearer $TOKEN" \
                     "$url"
             else
-                curl --retry 3 --retry-delay 5 -ksSLRJ $@ "$url"
+                curl --retry 3 --retry-delay 5 -sSLRJ $@ "$url"
             fi
         )"
 
@@ -78,14 +84,10 @@ fetch_with_cache() {
     fi
 }
 
-# GitHub API of a repository, with the token when there is one.
-# Usage: github_api <owner/repo>/<path>
 github_api() {
     TOKEN="$GITHUB_TOKEN" fetch_with_cache "https://api.github.com/repos/$1"
 }
 
-# Docker Hub API of a repository, with the credentials when there are some.
-# Usage: dockerhub_api <namespace/repo>/<path>
 dockerhub_api() {
     local auth=
     if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_PASSWORD" ]; then
@@ -94,8 +96,6 @@ dockerhub_api() {
     fetch_with_cache "https://registry.hub.docker.com/v2/repositories/$1" "$auth"
 }
 
-# Run a jq query on JSON and print the first lines. Fails when there is no result.
-# Usage: parse_json <json> [lines, default 1] [jq query, default .]
 parse_json() {
     local json="$1"
     local limit="${2:-1}"
@@ -109,32 +109,25 @@ parse_json() {
     echo "$result"
 }
 
-# Newest tag names of a GitHub repository
-# Usage: get_github_latest_tag <owner/repo> [lines, default 1]
 get_github_latest_tag() {
     parse_json "$(github_api "$1/tags?per_page=5&")" "${2:-1}" \
         '.[] | if type == "object" then (.name // empty) else empty end'
 }
 
-# Tag of the latest stable release (pre-releases are not included)
 get_github_latest_release() {
     local json
     json="$(github_api "$1/releases/latest")" || return 1
     parse_json "$json" 1 '.tag_name // empty'
 }
 
-# Digest of one exact tag on Docker Hub (e.g. library/php 8.5-fpm).
-# Not the "name=" search of the tags API, which matches substrings.
 get_dockerhub_tag_digest() {
     local json
     json="$(dockerhub_api "$1/tags/$2")" || return 1
-    # Old tags that are no longer updated have a null digest, the push time is stable for them
+    # Old tags have a null digest, the push time is stable
     parse_json "$json" 1 '.digest // .tag_last_pushed // empty'
 }
 
-# True only when Docker Hub answers 404 for the tag, from the cached answer of the lookup above.
-# Any other answer (an outage, a rate limit) is not "missing", so no build is skipped by mistake.
-# Usage: dockerhub_tag_missing <namespace/repo> <tag>
+# Only a 404 counts as missing, so an outage skips no build
 dockerhub_tag_missing() {
     local json
     json="$(dockerhub_api "$1/tags/$2" 2>/dev/null)" || return 1
@@ -142,23 +135,17 @@ dockerhub_tag_missing() {
     return 1
 }
 
-# Same as get_dockerhub_tag_digest, but a failed lookup returns a value that changes on every run,
-# so the image is rebuilt instead of being treated as up to date.
 get_dockerhub_tag_digest_or_now() {
     local digest
     digest="$(get_dockerhub_tag_digest "$@")" || true
     echo "${digest:-unknown-$(date +%s)}"
 }
 
-# Look a digest up only to fill the cache of this run (see the helper_cache artifact). A failed lookup is not an error.
-# Usage: cache_dockerhub_digest <namespace/repo> <tag>
 cache_dockerhub_digest() {
     get_dockerhub_tag_digest "$@" >/dev/null || true
 }
 
-# Nginx version number from https://nginx.org ("mainline" and "stable" are looked up, or a number).
-# "os" and empty are refused: Nginx is always built from source.
-# Usage: resolve_nginx_version <mainline|stable|number>
+# "os" and empty are refused: Nginx is always built from source
 resolve_nginx_version() {
     local want="$1" label page
     case "$want" in
@@ -174,9 +161,7 @@ resolve_nginx_version() {
         | head -n 1 | sed 's/^nginx-//; s/\.tar\.gz$//'
 }
 
-# Apache version number from https://httpd.apache.org ("stable" is looked up, a number passes).
-# "os" and empty are refused: Apache is always built from source.
-# Usage: resolve_apache_version <stable|number>
+# "os" and empty are refused: Apache is always built from source
 resolve_apache_version() {
     local want="$1" page
     case "$want" in
@@ -196,25 +181,15 @@ resolve_apache_version() {
 
 WPCLI_URL="${WPCLI_URL:-https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar}"
 
-# Each cache_* function puts its files in HELPER_CACHE_DIR once per run, so the image builds
-# do not download them again or call the GitHub API (60 requests per hour without a token).
-# A failed download is not fatal, except for cache_middleware_sources:
-# the build step downloads the file itself.
-
-# Download a file, fail on HTTP errors
-# Usage: download_file <url> <path>
 download_file() {
     curl --retry 3 --retry-delay 5 -fsSLo "$2" "$1"
 }
 
-# Download a file into the helper cache
-# Usage: cache_file <url> <file name>
 cache_file() {
     mkdir -p "$HELPER_CACHE_DIR"
     download_file "$1" "$HELPER_CACHE_DIR/$2"
 }
 
-# Sources of the latest brotli and curl, for src/php/common/patches/middleware-patch
 cache_middleware_sources() {
     local tag version
 
@@ -229,44 +204,40 @@ cache_middleware_sources() {
         "curl-$version.tar.xz" || return 1
 }
 
-# Nginx and ngx_brotli sources for src/php/with-nginx/nginx-build
 cache_nginx_source() {
     local version
     version="$(resolve_nginx_version "${NGINX_VERSION:-mainline}")"
     [ -n "$version" ] || return 0
     cache_file "https://nginx.org/download/nginx-$version.tar.gz" "nginx-$version.tar.gz" \
         || echo "Cannot cache Nginx $version" >&2
-    # ngx_brotli has no release: the latest commit is used, and it is not part of the fingerprint
-    cache_file "https://github.com/google/ngx_brotli/archive/HEAD.tar.gz" "ngx_brotli.tar.gz" \
+    # Same commit as in src/php/with-nginx/nginx-build
+    cache_file "https://github.com/google/ngx_brotli/archive/53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1.tar.gz" "ngx_brotli.tar.gz" \
         || echo "Cannot cache ngx_brotli" >&2
 }
 
-# Apache source for src/php/with-apache/apache-build
 cache_apache_source() {
     local version
     version="$(resolve_apache_version "${APACHE_VERSION:-stable}")"
     [ -n "$version" ] || return 0
-    # Only the latest release stays on the mirror, older ones move to the archive
     cache_file "https://dlcdn.apache.org/httpd/httpd-$version.tar.gz" "httpd-$version.tar.gz" \
         || cache_file "https://archive.apache.org/dist/httpd/httpd-$version.tar.gz" "httpd-$version.tar.gz" \
         || echo "Cannot cache Apache $version" >&2
+    cache_file "https://downloads.apache.org/httpd/httpd-$version.tar.gz.sha256" "httpd-$version.tar.gz.sha256" \
+        || echo "Cannot cache the Apache $version checksum" >&2
 }
 
-# s6-overlay archives for src/php/common/os-s6-overlay.dockerfile.
-# The file name is s6-<version>-<name on GitHub>.
 cache_s6_sources() {
-    local version="${S6_VERSION:-}" name
+    local version="${S6_VERSION:-}" name url
     case "$version" in ""|latest) version="$(get_github_latest_tag "just-containers/s6-overlay" 1)" ;; esac
     [ -n "$version" ] || return 0
     for name in s6-overlay-noarch syslogd-overlay-noarch \
         s6-overlay-x86_64 s6-overlay-aarch64 s6-overlay-arm s6-overlay-i686 s6-overlay-s390x; do
-        cache_file "https://github.com/just-containers/s6-overlay/releases/download/$version/$name.tar.xz" \
-            "s6-$version-$name.tar.xz" || echo "Cannot cache $name $version" >&2
+        url="https://github.com/just-containers/s6-overlay/releases/download/$version/$name.tar.xz"
+        cache_file "$url" "s6-$version-$name.tar.xz" || echo "Cannot cache $name $version" >&2
+        cache_file "$url.sha256" "s6-$version-$name.tar.xz.sha256" || echo "Cannot cache $name $version checksum" >&2
     done
 }
 
-# WP-CLI for src/webapps/wordpress/wordpress.dockerfile.
-# The file is checked against the checksum that WP-CLI publishes.
 cache_wpcli_source() {
     local file="$HELPER_CACHE_DIR/wp-cli.phar" expected actual
     expected="$(fetch_with_cache "$WPCLI_URL.sha512" | awk '{print $1}')"
@@ -279,9 +250,6 @@ cache_wpcli_source() {
     echo "Cannot cache wp-cli.phar" >&2
 }
 
-# Everything the prepare job of build-all.yml looks up once, so the image builds find it in the cache:
-# latest versions, source archives and the digests of the official images.
-# Usage: cache_run_inputs <php versions...>
 cache_run_inputs() {
     local distro version variant
 
@@ -295,7 +263,6 @@ cache_run_inputs() {
     cache_nginx_source
     cache_s6_sources
     cache_wpcli_source
-    # The list of modules that IPE does not support, read by build/config.sh in every job
     get_ipe_unsupported "${1:-8.5}" >/dev/null || true
 
     for distro in debian alpine; do
@@ -304,7 +271,6 @@ cache_run_inputs() {
         for version; do
             for variant in cli fpm zts; do
                 cache_dockerhub_digest "library/php" "${version}-${variant}${distro:+-$distro}"
-                # Temporary, with the rule in build/config.sh: zts of PHP 8.6 builds on the rc image
                 [ "$variant$version" = "zts8.6" ] && cache_dockerhub_digest "library/php" "${version}-rc-${variant}${distro:+-$distro}"
                 if [ "$variant" = "zts" ] && verlte "8.2" "$version"; then
                     cache_dockerhub_digest "dunglas/frankenphp" "1-php${version}${distro:+-$distro}"
@@ -315,9 +281,6 @@ cache_run_inputs() {
     cache_dockerhub_digest "library/ubuntu" latest
 }
 
-# Digests of the server images that were just published, for the app builds (job server-cache of build-all.yml).
-# laravel is not listed: it is built after that job, its digest is fetched later.
-# Usage: cache_server_digests <tag prefix> <php versions...>
 cache_server_digests() {
     local tag_prefix="$1" distro version base
     shift
@@ -335,13 +298,8 @@ cache_server_digests() {
 }
 
 ################################################################################
-# PHP extensions that docker-php-extension-installer (IPE) supports
 ################################################################################
 
-# Modules that the IPE supported-extensions file (on stdin) does not list for a PHP version.
-# One module per line, with the PHP versions it supports.
-# It prints nothing when no module lists the version (a version not tested yet, or a changed layout).
-# Usage: parse_ipe_unsupported <php version> < supported-extensions
 parse_ipe_unsupported() {
     awk -v v="${1%-rc}" '
         /^#/ || NF < 2 { next }
@@ -353,29 +311,23 @@ parse_ipe_unsupported() {
         END { if (ok > 0) printf "%s", miss }'
 }
 
-# The same, from the file of the latest release. The download is cached for 2 hours.
-# A failed download prints nothing, so no module is skipped.
-# Usage: get_ipe_unsupported <php version>
 get_ipe_unsupported() {
     local data="$HELPER_CACHE_DIR/ipe-supported-extensions"
 
     if [ -z "$(find "$data" -size +0 -mmin -120 2>/dev/null)" ]; then
         mkdir -p "$HELPER_CACHE_DIR"
-        # Download to a temporary file first: parallel runs (build/check-updates.sh) must not read a half written file
+        # Temporary file first: parallel runs must not read a half written one
         download_file "https://raw.githubusercontent.com/mlocati/docker-php-extension-installer/master/data/supported-extensions" \
-            "$data.$$" 2>/dev/null && mv -f "$data.$$" "$data" || { rm -f "$data.$$"; return 0; }
+            "$data.$$" 2>/dev/null && [ -s "$data.$$" ] && mv -f "$data.$$" "$data" || { rm -f "$data.$$"; return 1; }
     fi
     parse_ipe_unsupported "$1" < "$data"
 }
 
-# The modules of src/php/common/php-extensions.dockerfile that IPE does not support on a PHP version.
-# Only these go to the build, so a README change about other modules does not rebuild any image.
-# Usage: get_php_skip_modules <php version>
 get_php_skip_modules() {
     local unsupported module
-    unsupported="$(get_ipe_unsupported "$1")"
+    unsupported="$(get_ipe_unsupported "$1")" || return 1
     [ -n "$unsupported" ] || return 0
-    for module in $(sed -n '/^modules=(/,/^)/p' "$BASE_DIR/src/php/common/php-extensions.dockerfile" \
+    for module in $(sed -n '/^modules=(/,/^)/p' "$BASE_DIR/src/php/common/php/php-extensions.dockerfile" \
         | grep -E '^ +[a-z_0-9]+$' | tr -d ' '); do
         case "
 $unsupported
@@ -391,25 +343,19 @@ $module
 # Published images
 ################################################################################
 
-# Manifest of a published image as JSON (empty if there is none).
-# It reads the manifest only, no layer is pulled.
 image_manifest() {
     docker buildx imagetools inspect --raw "$1" 2>/dev/null
 }
 
-# Fingerprint stored in the index manifest of a published image (empty if none)
 get_image_fingerprint() {
     image_manifest "$1" \
         | jq -r '.annotations["org.shinsenter.build.fingerprint"] // empty' 2>/dev/null
 }
 
-# Compressed size in bytes of an image manifest: config plus layers (reads JSON on stdin)
 manifest_size() {
     jq -r '[.config.size // 0] + [.layers[]?.size] | add // empty' 2>/dev/null
 }
 
-# Compressed size of one platform of a published image (empty if it is not published)
-# Usage: get_image_size <image:tag> [arch, default amd64]
 get_image_size() {
     local image="$1" arch="${2:-amd64}" digest
     digest="$(image_manifest "$image" \
@@ -419,13 +365,22 @@ get_image_size() {
 }
 
 ################################################################################
+# Targets of the security rebuild
+################################################################################
+
+# Entries are <app>:<os>:<version>, with an optional =<key>. Images without
+# a PHP version use "-"
+is_security_target() {
+    local target="$2:${3:-debian}:${4:--}"
+    case " $1 " in *" $target "* | *" $target="*) return 0 ;; esac
+    return 1
+}
+
+################################################################################
 # Build plan for the workflows
 ################################################################################
 
-# JSON matrix of the platform builds, one entry per platform of a comma list.
-# amd64 and 386 build on x64, arm64 on arm.
-# 32-bit ARM runs under QEMU, and so do ppc64le and s390x (base-os and base-s6 only).
-# Usage: plan_matrix <platforms>
+# amd64 and 386 build on x64, arm on arm, the rest under QEMU
 plan_matrix() {
     jq -cn --arg platforms "$1" '
         $platforms | split(",") | map(select(. != "")) | map({
@@ -436,9 +391,6 @@ plan_matrix() {
         })'
 }
 
-# The skip flag and the platform matrix of a build, as outputs for the build job (see template-common.yml).
-# Without any platform nothing is built, and the matrix keeps one dummy entry so the job list stays valid.
-# Usage: build_plan <platforms> <skip build, 0 or 1>
 build_plan() {
     local matrix skip="${2:-0}"
 
@@ -451,9 +403,6 @@ build_plan() {
     echo "matrix=$matrix"
 }
 
-# Print a variable for the shell, or add it to the GitHub Actions environment.
-# In a workflow it also goes to BUILD_ENV_FILE, for the jobs that run after this one (see template-common.yml).
-# Usage: github_env <name> <value...>
 github_env() {
     local name="$1"; shift
     if [ -t 1 ] || [ -z "$GITHUB_ENV" ]; then
@@ -470,27 +419,20 @@ github_env() {
 # Build context and hashes
 ################################################################################
 
-# Folder with the security backports of a PHP version (empty when there is none)
 find_backport_dir() {
     [ -n "$1" ] && [ -d "$BASE_DIR/src/php-backports/php$1" ] && echo "$BASE_DIR/src/php-backports/php$1"
     return 0
 }
 
-# Files that config.sh adds to the build context.
-# The build jobs of each platform run this again, because they start from a clean checkout.
-# Usage: prepare_build_context <dockerfile> <context> <php-version>
 prepare_build_context() {
     local dockerfile="$1" context="$2" php_version="$3" backports
 
     [ ! -d "$context/rootfs" ] && mkdir -p "$context/rootfs"
-    # Mounted by common/os-common.dockerfile, it is empty unless the workflow fills it
     mkdir -p "$context/helper_cache"
-    [ ! -e "$context/meta.dockerfile" ] && \
+    [ "$context" -ef "$BASE_DIR/src/php" ] || \
         cp -pf "$BASE_DIR/src/php/meta.dockerfile" "$context/meta.dockerfile"
 
-    # Security backports for end-of-life PHP versions (see src/php/common/php-backports.dockerfile).
-    # The folder is always there, it is empty for the versions without backports.
-    if [ "$dockerfile" = "$BASE_DIR/src/php/base-php.dockerfile" ] && [ "$CHECK_ONLY" != "1" ]; then
+    if [ "$dockerfile" = "$BASE_DIR/src/php/base-php/base-php.dockerfile" ] && [ "$CHECK_ONLY" != "1" ]; then
         backports="$(find_backport_dir "$php_version")"
         rm -rf "$context/php-backports"
         mkdir -p "$context/php-backports"
@@ -499,29 +441,42 @@ prepare_build_context() {
     return 0
 }
 
-# Hash each file listed on stdin, in a stable order
 hash_files() {
     sort -dbfi | xargs -r shasum 2>/dev/null
 }
 
-# Hash of the files that go into one image (first 10 characters).
-# - The Dockerfile fragments in sub folders count: INCLUDE pulls them into the build.
-# - The top level Dockerfiles do not: the image hashes its own Dockerfile apart, the others are other images.
-# - The folder of another server (with-*) does not count, only the folder named like the Dockerfile.
-# - Markdown, hidden files and the backports (hashed apart) do not count.
-# Usage: get_context_hash <context-folder> <dockerfile>
+# A chmod alone changes the image too
+hash_files_and_modes() {
+    local file
+    sort -dbfi | while IFS= read -r file; do
+        [ -x "$file" ] && echo "+x $file"
+        shasum "$file" 2>/dev/null
+    done
+}
+
+# INCLUDEd fragments and file modes count,
+# other images' Dockerfiles and Markdown do not
 get_context_hash() {
-    local context="$1" own
+    local context="$1" own folder fragment name unused="-"
     own="$(basename "${2%.dockerfile}")"
-    find "$context" -type f ! -name '.*' ! -name '*.md' \
+    for folder in "$context"/*/; do
+        folder="${folder%/}"
+        unused="$unused"$'\n'"$folder/${folder##*/}.dockerfile"
+    done
+    if [ "${own#with-}" = "$own" ] && grep -q '^INCLUDE \./common/' "$2" 2>/dev/null; then
+        for fragment in "$context"/common/*/*.dockerfile; do
+            name="${fragment#"$context"/}"
+            grep -qE "^INCLUDE \./${name%.dockerfile}(\.dockerfile)?$" "$2" \
+                || unused="$unused"$'\n'"$fragment"
+        done
+    fi
+    find "$context" -type f ! -name .DS_Store ! -name '*.md' \
         ! -path '*/php-backports/*' \
         ! \( -path "$context/*.dockerfile" ! -path "$context/*/*" ! -name 'meta.dockerfile' \) \
         ! \( -path "$context/with-*/*" ! -path "$context/$own/*" \) \
-        | hash_files | shasum | head -c10
+        | grep -vxF -e "$unused" | hash_files_and_modes | shasum | head -c10
 }
 
-# One hash line per file of each folder or file given (hidden files and Markdown are left out)
-# Usage: path_hash [path...]
 path_hash() {
     if [ "$#" -eq 0 ]; then
         echo -n "" | shasum
@@ -540,9 +495,3 @@ path_hash() {
         fi
     done
 }
-
-# Examples
-# get_github_latest_tag     "just-containers/s6-overlay"
-# get_github_latest_release "google/brotli"
-# get_dockerhub_tag_digest  "library/php" "8.5-fpm"
-# path_hash ./.github/workflows/template-*

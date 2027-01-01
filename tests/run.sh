@@ -6,15 +6,7 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# Offline tests (no Docker, no build). Exit code is non-zero when any fails.
-#   tests/run.sh                 run all
-#   tests/run.sh versions        run one: lint, versions, backports, config, scaling, ssh, defaults,
-#                                size, fingerprint, helpers, updates
-# Other scripts source this file to reuse the check helpers; the tests run only
-# when it is executed directly.
-#
-# Counters start at zero in every test; `finish` prints the summary and returns non-zero
-# when a check failed.
+# Offline tests, no Docker: tests/run.sh [test name...]
 
 BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NAME="$(basename "$0")"
@@ -26,7 +18,7 @@ fail() {
     echo "FAIL: $*" >&2
 }
 
-# Check "<description>" <command...>: passes when the command succeeds
+# check "<description>" <command...>
 check() {
     local description="$1"
     shift
@@ -37,7 +29,7 @@ check() {
     fi
 }
 
-# check_not "<description>" <command...>: passes when the command fails
+# check_not "<description>" <command...>
 check_not() {
     local description="$1"
     shift
@@ -66,13 +58,12 @@ check_re() {
     fi
 }
 
-# Has "<description>" <file> <text>: passes when the file contains the text (fixed string)
+# has "<description>" <file> <text>
 has() { check "$1" grep -qF -- "$3" "$2"; }
 
-# Lacks "<description>" <file> <text>: passes when the file does not contain the text
+# lacks "<description>" <file> <text>
 lacks() { check_not "$1" grep -qF -- "$3" "$2"; }
 
-# join_lines: the lines of stdin on one line, separated by spaces
 join_lines() { tr '\n' ' ' | sed 's/ $//'; }
 
 finish() {
@@ -80,8 +71,6 @@ finish() {
     [ "$FAILED" -eq 0 ]
 }
 
-# lint: syntax check of every tracked shell script,
-# and the no-tabs rule for the scripts of this project.
 test_lint() {
     cd "$BASE_DIR" || exit 1
 
@@ -98,103 +87,32 @@ test_lint() {
         esac
     done < <(git ls-files -z)
 
+    # Scripts are bash. These run with sh: before bash is installed on Alpine
+    # (pkg-add and what it calls), as `sh <file>` from a Dockerfile,
+    # or in the dockerfile-x build stage
+    local sh_allowed=" .dockerfile-x/patches/bump-go-deps.sh .dockerfile-x/patches/bump-yarn-deps.sh
+        src/php/common/os/patches/distro-patch src/php/common/os/patches/middleware-patch
+        src/php/with-apache/apache-build src/php/with-nginx/nginx-build
+        src/php/common/os/rootfs/usr/local/utils/pkg-add src/php/common/os/rootfs/usr/local/utils/has-cmd
+        src/php/common/os/rootfs/usr/local/utils/debug-echo src/php/common/os/rootfs/usr/local/utils/is-debug
+        src/php/common/os/rootfs/usr/local/utils/is-true "
+    local sh_files="" file
+    while IFS= read -r file; do
+        [ -f "$file" ] && head -n 1 "$file" 2>/dev/null | grep -qE '^#!.*[/ ]sh( |$)' || continue
+        [[ "$sh_allowed" == *[[:space:]]"$file"[[:space:]]* ]] || sh_files="$sh_files $file"
+    done < <(git ls-files | grep -v '^\.dockerfile-x/upstream')
+    check_eq "sh scripts outside the allowed list" "" "${sh_files# }"
+
     check_eq "files with a tab character" "" \
         "$(grep -l "$(printf '\t')" tests/*.sh tests/tools/*.sh build/*.sh)"
 
-    finish
-}
-
-# versions: build/versions.sh and the version helpers of build/helpers.sh
-test_versions() {
-    source "$BASE_DIR/build/helpers.sh"
-    source "$BASE_DIR/build/versions.sh"
-    local newest="${MAINTAINED_PHP_VERSIONS[0]}" oldest_maintained="${MAINTAINED_PHP_VERSIONS[${#MAINTAINED_PHP_VERSIONS[@]} - 1]}"
-
-    # Lists
-    check "maintained list is not empty" [ "${#MAINTAINED_PHP_VERSIONS[@]}" -gt 0 ]
-    check "outdated list is not empty" [ "${#OUTDATED_PHP_VERSIONS[@]}" -gt 0 ]
-    check_eq "ALL_PHP_VERSIONS size" \
-        "$((${#MAINTAINED_PHP_VERSIONS[@]} + ${#OUTDATED_PHP_VERSIONS[@]}))" "${#ALL_PHP_VERSIONS[@]}"
-    check_eq "duplicated versions" "" "$(printf '%s\n' "${ALL_PHP_VERSIONS[@]}" | sort | uniq -d)"
-    for version in "${OUTDATED_PHP_VERSIONS[@]}"; do
-        check "$version is outdated" is_outdated_php "$version"
-        check "$version is older than $oldest_maintained" verlt "$version" "$oldest_maintained"
-    done
-    for version in "${MAINTAINED_PHP_VERSIONS[@]}"; do
-        check_not "$version is not outdated" is_outdated_php "$version"
-    done
-    check_not "unknown version is not outdated" is_outdated_php "9.9"
-
-    # select_php_versions: outdated first, unknown versions fail
-    check_eq "select: all versions" "${#ALL_PHP_VERSIONS[@]}" "$(select_php_versions '' | wc -l | tr -d ' ')"
-    check_eq "select: outdated before maintained" "${OUTDATED_PHP_VERSIONS[0]} $newest" \
-        "$(select_php_versions "$newest ${OUTDATED_PHP_VERSIONS[0]}" | join_lines)"
-    check_eq "select: commas and duplicates" "$newest" "$(select_php_versions "$newest,$newest" | join_lines)"
-    check_not "select: unknown version" select_php_versions 9.9
-
-    # Alpine images start at PHP 7.1
-    for version in 5.6 7.0; do check_not "no alpine $version" has_alpine_php "$version"; done
-    for version in 7.1 7.4 "$newest"; do check "alpine $version" has_alpine_php "$version"; done
-
-    # Version compare
-    for pair in "7.4 8.0" "7.9 7.10" "8.0 8.0"; do check "verlte $pair" verlte $pair; done
-    for pair in "7.4 8.0" "7.9 7.10"; do check "verlt $pair" verlt $pair; done
-    check_not "verlte 8.1 8.0" verlte 8.1 8.0
-    check_not "verlt 8.0 8.0" verlt 8.0 8.0
-    check "active 8.3" is_active_version 8.3
-    for version in 8.2 7.4; do check_not "active $version" is_active_version "$version"; done
-
-    # Nginx and Apache keywords, with a stub of the download page (no network)
-    fetch_with_cache() {
-        echo '<h4>Mainline version</h4><a href="/download/nginx-1.31.8.tar.gz">x</a><h4>Stable version</h4><a href="/download/nginx-1.30.6.tar.gz">x</a><h4>Legacy versions</h4><a href="/download/nginx-1.28.3.tar.gz">'
-    }
-    check_eq "nginx mainline" "1.31.8" "$(resolve_nginx_version mainline)"
-    check_eq "nginx stable" "1.30.6" "$(resolve_nginx_version stable)"
-    check_eq "nginx '1.29.0' passes through" 1.29.0 "$(resolve_nginx_version 1.29.0)"
-    fetch_with_cache() { echo '<h1>Apache HTTP Server 2.4.71</h1><a href="https://dlcdn.apache.org/httpd/httpd-2.4.71.tar.gz">x</a><a href="x/httpd-2.4.71.tar.bz2">'; }
-    check_eq "apache stable" "2.4.71" "$(resolve_apache_version stable)"
-    check_eq "apache '2.4.60' passes through" 2.4.60 "$(resolve_apache_version 2.4.60)"
-    unset -f fetch_with_cache
-
-    # Helper cache downloads, with stubs (no network)
-    local cache_dir file
-    cache_dir="$(mktemp -d)"
-    HELPER_CACHE_DIR="$cache_dir"
-    resolve_nginx_version() { echo 1.31.8; }
-    resolve_apache_version() { echo 2.4.71; }
-    get_github_latest_tag() { echo v3.2.1.0; }
-    download_file() { echo "$1" >"$2"; }
-    fetch_with_cache() { echo "bad  wp-cli.phar"; }
-
-    cache_nginx_source 2>/dev/null; cache_apache_source 2>/dev/null; cache_s6_sources 2>/dev/null
-    for file in nginx-1.31.8.tar.gz ngx_brotli.tar.gz httpd-2.4.71.tar.gz \
-        s6-v3.2.1.0-s6-overlay-noarch.tar.xz s6-v3.2.1.0-syslogd-overlay-noarch.tar.xz \
-        s6-v3.2.1.0-s6-overlay-x86_64.tar.xz s6-v3.2.1.0-s6-overlay-aarch64.tar.xz; do
-        check "cache: $file" [ -f "$cache_dir/$file" ]
-    done
-    cache_wpcli_source 2>/dev/null
-    check_not "cache: wp-cli with a wrong checksum is removed" [ -f "$cache_dir/wp-cli.phar" ]
-    download_file() { echo "phar" >"$2"; }
-    fetch_with_cache() { echo "$(echo phar | shasum -a 512 | awk '{print $1}')  wp-cli.phar"; }
-    cache_wpcli_source 2>/dev/null
-    check "cache: wp-cli with a matching checksum is kept" [ -f "$cache_dir/wp-cli.phar" ]
-    rm -rf "$cache_dir"
-    unset -f fetch_with_cache download_file get_github_latest_tag resolve_nginx_version resolve_apache_version
-
-    # Both servers are always built from source: "os" and an empty value are refused, a number passes
-    for server in nginx apache; do
-        resolve() { bash -c 'source "$1/build/helpers.sh"; resolve_"$2"_version "$3"' _ "$BASE_DIR" "$server" "$1"; }
-        check_not "versions: $server refuses os" resolve os
-        check_not "versions: $server refuses an empty value" resolve ""
-        check_eq "versions: $server keeps a number" "2.4.1" "$(resolve 2.4.1)"
-    done
-    unset -f resolve
+    # Docker Hub cuts a longer description
+    check_eq "READMEs over the Docker Hub limit of 25000 bytes" "" \
+        "$(find README.md src -name README.md -size +25000c)"
 
     finish
 }
 
-# backports: rules for src/php-backports/ (see openspec/specs/backports/spec.md).
-# It does not apply the patches: that needs the source tree of that PHP version.
 test_backports() {
     source "$BASE_DIR/build/versions.sh"
 
@@ -225,7 +143,6 @@ test_backports() {
             check_not "$rel: touches NEWS" grep -q '^diff .* [ab]/NEWS' "$file"
             check_not "$rel: touches a .phpt test" grep -q '^diff .*\.phpt' "$file"
 
-            # Security fixes (order 90) start with Backport-Fix lines
             case "$name" in
                 ????????-90-*)
                     check "$rel: starts with Backport-Fix:" \
@@ -243,8 +160,6 @@ test_backports() {
     finish
 }
 
-# config: build/config.sh paths that finish before any network call.
-# Alpine images that do not exist for old PHP versions are skipped.
 test_config() {
     config_value() {
         BUILD_TAG_PREFIX=local- "$BASE_DIR/build/config.sh" "$@" 2>/dev/null
@@ -261,18 +176,34 @@ test_config() {
             "$(grep '^BUILD_TAG=' <<<"$output")"
     done
 
-    # An app on top of another app starts at the minimum PHP of its base: below it the base is never rebuilt
-    for case in app-invoiceshelf:8.2:1 app-invoiceshelf:8.3:0 app-sulu:8.3:1 app-sulu:8.4:0; do
+    for case in app-invoiceshelf:8.3:1 app-invoiceshelf:8.4:0 app-sulu:8.1:1 app-sulu:8.2:0; do
         IFS=: read -r app version want <<<"$case"
         check_eq "$app $version: SKIP_BUILD" "SKIP_BUILD='$want'" \
             "$(config_value '' "$app" "$version" | grep '^SKIP_BUILD=')"
     done
 
-    # The s6-overlay archive follows the platform, not uname.
-    # An arm64 builder reports aarch64 for arm/v7.
+    local stub fingerprint
+    stub="$(mktemp -d)"
+    plan_of() { PATH="$stub:$PATH" config_value '' base-os '' | grep -v '^BUILD_DATE='; }
+    fingerprint="$(SECURITY_TARGETS= config_value '' base-os '' | sed -n "s/^BUILD_FINGERPRINT='\(.*\)'$/\1/p")"
+    printf '#!/bin/sh\necho %s\n' "'{\"annotations\":{\"org.shinsenter.build.fingerprint\":\"$fingerprint\"}}'" >"$stub/docker"
+    chmod +x "$stub/docker"
+    output="$(unset SECURITY_TARGETS; plan_of)"
+    check "security: an up to date image is skipped" grep -qx "SKIP_BUILD='1'" <<<"$output"
+    check_eq "security: an empty list keeps the plan" "$output" "$(SECURITY_TARGETS= plan_of)"
+    check_eq "security: another target keeps the plan" "$output" "$(SECURITY_TARGETS='cli:debian:8.4=ab' plan_of)"
+    check "security: a listed target is rebuilt" \
+        grep -qx "SKIP_BUILD='0'" <<<"$(SECURITY_TARGETS='base-os:debian:-=ab' plan_of)"
+    rm -rf "$stub"
+
+    # No prefix: only released images get archive tags
+    fp() { BUILD_TAG_PREFIX= "$BASE_DIR/build/config.sh" '' cli 8.5 2>/dev/null | grep '^BUILD_FINGERPRINT='; }
+    check_eq "the dated archive tags stay out of the fingerprint" \
+        "$(ARCHIVES_REPO= fp)" "$(ARCHIVES_REPO=example/archives fp)"
+
     local snippet
     snippet="$(sed -n '/# Detect the target architecture/,/^    untar() {/p' \
-        "$BASE_DIR/src/php/common/os-s6-overlay.dockerfile" | sed '$d')"
+        "$BASE_DIR/src/php/common/os/os-s6-overlay.dockerfile" | sed '$d')"
     s6_arch() { (TARGETARCH="$1" TARGETVARIANT="$2" machine="$3"; uname() { echo "$machine"; }; eval "$snippet"; echo "$S6_ARCH"); }
     check_eq "s6 arch arm/v7 on an arm64 builder" arm "$(s6_arch arm v7 aarch64)"
     check_eq "s6 arch arm/v6" armhf "$(s6_arch arm v6 aarch64)"
@@ -282,119 +213,25 @@ test_config() {
     finish
 }
 
-# scaling: files that make the images work behind Kubernetes, load balancers and Traefik.
-# Most checks look for a setting in a config file, and guard the contract (ports, paths, defaults).
-test_scaling() {
-    cd "$BASE_DIR" || exit 1
-    local nginx=src/php/with-nginx apache=src/php/with-apache f8p=src/php/with-f8p rr=src/php/with-roadrunner common=src/php/common
-    local image config hook name value
-
-    # Health endpoints
-    has "nginx: health server on HEALTH_PORT" "$nginx/rootfs/etc/hooks/server/init-nginx" 'listen ${HEALTH_PORT};'
-    has "nginx: /healthz" "$nginx/rootfs/etc/hooks/server/init-nginx" 'location = /healthz'
-    has "nginx: /readyz uses the FPM ping path" "$nginx/rootfs/etc/hooks/server/init-nginx" '${PING_PATH}'
-    check_not "nginx: no health paths on the main port" grep -q 'healthz\|readyz' "$nginx/rootfs/etc/nginx/custom.d/01-common.conf"
-    has "apache: health vhost on HEALTH_PORT" "$apache/rootfs/etc/apache2/sites-enabled/01-health.conf" 'VirtualHost *:${HEALTH_PORT}'
-    has "apache: /healthz" "$apache/rootfs/etc/apache2/sites-enabled/01-health.conf" 'healthz'
-    has "apache: /readyz" "$apache/rootfs/etc/apache2/sites-enabled/01-health.conf" '"/readyz"'
-    has "frankenphp: health site on its own port" "$f8p/rootfs/etc/caddy/Caddyfile" 'http://:{$HEALTH_PORT:2020}'
-    has "roadrunner: status plugin" "$rr/roadrunner-config.dockerfile" 'status.address=0.0.0.0:${HEALTH_PORT:-2020}'
-    check "health port: every image sets HEALTH_PORT 2020" test "$(grep -l "HEALTH_PORT *'2020'" src/php/with-*/*-config.dockerfile | wc -l | tr -d ' ')" = 4
-    for image in nginx apache f8p roadrunner; do
-        check_not "$image: health port is not exposed" grep -qE '^EXPOSE (2020|2114)$' "src/php/with-$image.dockerfile"
-        # No active HEALTHCHECK, only a commented example that reads HEALTH_CHECK_URL
-        check_not "$image: no active HEALTHCHECK" grep -q '^HEALTHCHECK' "src/php/with-$image.dockerfile"
-        check "$image: HEALTHCHECK example" grep -q '^# *CMD with-env sh -c .curl -sf "$HEALTH_CHECK_URL"' "src/php/with-$image.dockerfile"
-    done
-    for config in "$nginx/nginx-config" "$apache/apache-config" "$f8p/f8p-config" "$rr/roadrunner-config"; do
-        has "$config: HEALTH_CHECK_URL" "$config.dockerfile" 'HEALTH_CHECK_URL'
-    done
-    has "compose: healthcheck reads HEALTH_CHECK_URL" tests/docker-compose.scaling.yml 'HEALTH_CHECK_URL'
-
-    # Reverse proxies: HTTPS from X-Forwarded-Proto, and no proxy is trusted by default
-    has "nginx: HTTPS from X-Forwarded-Proto" "$nginx/rootfs/etc/nginx/custom.d/00-proxy-proto.conf" 'x_forwarded_proto'
-    has "nginx: php location passes HTTPS" "$nginx/rootfs/etc/nginx/custom.d/01-common.conf" 'fastcgi_param HTTPS'
-    has "apache: HTTPS from X-Forwarded-Proto" "$apache/rootfs/etc/apache2/apache2.conf" 'X-Forwarded-Proto'
-    check_not "nginx: no proxy is trusted by default" grep -qE '^[[:space:]]*set_real_ip_from' "$nginx/rootfs/etc/nginx/nginx.conf"
-    check_not "apache: no proxy is trusted by default" grep -qE '^[[:space:]]*RemoteIPTrustedProxy' "$apache/rootfs/etc/apache2/apache2.conf"
-    check_not "roadrunner: private ranges are not trusted by default" grep -q '10.0.0.0/8' "$rr/rootfs/etc/hooks/server/init-roadrunner"
-    has "frankenphp: trusted proxies come from TRUSTED_PROXIES only" "$f8p/rootfs/etc/caddy/Caddyfile" 'trusted_proxies static {$CADDY_TRUSTED_PROXIES}'
-    has "nginx: proxies.d is included" "$nginx/rootfs/etc/nginx/nginx.conf" 'proxies.d/*.conf'
-
-    # Stop signals and the shutdown delay
-    has "nginx: graceful stop signal" "$nginx/nginx-config.dockerfile" 'down-signal SIGQUIT'
-    has "apache: graceful stop signal" "$apache/apache-config.dockerfile" 'down-signal SIGWINCH'
-    has "apache: the OS package is removed after the source build (#479)" "$apache/apache-install.dockerfile" 'keep-libs'
-    lacks "apache: no fallback to the OS package" "$apache/apache-install.dockerfile" 'APACHE_VERSION=os'
-    has "php-fpm: graceful stop signal" "$common/php-extensions.dockerfile" 'down-signal SIGQUIT'
-    for config in with-nginx/nginx-config with-apache/apache-config with-f8p/f8p-config with-roadrunner/roadrunner-config; do
-        has "$config: shutdown-delay dependency" "src/php/$config.dockerfile" 's6-service shutdown-delay requires'
-    done
-    for image in nginx apache f8p roadrunner; do
-        has "$image: includes web-shutdown-delay" "src/php/with-$image.dockerfile" 'INCLUDE ./common/web-shutdown-delay'
-    done
-    check "shutdown delay hook is executable" test -x "$common/rootfs/etc/hooks/s6-exit-shutdown-delay/00-delay"
-    has "shutdown delay default" "$common/web-shutdown-delay.dockerfile" "SHUTDOWN_DELAY '0'"
-    # The stop timeout must stay below the 30 s that Kubernetes waits by default
-    for name in S6_KILL_GRACETIME S6_SERVICES_GRACETIME; do
-        value="$(sed -n "s/.*env-default $name \([0-9]*\).*/\1/p" "$common/os-s6-overlay.dockerfile")"
-        check "$name is between 10000 and 29000 (got '$value')" test "${value:-0}" -ge 10000 -a "${value:-0}" -le 29000
-    done
-
-    # Traefik: keep-alive stays above the 90 s that Traefik keeps its idle backend connections
-    value="$(sed -n "s/^env-default NGINX_KEEPALIVE_TIMEOUT '\([0-9]*\)'.*/\1/p" "$nginx/nginx-config.dockerfile")"
-    check "nginx: keep-alive default is above 90 s" test "${value:-0}" -gt 90
-    value="$(sed -n "s/^env-default APACHE_KEEPALIVE_TIMEOUT '\([0-9]*\)'.*/\1/p" "$apache/apache-config.dockerfile")"
-    check "apache: keep-alive default is above 90 s" test "${value:-0}" -gt 90
-    # Traefik labels: web servers opt in, the admin tools opt out
-    for image in src/php/with-nginx.dockerfile src/php/with-apache.dockerfile; do
-        check "label: $image traefik.enable=true" grep -q '^LABEL traefik.enable=true' "$image"
-    done
-    for image in src/webapps/phpmyadmin/phpmyadmin.dockerfile src/webapps/coolify/coolify.dockerfile; do
-        check "label: $image traefik.enable=false" grep -q '^LABEL traefik.enable=false' "$image"
-    done
-
-    # trusted-proxies: one expansion shared by the four servers, so "private" works everywhere
-    local tp="$common/rootfs/usr/local/utils/trusted-proxies" stub
-    stub="$(mktemp -d)"
-    printf '#!/bin/sh\necho "$@" >&2\n' >"$stub/debug-echo"
-    chmod +x "$stub/debug-echo"
-    tp_run() { PATH="$stub:$PATH" TRUSTED_PROXIES="$1" sh "$tp" 2>/dev/null | join_lines; }
-    check_eq "trusted-proxies: private" "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fd00::/8" "$(tp_run private)"
-    check_eq "trusted-proxies: a mixed list" "203.0.113.0/24 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fd00::/8 2001:db8::/32" "$(tp_run '203.0.113.0/24,private 2001:db8::/32')"
-    check_eq "trusted-proxies: a bad item is skipped" "10.1.2.3" "$(tp_run '10.1.2.3,bad!,a;b')"
-    check_eq "trusted-proxies: empty list" "" "$(tp_run '')"
-    check "trusted-proxies: a bad item gives a warning on stderr" test -n "$(PATH="$stub:$PATH" TRUSTED_PROXIES='bad!' sh "$tp" 2>&1 >/dev/null)"
-    rm -rf "$stub"
-    for hook in "$nginx/rootfs/etc/hooks/server/init-nginx" "$apache/rootfs/etc/hooks/server/init-apache" \
-        "$f8p/rootfs/etc/hooks/server/init-f8p" "$rr/rootfs/etc/hooks/server/init-roadrunner"; do
-        check "trusted-proxies: $(basename "$hook") uses the utility" grep -q '\$(trusted-proxies)' "$hook"
-    done
-
-    check "files: spec, compose, docs and test script" test -f openspec/specs/scaling/spec.md -a -f tests/docker-compose.scaling.yml -a -f docs/traefik.md -a -x tests/scaling-test.sh
-    finish
-}
-
-# ssh: the sshd hook must never leave password auth on for an account locked with '*'.
-# musl crypt() returns '*' for passwords over 256 bytes, which would match the shadow field.
-# The hook runs with stub commands and a temporary root, so it needs no Docker.
+# musl crypt() returns '*' for long passwords,
+# which would match the shadow field
 test_ssh() {
     cd "$BASE_DIR" || exit 1
-    local hook="$BASE_DIR/src/php/common/rootfs/etc/hooks/post-boot/00-ssh-server"
-    local utils="$BASE_DIR/src/php/common/rootfs/usr/local/utils"
+    local hook="$BASE_DIR/src/php/common/os/rootfs/etc/hooks/post-boot/00-ssh-server"
+    local utils="$BASE_DIR/src/php/common/os/rootfs/usr/local/utils"
     local tmp stub
     tmp="$(mktemp -d)"
     stub="$tmp/bin"
     mkdir -p "$stub"
     trap 'rm -rf "$tmp"' RETURN
 
-    # Commands the hook calls: the real is-true, a shadow file as state, no-ops for the rest
     cp "$utils/is-true" "$stub/is-true"
     for cmd in has-cmd has-s6 s6-service debug-echo pkg-add groupadd useradd ssh-keygen chown; do
         printf '#!/bin/sh\nexit 0\n' > "$stub/$cmd"
     done
     printf '#!/bin/sh\nexit 1\n' > "$stub/is-debug"
-    printf '#!/bin/sh\necho 1000\n' > "$stub/id"
+    # The hook runs as root, the application user is 1000
+    printf '#!/bin/sh\n[ "$*" = -u ] && echo 0 || echo 1000\n' > "$stub/id"
     printf '#!/bin/sh\nexit 0\n' > "$stub/with-env"
     printf '#!/bin/sh\nfor a; do :; done; echo "$a"\n' > "$stub/realpath"
     printf '#!/bin/sh\nif [ "$1" = shadow ]; then echo "$2:$(cat "$SHADOW"):::"; else echo "$2:x:1000:1000::$HOME_STUB:/bin/bash"; fi\n' > "$stub/getent"
@@ -402,20 +239,17 @@ test_ssh() {
     printf '#!/bin/sh\nread -r line; printf %%s "\\$6\\$hash" > "$SHADOW"\n' > "$stub/chpasswd"
     chmod +x "$stub"/*
 
-    # run_hook <initial shadow field> <env assignments...>: prints the generated sshd config
     run_hook() {
         local shadow="$1"
         shift
         printf %s "$shadow" > "$tmp/shadow"
         mkdir -p "$tmp/home" "$tmp/run"
-        # /run is not writable on every host, so point the config at the temporary root
         sed "s#/run#$tmp/run#g; s#/var$tmp/run#$tmp/run#g" "$hook" > "$tmp/hook.sh"
         env -i PATH="$stub:/usr/bin:/bin" SHADOW="$tmp/shadow" HOME_STUB="$tmp/home" APP_USER=www-data \
             ENABLE_SSHD=1 "$@" bash "$tmp/hook.sh" >/dev/null 2>&1
         cat "$tmp/run/sshd_env.conf" 2>/dev/null
     }
 
-    # ssh_case "<description>" <yes|no> <shadow field> [env assignments...]
     ssh_case() {
         local description="$1" want="$2" shadow="$3"
         shift 3
@@ -431,34 +265,189 @@ test_ssh() {
     finish
 }
 
-# defaults: settings that stay opt-in so existing setups keep working
+test_download() {
+    local stub script=src/php/common/os/rootfs/usr/local/utils/download
+    stub="$(mktemp -d)"
+    printf '#!/bin/sh\nexit 0\n' >"$stub/has-cmd"
+    cat >"$stub/curl" <<'EOF'
+#!/bin/sh
+for url; do :; done
+case "$url" in
+    */o/r/releases/latest) printf '%s' https://github.com/o/r/releases/tag/1.2 ;;
+    */o/r/releases/expanded_assets/1.2) echo '<a href="/o/r/releases/download/1.2/app.zip.asc"><a href="/o/r/releases/download/1.2/app.zip">' ;;
+    */releases/latest) printf '%s' "${url%/latest}" ;;
+    *) echo "curl $url" ;;
+esac
+EOF
+    chmod +x "$stub"/*
+    dl() { PATH="$stub:$PATH" bash "$script" "$@"; }
+    check "download: a URL goes to curl" test "$(dl http://x/y)" = 'curl http://x/y'
+    check "download --tag: latest release" test "$(dl --tag o/r)" = 1.2
+    check "download --asset: first matching file" test "$(dl --asset o/r 'app\.zip$')" = https://github.com/o/r/releases/download/1.2/app.zip
+    check "download --tag: fails without a release" bash -c "! PATH='$stub':\$PATH bash '$script' --tag o/none"
+    check "download --asset: fails without a match" bash -c "! PATH='$stub':\$PATH bash '$script' --asset o/r nothing"
+    rm -rf "$stub"
+    finish download
+}
+
 test_defaults() {
     cd "$BASE_DIR" || exit 1
-    local wrapper=src/php/common/rootfs/usr/local/utils/msmtp-wrapper
+    local wrapper=src/php/common/os/rootfs/usr/local/utils/msmtp-wrapper
 
     lacks "smtp: TLS is not forced when only a user or password is set" "$wrapper" '--tls=on'
     has "smtp: SMTP_TLS is passed to msmtp" "$wrapper" '--tls=$SMTP_TLS'
     lacks "nginx: no open_file_cache" src/php/with-nginx/rootfs/etc/nginx/nginx.conf 'open_file_cache'
     has "apache: request read timeout is off by default" src/php/with-apache/apache-config.dockerfile "APACHE_REQUEST_READ_TIMEOUT 'header=0 body=0'"
-    lacks "php: session strict mode is not forced" src/php/common/php-ini-directives.dockerfile 'PHP_SESSION_USE_STRICT_MODE'
+    lacks "php: session strict mode is not forced" src/php/common/php/php-ini-directives.dockerfile 'PHP_SESSION_USE_STRICT_MODE'
+
+    # su-exec is not setuid, and web-do switches users only as root
+    local web_do=src/php/common/os/rootfs/usr/local/utils/web-do bin
+    check_eq "su-exec: installed mode" "--chown=root:root --chmod=0755" \
+        "$(grep -B1 '^ */su-exec ' src/php/common/os/os-common.dockerfile | head -n1 | sed 's/^ *//; s/ *\\$//')"
+    bin="$(mktemp -d)"
+    printf '#!/bin/sh\necho "$FAKE_UID"\n' >"$bin/id"
+    printf '#!/bin/sh\nexit 0\n' >"$bin/has-cmd"
+    printf '#!/bin/sh\necho "su-exec $*"\n' >"$bin/su-exec"
+    chmod +x "$bin"/*
+    run_web_do() { FAKE_UID="$1" APP_USER=app APP_GROUP=grp PATH="$bin:$PATH" bash "$web_do" echo ok; }
+    check_eq "web-do: root switches to APP_USER" "su-exec app:grp echo ok" "$(run_web_do 0)"
+    check_eq "web-do: others run the command directly" "ok" "$(run_web_do 33)"
+
+    local utils="${web_do%/*}" dir="$bin/made"
+    printf '#!/bin/sh\necho "$*" >&2\n' >"$bin/debug-echo"
+    printf '#!/bin/sh\nexit 1\n' >"$bin/keep-owner"
+    chmod +x "$bin"/*
+    as_user() { FAKE_UID=1000 APP_USER=app APP_GROUP=grp PATH="$bin:$PATH" bash "$@"; }
+    check "web-mkdir: non-root creates the directory" bash -c "FAKE_UID=1000 PATH='$bin':\$PATH bash $utils/web-mkdir '$dir' && test -d '$dir'"
+    check "web-chown: non-root skips" as_user "$utils/web-chown" fix "$dir"
+    check "ownership: non-root skips" as_user "$utils/ownership" g 1 u 1
+    check_not "pkg-add: non-root cannot install" as_user "$utils/pkg-add" some-package
+    check "pkg-add: non-root with nothing to do succeeds" as_user "$utils/pkg-add"
+    check_not "pkg-del: non-root cannot remove" as_user "$utils/pkg-del" some-package
+
+    local svc="$bin/s6"
+    s6_add() { S6_RUNTIME_BUNDLEDIR="$svc" PATH="$bin:$PATH" bash "$utils/s6-service" "$@" 2>/dev/null; }
+    s6_add one longrun 'echo one' </dev/null
+    check_eq "s6-service: one script argument" "echo one" "$(cat "$svc/one/run")"
+    s6_add many longrun echo a b </dev/null
+    check_eq "s6-service: several words are joined" "echo a b" "$(cat "$svc/many/run")"
+    printf 'echo piped\n' | s6_add piped longrun
+    check_eq "s6-service: the script can come from stdin" "echo piped" "$(cat "$svc/piped/run")"
+
+    check_eq "listen-port: a number is used" "8080" "$(bash "$utils/listen-port" 8080 80)"
+    check_eq "listen-port: empty gives the default" "80" "$(bash "$utils/listen-port" '' 80)"
+    check_eq "listen-port: a Kubernetes service URL is ignored" "443" "$(bash "$utils/listen-port" tcp://10.0.0.1:443 443)"
+    check_eq "listen-port: not a number gives the default" "80" "$(bash "$utils/listen-port" 80a 80)"
+
+    printf '#!/bin/bash\nexec "$@"\n' >"$bin/with-env"
+    printf '#!/bin/bash\n[ "$1" != php-fpm ] || [ -n "$FAKE_FPM" ]\n' >"$bin/has-cmd"
+    printf '#!/bin/bash\necho "curl ${*: -1}"\n' >"$bin/curl"
+    printf '#!/bin/bash\necho "php $*"\n' >"$bin/php"
+    chmod +x "$bin"/*
+    health() { HEALTH_CHECK_URL="$1" FAKE_FPM="$2" PATH="$bin:$PATH" bash "$utils/healthcheck" 2>&1; }
+    check_eq "healthcheck: /healthz becomes /readyz with PHP-FPM" "curl http://127.0.0.1:2020/readyz" "$(health http://127.0.0.1:2020/healthz 1)"
+    check_eq "healthcheck: /healthz stays without PHP-FPM" "curl http://127.0.0.1:2020/healthz" "$(health http://127.0.0.1:2020/healthz '')"
+    check_eq "healthcheck: another URL is kept" "curl http://127.0.0.1/up" "$(health http://127.0.0.1/up 1)"
+    check_eq "healthcheck: no URL pings PHP-FPM" "php -n /usr/local/utils/fpm-ping" "$(health '' 1)"
+    check_not "healthcheck: no URL and no PHP-FPM fails" health '' ''
+    rm -rf "$bin"
+
+    local nginx=src/php/with-nginx apache=src/php/with-apache f8p=src/php/with-f8p rr=src/php/with-roadrunner
+    local common=src/php/common hook
+    check_not "nginx: no proxy is trusted by default" grep -qE '^[[:space:]]*set_real_ip_from' "$nginx/rootfs/etc/nginx/nginx.conf"
+    # Without any entry Apache trusts every client (#456), so only a reserved address is listed
+    check_eq "apache: no proxy is trusted by default" "RemoteIPTrustedProxy 192.0.2.1" \
+        "$(grep -E '^[[:space:]]*RemoteIP(Trusted|Internal)Proxy' "$apache/rootfs/etc/apache2/apache2.conf" | xargs)"
+    check_not "roadrunner: private ranges are not trusted by default" grep -q '10.0.0.0/8' "$rr/rootfs/etc/hooks/server/init-roadrunner"
+    has "frankenphp: trusted proxies come from TRUSTED_PROXIES only" "$f8p/rootfs/etc/caddy/Caddyfile" 'trusted_proxies static {$CADDY_TRUSTED_PROXIES}'
+    has "frankenphp: a forged X-Forwarded-For entry is skipped" "$f8p/rootfs/etc/caddy/Caddyfile" 'trusted_proxies_strict'
+    has "frankenphp: no proxy sets HTTPS by default" "$f8p/rootfs/etc/caddy/Caddyfile" 'remote_ip {$CADDY_TRUSTED_PROXIES:192.0.2.1}'
+    check_eq "frankenphp: both sites pass the client to PHP" "2" "$(grep -c 'import php-client' "$f8p/rootfs/etc/caddy/Caddyfile")"
+    has "apache: a listed proxy may report a private client" "$apache/rootfs/etc/hooks/server/init-apache" 'RemoteIPInternalProxy $cidr'
+    check_not "roadrunner: the forgeable proxy_ip_parser stays off" grep -rq 'proxy_ip_parser' "$rr/rootfs"
+    check_eq "hook: a marker that cannot be written is silent" "" "$(bash "$common/os/rootfs/usr/local/utils/hook" no-such-dir/marker 2>&1)"
+    has "apache: the OS package is removed after the source build (#479)" "$apache/apache-install.dockerfile" 'keep-libs'
+    lacks "apache: no fallback to the OS package" "$apache/apache-install.dockerfile" 'APACHE_VERSION=os'
+
+    local tp="$common/os/rootfs/usr/local/utils/trusted-proxies" stub
+    stub="$(mktemp -d)"
+    printf '#!/bin/sh\necho "$@" >&2\n' >"$stub/debug-echo"
+    chmod +x "$stub/debug-echo"
+    tp_run() { PATH="$stub:$PATH" TRUSTED_PROXIES="$1" bash "$tp" 2>/dev/null | join_lines; }
+    check_eq "trusted-proxies: private" "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fd00::/8" "$(tp_run private)"
+    check_eq "trusted-proxies: a mixed list" "203.0.113.0/24 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fd00::/8 2001:db8::/32" "$(tp_run '203.0.113.0/24,private 2001:db8::/32')"
+    check_eq "trusted-proxies: a bad item is skipped" "10.1.2.3" "$(tp_run '10.1.2.3,bad!,a;b')"
+    check_eq "trusted-proxies: empty list" "" "$(tp_run '')"
+    check "trusted-proxies: a bad item gives a warning on stderr" test -n "$(PATH="$stub:$PATH" TRUSTED_PROXIES='bad!' bash "$tp" 2>&1 >/dev/null)"
+    rm -rf "$stub"
+    for hook in "$nginx/rootfs/etc/hooks/server/init-nginx" "$apache/rootfs/etc/hooks/server/init-apache" \
+        "$f8p/rootfs/etc/hooks/server/init-f8p" "$rr/rootfs/etc/hooks/server/init-roadrunner"; do
+        check "trusted-proxies: $(basename "$hook") uses the utility" grep -q '\$(trusted-proxies)' "$hook"
+    done
+
+    for hook in nginx apache frankenphp roadrunner; do
+        case "$hook" in
+            nginx) hook="$nginx/nginx-config.dockerfile" ;;
+            apache) hook="$apache/apache-config.dockerfile" ;;
+            frankenphp) hook="$f8p/f8p-config.dockerfile" ;;
+            roadrunner) hook="$rr/roadrunner-config.dockerfile" ;;
+        esac
+        check "health: $(basename "$hook") checks /healthz" grep -qE 'HEALTH_CHECK_URL +.*:\$\{HEALTH_PORT\}/healthz' "$hook"
+    done
+
+    check "apache: /readyz is allowed" sh -c 'grep -A1 "<Location \"/readyz\">" "$1" | grep -q "Require all granted"' _ "$apache/rootfs/etc/apache2/sites-enabled/01-health.conf"
+
+    static_dir() { # <static.dir in .rr.yaml> [root] [options]
+        (
+            has-cmd() { return 0; }
+            yq() { echo "$dir"; }
+            app-root() { echo "$root"; }
+            dir="$1" root="${2:-/tmp}" APP_PATH=/tmp ROADRUNNER_COMMAND_OPTIONS="${3:-}"
+            . "$rr/rootfs/usr/local/bin/roadrunner-static"
+        )
+    }
+    check_eq "roadrunner: static files come from DOCUMENT_ROOT" "http.static.dir=/tmp" "$(static_dir .)"
+    check_eq "roadrunner: a static.dir of your own is kept" "" "$(static_dir public)"
+    check_eq "roadrunner: a config file of your own is kept" "" "$(static_dir . /tmp '-c /tmp/other.yaml')"
+
+    rr_args() { # <root>: the arguments the start script passes to rr
+        (
+            id() { echo 0; }
+            in-app() { printf '[%s]' "$@"; }
+            exec() { "$@"; }
+            listen-port() { echo "$2"; }
+            is-debug() { return 1; }
+            log-path() { :; }
+            roadrunner-health() { :; }
+            roadrunner-static() { static_dir . "$root"; }
+            root="$1" ROADRUNNER_COMMAND_OPTIONS=
+            eval "$(sed -n "/s6-service roadrunner longrun/,/^'$/p" "$rr/roadrunner-config.dockerfile" | sed '1d;$d')"
+        )
+    }
+    local space
+    space="$(mktemp -d)/my public"
+    mkdir "$space"
+    check "roadrunner: a DOCUMENT_ROOT with a space stays one argument" \
+        grep -qF "[-o][http.static.dir=$space]" <<<"$(rr_args "$space")"
+
+    local health="$rr/rootfs/usr/local/bin/roadrunner-health"
+    stub="$(mktemp -d)"
+    printf '#!/bin/sh\nfor a; do u=$a; done\necho "$u"\n' >"$stub/curl"
+    chmod +x "$stub/curl"
+    rr_ask() { printf 'GET %s HTTP/1.1\r\nHost: x\r\n\r\n' "$1" | HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS= PATH="$stub:$PATH" bash "$health"; }
+    check_eq "roadrunner: /healthz" "http://127.0.0.1:2114/health?plugin=http" "$(rr_ask /healthz)"
+    check_eq "roadrunner: /readyz" "http://127.0.0.1:2114/ready?plugin=http" "$(rr_ask /readyz)"
+    check_eq "roadrunner: the old URL is passed as is" "http://127.0.0.1:2114/health?plugin=http" "$(rr_ask '/health?plugin=http')"
+    check_eq "roadrunner: a target without a slash is refused" "" "$(rr_ask '@example.com/')"
+    rr_get() { HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS="$2" bash "$health" "$1"; }
+    check_eq "roadrunner: a custom status.address is the backend" "0.0.0.0:9999" "$(rr_get backend '-o status.address=0.0.0.0:9999')"
+    check_eq "roadrunner: a custom status.address on another port is kept" "" "$(rr_get override '-o status.address=0.0.0.0:9999')"
+    check_eq "roadrunner: status.address on HEALTH_PORT is moved" "-o status.address=127.0.0.1:2114" "$(rr_get override '-o status.address=0.0.0.0:2020')"
+    rm -rf "$stub"
 
     finish
 }
 
-# size: the size helpers of build/helpers.sh, on a fixed manifest (offline)
-test_size() {
-    source "$BASE_DIR/build/helpers.sh"
-
-    check_eq "manifest size is config plus layers" "600" \
-        "$(echo '{"config":{"size":100},"layers":[{"size":200},{"size":300}]}' | manifest_size)"
-    check_eq "manifest without layers is the config size" "100" \
-        "$(echo '{"config":{"size":100}}' | manifest_size)"
-    check_eq "invalid JSON gives no size" "" "$(echo 'not json' | manifest_size)"
-
-    finish
-}
-
-# fingerprint: which files change the context hash of an image (offline, on a temporary copy)
 test_fingerprint() {
     source "$BASE_DIR/build/helpers.sh"
     local tmp ctx
@@ -466,61 +455,73 @@ test_fingerprint() {
     cp -R "$BASE_DIR/src/php" "$tmp/php"
     ctx="$tmp/php"
 
-    # Changes <file>: change the file, then print the images whose hash changed (base, nginx)
     changes() {
         local before after result=
-        before="$(get_context_hash "$ctx" "$ctx/base-php.dockerfile") $(get_context_hash "$ctx" "$ctx/with-nginx.dockerfile")"
+        before="$(get_context_hash "$ctx" "$ctx/base-php/base-php.dockerfile") $(get_context_hash "$ctx" "$ctx/with-nginx/with-nginx.dockerfile")"
         echo "# changed" >> "$ctx/$1"
-        after="$(get_context_hash "$ctx" "$ctx/base-php.dockerfile") $(get_context_hash "$ctx" "$ctx/with-nginx.dockerfile")"
+        after="$(get_context_hash "$ctx" "$ctx/base-php/base-php.dockerfile") $(get_context_hash "$ctx" "$ctx/with-nginx/with-nginx.dockerfile")"
         [ "${before% *}" = "${after% *}" ] || result="base"
         [ "${before#* }" = "${after#* }" ] || result="$result nginx"
         echo "${result# }"
     }
-    check_eq "a common fragment changes both images" "base nginx" "$(changes common/php-extensions.dockerfile)"
+    check_eq "a common fragment changes both images" "base nginx" "$(changes common/php/php-extensions.dockerfile)"
     check_eq "nginx files change the nginx image only" "nginx" "$(changes with-nginx/rootfs/etc/nginx/nginx.conf)"
     check_eq "an nginx fragment changes the nginx image only" "nginx" "$(changes with-nginx/nginx-config.dockerfile)"
     check_eq "apache files change neither image" "" "$(changes with-apache/rootfs/etc/apache2/apache2.conf)"
-    check_eq "a top level Dockerfile is hashed apart" "" "$(changes with-nginx.dockerfile)"
+    check_eq "an image Dockerfile is hashed apart" "" "$(changes with-nginx/with-nginx.dockerfile)"
     check_eq "markdown does not change the hash" "" "$(changes common/NOTES.md)"
+    check_eq "a dotfile is part of the hash" "base nginx" "$(changes common/os/rootfs/etc/.hidden)"
+    check_eq "Finder metadata does not change the hash" "" "$(changes common/.DS_Store)"
+    check_eq "a server-only fragment changes nginx, not base" "nginx" "$(changes common/os/os-s6-overlay.dockerfile)"
+    check_eq "the shutdown delay changes nginx, not base" "nginx" "$(changes common/web/web-shutdown-delay.dockerfile)"
+    check_eq "an included fragment changes the base image" "base nginx" "$(changes common/php/php-ini-directives.dockerfile)"
+    check_eq "a common rootfs file changes both images" "base nginx" "$(changes common/os/rootfs/etc/welcome.txt)"
+
+    local mode
+    mode="$(get_context_hash "$ctx" "$ctx/base-php/base-php.dockerfile")"
+    chmod +x "$ctx/common/os/rootfs/etc/welcome.txt"
+    check_not "a chmod alone changes the hash" \
+        [ "$mode" = "$(get_context_hash "$ctx" "$ctx/base-php/base-php.dockerfile")" ]
+
+    fragments() { grep '^INCLUDE ./common/' "$ctx/$1/$1.dockerfile"; }
+    check_eq "base-s6 and base-os include the same fragments" "$(fragments base-os)" "$(fragments base-s6)"
+    local before
+    before="$(get_context_hash "$ctx" "$ctx/base-s6/base-s6.dockerfile")"
+    echo "# changed" >> "$ctx/common/os/os-s6-overlay.dockerfile"
+    check_not "a fragment of base-os changes base-s6" \
+        [ "$before" = "$(get_context_hash "$ctx" "$ctx/base-s6/base-s6.dockerfile")" ]
 
     rm -rf "$tmp"
     finish
 }
 
-# helpers: the pure functions of build/helpers.sh (offline, no network)
 test_helpers() {
     source "$BASE_DIR/build/helpers.sh"
     local tmp
     tmp="$(mktemp -d)"
 
-    # parse_json: first lines of a jq query, fails without a result
     check_eq "parse_json first value" "a" "$(parse_json '[{"n":"a"},{"n":"b"}]' 1 '.[].n')"
     check_eq "parse_json two values" "a b" "$(parse_json '[{"n":"a"},{"n":"b"}]' 2 '.[].n' | join_lines)"
     check_not "parse_json fails without a result" parse_json '[]' 1 '.[].n'
 
-    # github_env: shell form outside Actions, the file and BUILD_ENV_FILE inside
     check_eq "github_env outside Actions" "FOO='a b'" "$(GITHUB_ENV= github_env FOO a b)"
     GITHUB_ENV="$tmp/env" BUILD_ENV_FILE="$tmp/build" github_env FOO a b >/dev/null
     check_eq "github_env writes GITHUB_ENV" "FOO=a b" "$(cat "$tmp/env")"
     check_eq "github_env writes BUILD_ENV_FILE" "FOO=a b" "$(cat "$tmp/build")"
 
-    # path_hash: hidden files and Markdown do not count
     mkdir "$tmp/d"; echo 1 > "$tmp/d/a"; echo 2 > "$tmp/d/.hidden"; echo 3 > "$tmp/d/n.md"
     check_eq "path_hash lists one file" "1" "$(path_hash "$tmp/d" | wc -l | tr -d ' ')"
 
-    # cache_file: the file lands in HELPER_CACHE_DIR
     download_file() { echo "$1" > "$2"; }
     HELPER_CACHE_DIR="$tmp/hc" cache_file "http://x/y" y.txt
     check_eq "cache_file puts the file in the cache" "http://x/y" "$(cat "$tmp/hc/y.txt")"
 
-    # dockerhub_tag_missing: only the 404 answer of Docker Hub counts, with a stub of dockerhub_api (no network)
     tag_missing() { ( dockerhub_api() { [ -n "$API_ANSWER" ] && echo "$API_ANSWER"; }; API_ANSWER="$1"; dockerhub_tag_missing library/php 8.6-zts ); }
     check "dockerhub_tag_missing: a 404 answer is missing" tag_missing '{"message":"httperror 404: tag '"'"'8.6-zts'"'"' not found"}'
     check_not "dockerhub_tag_missing: a tag with a digest is not missing" tag_missing '{"name":"8.5-zts","digest":"sha256:abc"}'
     check_not "dockerhub_tag_missing: a rate limit is not missing" tag_missing '{"message":"httperror 429: too many requests"}'
     check_not "dockerhub_tag_missing: no answer is not missing" tag_missing ''
 
-    # plan_matrix <platforms> <jq query on the first or second entry>
     plan() { plan_matrix "$1" | jq -r "$2"; }
     check_eq "plan_matrix: amd64 on x64" "ubuntu-26.04||linux-amd64" "$(plan linux/amd64 '.[0] | "\(.runner)|\(.qemu)|\(.slug)"')"
     check_eq "plan_matrix: arm64 on arm" "ubuntu-26.04-arm|" "$(plan linux/amd64,linux/arm64/v8 '.[1] | "\(.runner)|\(.qemu)"')"
@@ -528,14 +529,28 @@ test_helpers() {
     check_eq "plan_matrix: ppc64le under QEMU" "ppc64le" "$(plan linux/ppc64le '.[0].qemu')"
     check_eq "plan_matrix: empty list" "[]" "$(plan_matrix '')"
 
-    # build_plan <platforms> [skip]: the lines are skip=... and matrix=...
+    local app os version forced=""
+    for app in base-os base-s6 cli fpm zts with-apache with-nginx with-f8p with-roadrunner app-laravel; do
+        for os in "" alpine ubuntu; do
+            for version in "" 8.4 8.6; do
+                ! is_security_target "" "$app" "$os" "$version" || forced="$forced $app:$os:$version"
+            done
+        done
+    done
+    check_eq "security targets: an empty list forces nothing" "" "$forced"
+    check "security targets: a listed image, empty os is debian" is_security_target "cli:debian:8.4" cli "" 8.4
+    check "security targets: an entry with a key" is_security_target "a:b:c fpm:alpine:8.5=12ab" fpm alpine 8.5
+    check "security targets: a base image has no version" is_security_target "base-os:ubuntu:-=12ab" base-os ubuntu ""
+    check_not "security targets: another version" is_security_target "cli:debian:8.4" cli "" 8.5
+    check_not "security targets: another os" is_security_target "cli:debian:8.4" cli alpine 8.4
+    check_not "security targets: a longer app name" is_security_target "with-nginx:debian:8.4" nginx "" 8.4
+
     check_eq "build_plan: skip defaults to 0" "skip=0" "$(build_plan linux/amd64 | sed -n 1p)"
     check_eq "build_plan: skip=1 is kept" "skip=1" "$(build_plan linux/amd64 1 | sed -n 1p)"
     check_eq "build_plan: one entry per platform" "3" "$(build_plan linux/amd64,linux/arm/v7,linux/arm64/v8 0 | sed -n 2p | sed 's/^matrix=//' | jq length)"
     check_eq "build_plan: no platform skips" "skip=1" "$(build_plan '' 0 | sed -n 1p)"
     check_eq "build_plan: no platform keeps a dummy entry" "none" "$(build_plan '' 0 | sed -n 2p | sed 's/^matrix=//' | jq -r '.[0].slug')"
 
-    # parse_ipe_unsupported: a module is unsupported when its line does not list the version
     local data='# comment
 apcu 8.4 8.5
 sodium 7.1
@@ -549,8 +564,6 @@ mbstring 8.6'
     check_eq "parse_ipe_unsupported unknown version" "" "$(unsupported 9.0)"
     check_eq "parse_ipe_unsupported empty input" "" "$(printf '' | parse_ipe_unsupported 8.6)"
 
-    # get_ipe_unsupported and get_php_skip_modules, with the data file seeded in the cache.
-    # download_file fails, so a cache older than 2 hours gives nothing (nothing is skipped).
     mkdir -p "$tmp/ipe"
     seed() { echo "$data" > "$tmp/ipe/ipe-supported-extensions"; }
     ipe() { (download_file() { return 1; }; HELPER_CACHE_DIR="$tmp/ipe" "$@" | join_lines); }
@@ -560,10 +573,11 @@ mbstring 8.6'
     check_eq "get_php_skip_modules without a column" "" "$(ipe get_php_skip_modules 9.9)"
     touch -t 202001010000 "$tmp/ipe/ipe-supported-extensions"
     check_eq "get_ipe_unsupported ignores a cache older than 2 hours" "" "$(ipe get_ipe_unsupported 8.6)"
+    check "a failed IPE list download is an error" bash -c '! "$@"' _ \
+        bash -c 'source "$1/build/helpers.sh"; download_file() { return 1; }; HELPER_CACHE_DIR="$2" get_php_skip_modules 8.6' _ "$BASE_DIR" "$tmp/ipe"
 
-    # php-extensions.dockerfile: the skip filter drops unsupported modules, but never one PHP already has
     local filter
-    filter="$(awk '/^# Skip the modules/{f=1} f{print} f&&/^fi$/{exit}' "$BASE_DIR/src/php/common/php-extensions.dockerfile")"
+    filter="$(awk '/^# Skip the modules/{f=1} f{print} f&&/^fi$/{exit}' "$BASE_DIR/src/php/common/php/php-extensions.dockerfile")"
     check "skip filter block found" test -n "$filter"
     skipped() { # <skip list> <loaded modules>: the modules left after the filter
         bash -c 'loaded=" $2 "; php() { [[ "$loaded" == *" $3 "* ]]; }; modules=(apcu mbstring sodium gd); PHP_SKIP_MODULES="$1"; PHP_VERSION=8.6
@@ -574,7 +588,6 @@ echo "${modules[*]}"' _ "$1" "$2" 2>/dev/null | tail -1
     check_eq "skip filter keeps a module PHP has" "mbstring sodium gd" "$(skipped 'apcu mbstring sodium' 'mbstring sodium')"
     check_eq "skip filter without a list changes nothing" "apcu mbstring sodium gd" "$(skipped '' 'sodium')"
 
-    # cache_run_inputs and cache_server_digests: which digests they look up (stubs, no network)
     cache_dockerhub_digest() { echo "$*"; }
     get_github_latest_tag() { :; }; cache_middleware_sources() { :; }; cache_apache_source() { :; }
     cache_nginx_source() { :; }; cache_s6_sources() { :; }; cache_wpcli_source() { :; }
@@ -594,49 +607,55 @@ echo "${modules[*]}"' _ "$1" "$2" 2>/dev/null | tail -1
         cache_nginx_source cache_s6_sources cache_wpcli_source
     source "$BASE_DIR/build/helpers.sh"
 
+    fetch_with_cache() {
+        echo '<h4>Mainline version</h4><a href="/download/nginx-1.31.8.tar.gz">x</a><h4>Stable version</h4><a href="/download/nginx-1.30.6.tar.gz">x</a><h4>Legacy versions</h4><a href="/download/nginx-1.28.3.tar.gz">'
+    }
+    check_eq "nginx mainline" "1.31.8" "$(resolve_nginx_version mainline)"
+    check_eq "nginx stable" "1.30.6" "$(resolve_nginx_version stable)"
+    check_eq "nginx '1.29.0' passes through" 1.29.0 "$(resolve_nginx_version 1.29.0)"
+    fetch_with_cache() { echo '<h1>Apache HTTP Server 2.4.71</h1><a href="https://dlcdn.apache.org/httpd/httpd-2.4.71.tar.gz">x</a><a href="x/httpd-2.4.71.tar.bz2">'; }
+    check_eq "apache stable" "2.4.71" "$(resolve_apache_version stable)"
+    check_eq "apache '2.4.60' passes through" 2.4.60 "$(resolve_apache_version 2.4.60)"
+    unset -f fetch_with_cache
+
+    local cache_dir file
+    cache_dir="$(mktemp -d)"
+    HELPER_CACHE_DIR="$cache_dir"
+    resolve_nginx_version() { echo 1.31.8; }
+    resolve_apache_version() { echo 2.4.71; }
+    get_github_latest_tag() { echo v3.2.1.0; }
+    download_file() { echo "$1" >"$2"; }
+    fetch_with_cache() { echo "bad  wp-cli.phar"; }
+
+    cache_nginx_source 2>/dev/null; cache_apache_source 2>/dev/null; cache_s6_sources 2>/dev/null
+    for file in nginx-1.31.8.tar.gz ngx_brotli.tar.gz httpd-2.4.71.tar.gz \
+        s6-v3.2.1.0-s6-overlay-noarch.tar.xz s6-v3.2.1.0-syslogd-overlay-noarch.tar.xz \
+        s6-v3.2.1.0-s6-overlay-x86_64.tar.xz s6-v3.2.1.0-s6-overlay-aarch64.tar.xz \
+        s6-v3.2.1.0-s6-overlay-noarch.tar.xz.sha256 httpd-2.4.71.tar.gz.sha256; do
+        check "cache: $file" [ -f "$cache_dir/$file" ]
+    done
+    cache_wpcli_source 2>/dev/null
+    check_not "cache: wp-cli with a wrong checksum is removed" [ -f "$cache_dir/wp-cli.phar" ]
+    download_file() { echo "phar" >"$2"; }
+    fetch_with_cache() { echo "$(echo phar | shasum -a 512 | awk '{print $1}')  wp-cli.phar"; }
+    cache_wpcli_source 2>/dev/null
+    check "cache: wp-cli with a matching checksum is kept" [ -f "$cache_dir/wp-cli.phar" ]
+    rm -rf "$cache_dir"
+    unset -f fetch_with_cache download_file get_github_latest_tag resolve_nginx_version resolve_apache_version
+
+    local server
+    for server in nginx apache; do
+        resolve() { bash -c 'source "$1/build/helpers.sh"; resolve_"$2"_version "$3"' _ "$BASE_DIR" "$server" "$1"; }
+        check_not "versions: $server refuses os" resolve os
+        check_not "versions: $server refuses an empty value" resolve ""
+        check_eq "versions: $server keeps a number" "2.4.1" "$(resolve 2.4.1)"
+    done
+    unset -f resolve
+
     rm -rf "$tmp"
     finish
 }
 
-# scan: build/scan-images.sh with a stub of docker (no Trivy, no network)
-test_scan() {
-    local tmp stub
-    tmp="$(mktemp -d)"
-    stub="$tmp/bin"
-    mkdir -p "$stub"
-    trap 'rm -rf "$tmp"' RETURN
-
-    # docker stub: logs the call, "bad" images have CVEs (exit 10), "broken" images fail (exit 1)
-    cat > "$stub/docker" <<'EOF'
-#!/bin/sh
-echo "$*" >> "$DOCKER_LOG"
-case "$*" in
-    *--download-db-only*) exit 0 ;;
-    *bad*)    echo "TABLE of $*"; exit 10 ;;
-    *broken*) echo "boom" >&2; exit 1 ;;
-esac
-exit 0
-EOF
-    chmod +x "$stub/docker"
-
-    printf '%s\n' ghcr.io/x/good:1 ghcr.io/x/bad:1 ghcr.io/x/broken:1 ghcr.io/x/good:1 > "$tmp/list"
-    : > "$tmp/log"
-    PATH="$stub:$PATH" DOCKER_LOG="$tmp/log" GITHUB_STEP_SUMMARY="$tmp/summary" \
-        "$BASE_DIR/build/scan-images.sh" "$tmp/list" 2 >/dev/null 2>&1
-    check_eq "scan: the database is downloaded once" "1" "$(grep -c -e '--download-db-only' "$tmp/log")"
-    check_eq "scan: a duplicate image is scanned once" "1" "$(grep -c 'good:1' "$tmp/log")"
-    check_eq "scan: every unique image is scanned with the shared database" "3" "$(grep -c -e '--skip-db-update' "$tmp/log")"
-    has "scan: an image with CVEs is listed" "$tmp/summary" "Vulnerabilities in ghcr.io/x/bad:1"
-    lacks "scan: a clean image is not listed" "$tmp/summary" "Vulnerabilities in ghcr.io/x/good:1"
-    has "scan: a failed scan is reported" "$tmp/summary" "scan failed: ghcr.io/x/broken:1"
-    has "scan: the totals count unique images" "$tmp/summary" "1 of 3 images"
-
-    : > "$tmp/empty"
-    check "scan: an empty list is not an error" env PATH="$stub:$PATH" DOCKER_LOG="$tmp/log" "$BASE_DIR/build/scan-images.sh" "$tmp/empty"
-    finish
-}
-
-# updates: the start and cleanup commands of build/check-updates.sh, with a stub of the GitHub CLI (offline)
 test_updates() {
     local tmp stub
     tmp="$(mktemp -d)"
@@ -644,7 +663,6 @@ test_updates() {
     mkdir -p "$stub"
     trap 'rm -rf "$tmp"' RETURN
 
-    # gh stub: logs the call, answers the list queries from GH_ACTIVE, GH_LAST and GH_IDS
     cat > "$stub/gh" <<'EOF'
 #!/bin/sh
 echo "$*" >> "$GH_LOG"
@@ -652,13 +670,12 @@ case "$*" in
     *"--limit 20"*)   echo "$GH_ACTIVE" ;;
     *"--limit 1 "*)   echo "$GH_LAST" ;;
     *"--limit 1000"*) printf '%s\n' $GH_IDS ;;
+    *"--limit 100 "*) [ -z "$GH_RUNS" ] || printf '%s\n' "$GH_RUNS" ;;
 esac
 EOF
     chmod +x "$stub/gh"
 
-    # iso_ago <seconds>: the time that long ago, like createdAt of a run
     iso_ago() { local t=$(($(date +%s) - $1)); date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ; }
-    # run_updates <active runs> <createdAt of the last failed run> <ids> <command...>: prints the calls that change something
     run_updates() {
         local active="$1" last="$2" ids="$3"
         shift 3
@@ -679,11 +696,111 @@ EOF
     check_eq "cleanup: a bad number deletes nothing" "" "$(run_updates 0 '' '11' cleanup_runs abc)"
     check_not "cleanup: a bad number fails" bash -c 'source "$1"; cleanup_runs abc' _ "$BASE_DIR/build/check-updates.sh"
 
+    local start="workflow run build-all.yml --ref main -f"
+    check_eq "start: an empty target list changes nothing" \
+        "$start php_versions=8.5" "$(run_updates 0 '' '' start_build "8.5" "")"
+    check_eq "start: targets add their version and are passed" \
+        "$start php_versions=8.5 8.4 -f security=cli:debian:8.4=ab fpm:debian:8.4=ab -f security_keys=ab" \
+        "$(run_updates 0 '' '' start_build "8.5" "cli:debian:8.4=ab fpm:debian:8.4=ab")"
+    check_eq "start: base targets alone do not build every version" \
+        "$start php_versions=8.6 -f security=base-os:ubuntu:-=ab -f security_keys=ab" \
+        "$(run_updates 0 '' '' start_build "" "base-os:ubuntu:-=ab")"
+    check_eq "start: the run name gets each key once" "ab cd" \
+        "$(bash -c 'source "$1"; security_keys "x:a:1=cd y:a:1=ab z:a:1=ab"' _ "$BASE_DIR/build/check-updates.sh")"
+    check_eq "start: targets wait for a running build" "" "$(run_updates 1 '' '' start_build "" "cli:debian:8.4=ab")"
+
+    # trivy_report <name> <family> <release> <eosl> [<package>:<status>:<severity>...]
+    trivy_report() {
+        local name="$1" family="$2" release="$3" eosl="$4" item pkg status severity vulns=""
+        shift 4
+        for item; do
+            IFS=: read -r pkg status severity <<<"$item"
+            vulns="$vulns${vulns:+,}{\"PkgName\":\"$pkg\",\"InstalledVersion\":\"1\",\"FixedVersion\":\"2\",\"Status\":\"$status\",\"Severity\":\"$severity\"}"
+        done
+        printf '{"Metadata":{"OS":{"Family":"%s","Name":"%s","EOSL":%s}},"Results":[{"Class":"os-pkgs","Vulnerabilities":[%s]}]}\n' \
+            "$family" "$release" "$eosl" "$vulns" >"$tmp/cve/$name.json"
+    }
+    upgradable() { local name="$1"; shift; printf '%s\n' "$@" >"$tmp/cve/$name.upgradable"; }
+    new_scan() { rm -rf "$tmp/cve"; mkdir -p "$tmp/cve"; }
+    # cve_run <earlier runs>: the targets without their keys
+    cve_run() {
+        PATH="$stub:$PATH" GH_LOG="$tmp/log" GH_RUNS="$1" \
+            bash -c 'source "$1"; cve_targets "$2"' _ "$BASE_DIR/build/check-updates.sh" "$tmp/cve" \
+            2>"$tmp/notes" >"$tmp/targets"
+        sed 's/=.*//' "$tmp/targets" | join_lines
+    }
+    local cli84="cli:debian:8.4 fpm:debian:8.4 zts:debian:8.4" keyed
+
+    new_scan; trivy_report cli_debian_8.4 debian 13 false
+    check_eq "cve: no vulnerability, no target" "" "$(cve_run '')"
+
+    new_scan; trivy_report cli_debian_8.4 debian 13 false a:affected:CRITICAL b:fixed:MEDIUM
+    upgradable cli_debian_8.4 a b
+    check_eq "cve: only affected or MEDIUM, no target" "" "$(cve_run '')"
+
+    new_scan; trivy_report cli_debian_8.4 debian 11 true a:fixed:CRITICAL
+    upgradable cli_debian_8.4 a
+    check_eq "cve: end of life distro, no target" "" "$(cve_run '')"
+
+    new_scan; trivy_report cli_debian_8.4 debian 13 false a:fixed:HIGH
+    upgradable cli_debian_8.4 other
+    check_eq "cve: fix not installable, no target" "" "$(cve_run '')"
+
+    upgradable cli_debian_8.4 a
+    check_eq "cve: installable fix targets cli, fpm and zts" "$cli84" "$(cve_run '')"
+    keyed="$(sed 's/.*=//' "$tmp/targets" | sort -u | join_lines)"
+    check "cve: every target has an 8 character key" grep -qE '^cli:debian:8\.4=[0-9a-f]{8}$' "$tmp/targets"
+
+    check_eq "cve: the same fix 2 days ago, no target" "" \
+        "$(cve_run "$(iso_ago 172800) success Build all (security $keyed)")"
+    check_eq "cve: a running build blocks its fix" "" \
+        "$(cve_run "$(iso_ago 3600) running Build all (security $keyed)")"
+    check_eq "cve: a failed or cancelled build is tried again" "$cli84" \
+        "$(cve_run "$(iso_ago 3600) failure Build all (security $keyed)
+$(iso_ago 7200) cancelled Build all (security $keyed)")"
+    check_eq "cve: the same fix 2 days ago is still blocked" "" \
+        "$(cve_run "$(iso_ago 172800) success Build all (security $keyed)")"
+    check "cve: a blocked fix is reported" grep -q 'Still present after a security build' "$tmp/notes"
+    check_eq "cve: the same fix 8 days ago is targeted" "$cli84" \
+        "$(cve_run "$(iso_ago 691200) success Build all (security $keyed)")"
+    check_eq "cve: an older fix does not block a new one" "$cli84" \
+        "$(cve_run "$(iso_ago 3600) success Build all (security 00000000)")"
+
+    new_scan; trivy_report cli_debian_8.6 debian 13 false a:fixed:HIGH; upgradable cli_debian_8.6 a
+    check_eq "cve: PHP 8.6 has no zts build" "cli:debian:8.6 fpm:debian:8.6" "$(cve_run '')"
+
+    new_scan
+    trivy_report cli_debian_8.6 debian 13 false a:fixed:HIGH; upgradable cli_debian_8.6 other
+    trivy_report cli_debian_8.5 debian 13 false
+    trivy_report cli_debian_8.4 debian 12 false
+    trivy_report with-nginx_debian_8.6 debian 13 false nginx:fixed:HIGH; upgradable with-nginx_debian_8.6 nginx
+    check_eq "cve: a server finding covers that server on the same release" \
+        "with-nginx:debian:8.5 with-nginx:debian:8.6" "$(cve_run '')"
+
+    new_scan
+    trivy_report cli_debian_8.4 debian 13 false a:fixed:HIGH; upgradable cli_debian_8.4 a
+    trivy_report with-nginx_debian_8.4 debian 13 false a:fixed:HIGH; upgradable with-nginx_debian_8.4 a
+    check_eq "cve: a server is not targeted for what cli already has" "$cli84" "$(cve_run '')"
+
+    new_scan
+    trivy_report base-os_debian_- debian 13 false a:fixed:HIGH; upgradable base-os_debian_- a
+    trivy_report base-os_ubuntu_- ubuntu 26.04 false a:fixed:CRITICAL; upgradable base-os_ubuntu_- a
+    trivy_report base-os_alpine_- alpine 3.24.0 false a:fixed:HIGH; upgradable base-os_alpine_- other
+    check_eq "cve: base OS images are their own targets" "base-os:debian:- base-os:ubuntu:-" "$(cve_run '')"
+
+    new_scan; echo 'not json' >"$tmp/cve/cli_debian_8.4.json"; upgradable cli_debian_8.4 a
+    check_eq "cve: unreadable report, no target" "" "$(cve_run '')"
+    check "cve: unreadable report is reported" grep -q 'Failed scan: cli:debian:8.4' "$tmp/notes"
+
+    new_scan; trivy_report cli_debian_8.4 debian 13 false a:fixed:HIGH; upgradable cli_debian_8.4 a
+    printf '#!/bin/sh\nexit 1\n' >"$tmp/nogh"; chmod +x "$tmp/nogh"
+    check_eq "cve: earlier runs unknown, no target" "" \
+        "$(mkdir -p "$tmp/broken" && cp "$tmp/nogh" "$tmp/broken/gh" && PATH="$tmp/broken:$PATH" \
+            bash -c 'source "$1"; cve_targets "$2"' _ "$BASE_DIR/build/check-updates.sh" "$tmp/cve" 2>/dev/null | join_lines)"
+
     finish
 }
 
-# rector: the rector-upgrade flow with stub commands and a temporary git repository, so it needs no Docker.
-# The PHP helper is checked only when php is installed on the host.
 test_rector() {
     cd "$BASE_DIR" || exit 1
     local dir="$BASE_DIR/src/utilities/rector/rootfs/usr/local/utils"
@@ -694,9 +811,8 @@ test_rector() {
     mkdir -p "$stub"
     trap 'rm -rf "$tmp"' RETURN
 
-    # Stubs: the real is-true, a helper with a chosen verdict, and a php that plays Rector
-    cp "$BASE_DIR/src/php/common/rootfs/usr/local/utils/is-true" "$stub/is-true"
-    cp "$BASE_DIR/src/php/common/rootfs/usr/local/utils/has-cmd" "$stub/has-cmd"
+    cp "$BASE_DIR/src/php/common/os/rootfs/usr/local/utils/is-true" "$stub/is-true"
+    cp "$BASE_DIR/src/php/common/os/rootfs/usr/local/utils/has-cmd" "$stub/has-cmd"
     cat > "$stub/rector-helper" <<'STUB'
 #!/bin/sh
 case "$1" in
@@ -705,6 +821,9 @@ case "$1" in
     bump) echo "{\"require\":{\"php\":\"^$3\"}}" > "$2"; echo "composer.json: require.php is now ^$3" ;;
     config) echo "<?php" > "$3" ;;
     files) [ -z "$STUB_FILES" ] || printf '%s\n' "$STUB_FILES" ;;
+    source) [ -z "$STUB_SOURCE" ] && exit 2; echo "$STUB_SOURCE" ;;
+    latest) echo "8.6" ;;
+    summary) echo "  src/a.php   Stub" ;;
 esac
 STUB
     cat > "$stub/php" <<'STUB'
@@ -712,12 +831,12 @@ STUB
 case " $* " in
     *" --version "*) echo "Rector 9.9.9" ;;
     *" --dry-run "*) echo "dry run $*"; exit "${STUB_DRY_RC:-2}" ;;
-    *) echo "changed" > "$PWD/changed.php"; [ ! -f "$PWD/src/a.php" ] || echo upgraded > "$PWD/src/a.php" ;;
+    *) [ -z "$STUB_APPLY_RC" ] || exit "$STUB_APPLY_RC"
+       echo "changed" > "$PWD/changed.php"; [ ! -f "$PWD/src/a.php" ] || echo upgraded > "$PWD/src/a.php" ;;
 esac
 STUB
     chmod +x "$stub"/*
 
-    # new_project: a clean git repository with one commit
     new_project() {
         rm -rf "$project"
         mkdir -p "$project"
@@ -727,7 +846,6 @@ STUB
         git -C "$project" -c user.name=t -c user.email=t@t commit -q -m init
     }
 
-    # run_rector <env assignments...>: runs the script in the project, sets $out and $rc
     run_rector() {
         rc=0
         out="$(env -i PATH="$stub:/usr/bin:/bin" HOME="$tmp" RECTOR_PROJECT_PATH="$project" "$@" \
@@ -782,7 +900,6 @@ STUB
     check_eq "RECTOR_ALLOW_DIRTY=1 runs on a dirty tree" 0 "$rc"
     check_eq "RECTOR_BRANCH names the branch" custom "$(git -C "$project" branch --show-current)"
 
-    # No git: run in place, with the originals saved and a restore script
     new_project
     mkdir -p "$project/src"
     echo orig > "$project/src/a.php"
@@ -798,7 +915,6 @@ STUB
     check_eq "restore puts the original back" orig "$(cat "$project/src/a.php")"
     check_eq "restore puts composer.json back" '{}' "$(cat "$project/composer.json")"
 
-    # A second run keeps the saved original, or recreates it from the working folder
     run_rector RECTOR_TARGET_PHP=8.4 STUB_FILES=src/a.php
     check_eq "keep leaves the saved original" orig "$(cat "$project/.rector-report/backup/files/src/a.php")"
     echo second > "$project/src/a.php"
@@ -807,7 +923,6 @@ STUB
     run_rector RECTOR_TARGET_PHP=8.4 RECTOR_BACKUP_EXISTING=maybe
     check_eq "a wrong RECTOR_BACKUP_EXISTING stops with 1" 1 "$rc"
 
-    # Changes found but no file list: stop before the change
     echo orig > "$project/src/a.php"
     run_rector RECTOR_TARGET_PHP=8.4
     check_eq "no file list stops with 1" 1 "$rc"
@@ -826,8 +941,98 @@ STUB
     new_project
     run_rector RECTOR_TARGET_PHP=8.4 STUB_DRY_RC=1
     check_eq "a Rector failure in the dry run stops with 1" 1 "$rc"
+    check_eq "a failed dry run makes no branch" "" "$(git -C "$project" branch --list 'migration-to-*')"
 
-    # The PHP helper, when php is installed on the host
+    new_project
+    run_rector RECTOR_TARGET_PHP=8.4 RECTOR_MODE=preview
+    check_eq "preview with changes exits 2" 2 "$rc"
+    check_eq "preview makes no branch" "" "$(git -C "$project" branch --list 'migration-to-*')"
+    check_eq "preview leaves the code alone" "?? .rector-report/" "$(git -C "$project" status --porcelain)"
+    run_rector RECTOR_TARGET_PHP=8.4
+    check_eq "apply after a preview is not stopped by the reports" 0 "$rc"
+
+    new_project
+    run_rector RECTOR_TARGET_PHP=8.4 RECTOR_MODE=preview STUB_DRY_RC=0 RECTOR_UPDATE_COMPOSER=0
+    check_eq "preview without changes exits 0" 0 "$rc"
+    run_rector RECTOR_TARGET_PHP=8.4 RECTOR_MODE=later
+    check_eq "a wrong RECTOR_MODE stops with 1" 1 "$rc"
+    run_rector RECTOR_TARGET_PHP=8.4 RECTOR_SOURCE_PHP=8.4
+    check_eq "a source at the target exits 0" 0 "$rc"
+    check_eq "a source at the target makes no branch" "" "$(git -C "$project" branch --list 'migration-to-*')"
+
+    new_project
+    local base
+    base="$(git -C "$project" branch --show-current)"
+    run_rector RECTOR_TARGET_PHP=8.4 STUB_APPLY_RC=1
+    check_eq "a failed apply stops with 1" 1 "$rc"
+    check_eq "a failed apply that changed nothing restores the branch" "$base:" \
+        "$(git -C "$project" branch --show-current):$(git -C "$project" branch --list 'migration-to-*')"
+
+    new_project
+    run_rector
+    check_eq "without a terminal nothing is asked" 1 "$rc"
+    check_not "without a terminal nothing is written" test -e "$project/.rector-report"
+
+    if command -v python3 >/dev/null 2>&1; then
+        # Types one answer per prompt on a pseudo terminal
+        cat > "$tmp/answer-prompts.py" <<'PY'
+import os, pty, sys, time
+answers = sys.argv[1].split(",")
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[2], sys.argv[2:])
+seen = b""
+while True:
+    try:
+        chunk = os.read(fd, 1024)
+    except OSError:
+        break
+    if not chunk:
+        break
+    seen += chunk
+    os.write(1, chunk)
+    if answers and seen.endswith(b": "):
+        time.sleep(0.2)
+        a = answers.pop(0)
+        os.write(fd, b"\x03" if a == "INT" else a.encode() + b"\n")
+        seen = b""
+status = os.waitpid(pid, 0)[1]
+sys.exit(os.waitstatus_to_exitcode(status) if status >= 0 else 1)
+PY
+        ask_rector() {
+            local answers="$1"
+            shift
+            rc=0
+            out="$(python3 "$tmp/answer-prompts.py" "$answers" env -i PATH="$stub:/usr/bin:/bin" HOME="$tmp" RECTOR_PROJECT_PATH="$project" "$@" \
+                bash "$dir/rector-upgrade" 2>&1)" || rc=$?
+        }
+        new_project
+        ask_rector ",,,n" STUB_SOURCE=7.4
+        check_eq "Enter, then no: exit 2" 2 "$rc"
+        check "the detected source is offered" grep -qF "PHP your code runs on now [7.4]" <<<"$out"
+        check "the newest PHP is offered" grep -qF "PHP to upgrade to [8.6]" <<<"$out"
+        check_eq "answering no changes nothing" "?? .rector-report/" "$(git -C "$project" status --porcelain)"
+        ask_rector ",8.4,,y" STUB_SOURCE=7.4
+        check_eq "preview then yes applies" "migration-to-php-8.4" "$(git -C "$project" branch --show-current)"
+        new_project
+        ask_rector ",7.4,8.4,2"
+        check "without a version in composer.json the source is typed" grep -qF "does not say" <<<"$out"
+        check_eq "apply now applies" "migration-to-php-8.4" "$(git -C "$project" branch --show-current)"
+        for keys in INT ",INT" ",,INT" ",,,INT"; do
+            new_project
+            ask_rector "$keys" STUB_SOURCE=7.4
+            check_eq "Ctrl-C at prompt '$keys' exits 130" 130 "$rc"
+            check_eq "Ctrl-C at prompt '$keys' changes nothing" ":" \
+                "$(git -C "$project" branch --list 'migration-to-*'):$(git -C "$project" diff --stat)"
+        done
+        new_project
+        echo dirty > "$project/dirty.txt"
+        ask_rector "," STUB_SOURCE=7.4
+        check_not "a dirty tree stops before the first question" grep -qF "PHP your code" <<<"$out"
+    else
+        echo "rector: python3 not found, prompt checks skipped" >&2
+    fi
+
     if command -v php >/dev/null 2>&1; then
         local helper="$dir/rector-helper" file="$tmp/composer.json"
         check "helper has valid PHP syntax" php -l "$helper"
@@ -858,10 +1063,126 @@ STUB
     finish
 }
 
-# Each test runs in a subshell: its counters and sourced files stay private
+# properties: rules that fixed bugs broke, checked on random inputs with stub commands (offline).
+#   PROP_SEED=<n> repeats a failed run, PROP_RUNS=<n> sets the cases per property (default 40).
+test_properties() {
+    cd "$BASE_DIR" || exit 1
+    local u=src/php/common/os/rootfs/usr/local/utils runs="${PROP_RUNS:-40}" i n
+    local seed="${PROP_SEED:-$RANDOM}" tmp stubs log
+    RANDOM=$seed
+    echo "properties: seed $seed, $runs cases each"
+    tmp="$(mktemp -d)"; stubs="$tmp/bin"; log="$tmp/log"; mkdir -p "$stubs"
+    trap 'rm -rf "$tmp"' EXIT
+
+    # SUPERVISOR_PHP_COMMAND words reach the command unchanged: no added or repeated argument (#324, #353)
+    local block pool=(php artisan reverb:start --host=0.0.0.0 "a b" x=y 'tcp://r:6379?auth=t' -v) cmd want got
+    block="$(sed -n '/^if \[ -n "\$SUPERVISOR_PHP_COMMAND" \]; then$/,/^fi$/p' src/php/common/os/docker-php-entrypoint)"
+    check "entrypoint: the command block is found" test -n "$block"
+    for ((i = 0; i < runs; i++)); do
+        cmd=""; want=""
+        for ((n = 0; n <= RANDOM % 5; n++)); do
+            local w="${pool[RANDOM % ${#pool[@]}]}"
+            want="$want$w"$'\n'
+            case "$w" in *" "*) cmd="$cmd \"$w\"" ;; *) cmd="$cmd $w" ;; esac
+        done
+        got="$(debug-echo() { :; }; SUPERVISOR_PHP_COMMAND="$cmd"; eval "$block"; printf '%s\n' "$@")"
+        check_eq "entrypoint: argv of '$cmd' (seed $seed)" "${want%$'\n'}" "$got"
+    done
+
+    # A service script waits for its own dependency, never another service's (#363, #230)
+    local deps
+    deps="$(awk '{
+        if (match($0, /s6-service +[^ ]+ +longrun/)) {split(substr($0, RSTART, RLENGTH), a, " +"); cur=a[2]}
+        if (match($0, /s6-service +[^ ]+ +depends/)) {split(substr($0, RSTART, RLENGTH), a, " +"); n++; if (a[2] != cur) print FILENAME": "a[2]" in the script of "cur}
+    } END {if (!n) print "no depends line found"}' \
+        src/php/*.dockerfile src/php/with-*/*.dockerfile)"
+    check_eq "s6: service scripts depend on their own service" "" "$deps"
+
+    # Apache and Nginx files that the hooks write sit in a directory the main config loads (#378)
+    local dir dirs
+    dirs="$(grep -rhoE '>>? */etc/apache2/[a-z-]+/' src/php/with-apache | sed -E 's#.*(/etc/apache2/[a-z-]+/)#\1#' | sort -u)"
+    check "apache: hooks write to at least one config directory" test -n "$dirs"
+    for dir in $dirs; do
+        has "apache: $dir is loaded" src/php/with-apache/rootfs/etc/apache2/apache2.conf "IncludeOptional ${dir}"
+    done
+
+    # Image cleanup never deletes the time zone data that TZ needs (#394)
+    check_not "cleanup: zoneinfo is not deleted" \
+        grep -rhE '^[^#]*(rm|delete|unlink).*zoneinfo' src/php/common/os/rootfs/etc/hooks/cleanup
+    check_not "dockerfiles: zoneinfo is not deleted" \
+        grep -rhE '^[^#]*(rm|delete|unlink).*zoneinfo' src/php --include='*.dockerfile'
+
+    # Stub commands for the scripts below
+    printf '#!/bin/sh\nexit 1\n' >"$stubs/keep-owner"
+    printf '#!/bin/sh\necho "install $*" >>"$LOG"\n' >"$stubs/install"
+    printf '#!/bin/sh\necho "$*" >>"$LOG"\n' >"$stubs/debug-echo"
+    printf '#!/bin/sh\nexit 1\n' >"$stubs/is-true"
+    printf '#!/bin/sh\necho /var/www/html\n' >"$stubs/app-path"
+    cp "$stubs/app-path" "$stubs/app-root"
+    for n in groupadd useradd chown env-default; do printf '#!/bin/sh\nexit 0\n' >"$stubs/$n"; done
+    printf '#!/bin/sh\necho "find $*" >>"$LOG"\n' >"$stubs/find"
+    printf '#!/bin/sh\n[ "$G_FAIL" = 1 ] && exit 1\nexit 0\n' >"$stubs/groupmod"
+    printf '#!/bin/sh\necho "usermod $*" >>"$LOG"\n' >"$stubs/usermod"
+    # "id -u" is the caller (root), "id -u <user>" the account under test
+    printf '#!/bin/sh\ncase "$1:$#" in -u:1) echo 0 ;; -u:*) echo "$S_UID" ;; -g:*) echo "$S_GID" ;; -Gn:*) echo www-data ;; esac\nexit 0\n' >"$stubs/id"
+    printf '#!/bin/sh\necho "$2:x:$S_GID:"\n' >"$stubs/getent"
+    chmod +x "$stubs"/*
+
+    # web-mkdir creates only the directories that are missing (#380)
+    local made missing d
+    for ((i = 0; i < runs; i++)); do
+        rm -rf "$tmp/w"; mkdir "$tmp/w"; : >"$log"; made=""; missing=""
+        for ((n = 0; n < 4; n++)); do
+            d="$tmp/w/d$n"
+            if ((RANDOM % 2)); then mkdir "$d"; else missing="$missing $d"; fi
+            made="$made $d"
+        done
+        # shellcheck disable=SC2086
+        PATH="$stubs:$PATH" LOG="$log" APP_USER=u APP_GROUP=g bash "$u/web-mkdir" $made >/dev/null 2>&1
+        got="$(grep -c '^install' "$log")"
+        check_eq "web-mkdir: install runs once per missing directory (seed $seed)" "$(echo $missing | wc -w | tr -d ' ')" "$got"
+    done
+
+    # ownership reports a UID change only when the UID changed; a failed groupmod keeps the old GID (#364, #442)
+    local s_uid s_gid n_uid n_gid changed
+    for ((i = 0; i < runs; i++)); do
+        s_uid=$((RANDOM % 2000 + 1)); s_gid=$((RANDOM % 2000 + 1))
+        case $((RANDOM % 3)) in
+            0) n_uid=$s_uid; n_gid=$((RANDOM % 2000 + 1)) ;;
+            1) n_uid=$((RANDOM % 2000 + 1)); n_gid=$s_gid ;;
+            *) n_uid=$((RANDOM % 2000 + 1)); n_gid=$((RANDOM % 2000 + 1)) ;;
+        esac
+        : >"$log"
+        PATH="$stubs:$PATH" LOG="$log" S_UID=$s_uid S_GID=$s_gid bash "$u/ownership" g "$n_gid" u "$n_uid" >/dev/null 2>&1
+        changed=0; grep -q 'Changed u UID' "$log" && changed=1
+        check_eq "ownership: UID $s_uid to $n_uid, GID $s_gid to $n_gid (seed $seed)" "$((n_uid != s_uid))" "$changed"
+
+        : >"$log"
+        PATH="$stubs:$PATH" LOG="$log" S_UID=$s_uid S_GID=$s_gid G_FAIL=1 bash "$u/ownership" g "$n_gid" u "$n_uid" >/dev/null 2>&1
+        if [ "$n_uid" -ne "$s_uid" ]; then
+            check "ownership: failed groupmod keeps GID $s_gid for the user (seed $seed)" grep -q "usermod -u $n_uid -g $s_gid u" "$log"
+        fi
+    done
+
+    # The cleanup hook removes a package group only when apt takes nothing else with it (#451)
+    local safe extra pkgs
+    safe="$(sed -n '/^safe() {/,/^}/p' src/php/common/os/rootfs/etc/hooks/cleanup/10-toolchain-leftovers)"
+    printf '#!/bin/sh\nfor a; do case "$a" in -*|remove) ;; *) echo "Purg $a [1]" ;; esac; done\nfor e in $EXTRA; do echo "Purg $e [1]"; done\n' >"$stubs/apt-get"
+    chmod +x "$stubs/apt-get"
+    for ((i = 0; i < runs; i++)); do
+        pkgs="p$RANDOM p$RANDOM"; extra=""
+        ((RANDOM % 2)) && extra="e$RANDOM"
+        got=0; (PATH="$stubs:$PATH"; LOG="$log"; export EXTRA="$extra"; eval "$safe"; safe $pkgs) >/dev/null 2>&1 || got=1
+        check_eq "cleanup safe: '$pkgs' with extra '$extra' (seed $seed)" "$([ -n "$extra" ] && echo 1 || echo 0)" "$got"
+    done
+
+    finish
+}
+
+# A subshell per test keeps counters and sourced files private
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     status=0
-    for name in ${@:-lint versions backports config scaling ssh defaults size fingerprint helpers updates scan rector}; do
+    for name in ${@:-lint backports config ssh defaults fingerprint helpers updates rector download properties}; do
         echo "== $name"
         (NAME="$name"; "test_$name") || status=1
     done

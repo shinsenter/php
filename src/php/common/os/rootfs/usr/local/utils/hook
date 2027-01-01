@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+if [ "$#" -eq 0 ]; then exit 0; fi
+[ -d /tmp/hooks ] || web-mkdir /tmp/hooks >/dev/null 2>&1
+
+has_entries() {
+    [ -e "$1" ] || return 1
+    [ -d "$1" ] || return 0
+    for entry in "$1"/* "$1"/.[!.]*; do
+        [ -e "$entry" ] && return 0
+    done
+    return 1
+}
+
+for hook; do
+    [ -z "$DEBUG$DEBUG_MODE" ] || debug-echo -d "Hook: $hook"
+    : 2>/dev/null >"/tmp/hooks/$hook" || true
+
+    # Skip the processes when no script exists
+    found=0
+    for path in "/etc/hooks/$hook" "$APP_PATH/hooks/$hook"; do
+        if has_entries "$path"; then found=1; break; fi
+    done
+    [ "$found" -eq 1 ] || continue
+    in-app autorun "/etc/hooks/$hook" "$APP_PATH/hooks/$hook"
+done

@@ -32,7 +32,14 @@ ENV DISABLE_AUTORUN_GENERATING_INDEX=1
 ENV ENABLE_CRONTAB=1
 ENV CRONTAB_SETTINGS='* * * * * php -f "$(app-path)"/cron.php 2>&1'
 ENV ESPOCRM_CONFIG_USE_WEB_SOCKET=0
-RUN env-default INITIAL_PROJECT "$(download https://api.github.com/repos/espocrm/espocrm/releases/latest | grep "browser_download_url.*EspoCRM.*zip" | cut -d \" -f 4)"
+RUN <<'EOF'
+[ -z "$DEBUG" ] || set -x; set -e
+
+# Fail the build instead of publishing an image with a broken INITIAL_PROJECT
+url="$(CURL_OPTIONS=-f download --asset espocrm/espocrm 'EspoCRM[^/]*\.zip$')" \
+    || { echo 'No EspoCRM download URL'; exit 1; }
+env-default INITIAL_PROJECT "$url"
+EOF
 
 # https://docs.espocrm.com/administration/server-configuration/#php-requirements
 ENV PHP_MAX_EXECUTION_TIME="180"
@@ -46,19 +53,16 @@ RUN <<'EOF'
 echo 'Configure EspoCRM'
 [ -z "$DEBUG" ] || set -x; set -e
 
-# Install zmq php extension
 phpaddmod zmq || true
 
 # Enable preload to bring a significant performance boost
 # see: https://docs.espocrm.com/administration/performance-tweaking/#preloading
 # env-default PHP_OPCACHE_PRELOAD '$(app-path)/preload.php'
 
-# Enable mod_proxy and mod_proxy_wstunnel
 if has-cmd s6-service; then
     a2enmod proxy proxy_wstunnel
 fi
 
-# Create WebSocket services
 if has-cmd s6-service; then
     s6-service espocrm-websocket longrun '#!/usr/bin/env bash
 if is-true "$ESPOCRM_CONFIG_USE_WEB_SOCKET"; then

@@ -15,7 +15,8 @@ import (
 	"google.golang.org/grpc"
 )
 
-// Methods that buildkit 0.28 added to LLBBridgeClient. They never read the Dockerfile, so they pass through.
+// Methods that buildkit 0.28 added to LLBBridgeClient.
+// They never read the Dockerfile, so they pass through.
 func (proxy *dockerfileTransformingLLBProxy) ReadFileContainer(ctx context.Context, in *pb.ReadFileRequest, opts ...grpc.CallOption) (*pb.ReadFileResponse, error) {
 	return proxy.client.ReadFileContainer(ctx, in, opts...)
 }

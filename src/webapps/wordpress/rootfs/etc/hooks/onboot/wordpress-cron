@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+job=/etc/crontab.d/wordpress
+
+if is-true "$WORDPRESS_CRON" && [ "$(id -u)" = 0 ]; then
+    mkdir -p /etc/crontab.d
+    echo '* * * * * wp core is-installed 2>/dev/null && wp cron event run --due-now' >$job
+elif [ -w "$job" ]; then
+    rm -f $job
+fi

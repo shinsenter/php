@@ -10,7 +10,7 @@
 
 # Ready-made application images
 
-Part of the [PHP Docker Images](https://code.shin.company/php) README, moved here to keep the Docker Hub description under its 25000-byte limit.
+Part of the [PHP Docker Images](https://code.shin.company/php) README.
 
 Images for popular frameworks and applications install the project for you on first start (mount an empty folder). Each one links back here for shared settings.
 

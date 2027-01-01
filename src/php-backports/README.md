@@ -1,7 +1,7 @@
 # PHP security backports
 
 Security fixes for PHP versions that the official `php` images no longer update.
-`src/php/common/php-backports.dockerfile` rebuilds PHP in place with these patches
+`src/php/common/php/php-backports.dockerfile` rebuilds PHP in place with these patches
 before the rest of `base-php.dockerfile` runs. Other versions are not touched.
 
 - One folder per version: `php<major.minor>/` (for example `php8.1/`).
@@ -43,7 +43,7 @@ What the patches change, as seen in the code:
 
 ## Alpine libraries: CVE-2026-111497 and CVE-2026-92392
 
-These two are not php-src bugs, so they are not patches in this folder. `src/php/common/patches/middleware-patch` fixes them for every PHP version on Alpine. `os-common.dockerfile` runs it right after the package upgrade, because the upgrade would overwrite the result.
+These two are not php-src bugs, so they are not patches in this folder. `src/php/common/os/patches/middleware-patch` fixes them for every PHP version on Alpine. `os-common.dockerfile` runs it right after the package upgrade, because the upgrade would overwrite the result.
 
 | CVE | Library | Affected | Fixed | Alpine package at the time |
 |---|---|---|---|---|

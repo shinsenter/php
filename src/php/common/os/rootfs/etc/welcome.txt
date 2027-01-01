@@ -1,0 +1,10 @@
+░█▀▀░█░█░▀█▀░█▀█░█▀▀░█▀▀░█▀█░▀█▀░█▀▀░█▀▄░░░█░█▀█░█░█░█▀█
+░▀▀█░█▀█░░█░░█░█░▀▀█░█▀▀░█░█░░█░░█▀▀░█▀▄░▄▀░░█▀▀░█▀█░█▀▀
+░▀▀▀░▀░▀░▀▀▀░▀░▀░▀▀▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀░▀░▀░░░▀░░░▀░▀░▀░░
+
+Docs: https://raw.githubusercontent.com/shinsenter/php/main/llms.txt
+
+If you find my Docker images useful, consider donating via PayPal:
+ -> https://www.paypal.me/shinsenter
+
+(To edit this welcome message, add your text to %PATH%)

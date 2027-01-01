@@ -26,7 +26,7 @@ We acknowledge the report, check it, and tell you when a fix is published. Pleas
 
 ## What is in scope
 
-In scope: the files in this repository and the images built from them. That includes Dockerfiles, hooks and utilities in `src/php/common/rootfs/`, default settings (proxy trust, SSH, sessions, permissions), build scripts and GitHub workflows.
+In scope: the files in this repository and the images built from them. That includes Dockerfiles, hooks and utilities in `src/php/common/os/rootfs/`, default settings (proxy trust, SSH, sessions, permissions), build scripts and GitHub workflows.
 
 Out of scope, so please report it upstream:
 
@@ -41,7 +41,8 @@ If you are not sure, send it to us. We will tell you where it belongs.
 
 | PHP versions | Status |
 |---|---|
-| 8.6, 8.5, 8.4, 8.3, 8.2 | Maintained. Rebuilt when the official `php` image or another input changes. |
+| 8.6, 8.5, 8.4, 8.3 | Maintained. Rebuilt when the official `php` image or another input changes. |
+| 8.2 | Outdated. Official security support ends 2026-12-31. No backports yet. |
 | 8.1 to 7.0 | Outdated. PHP security fixes are backported (see `src/php-backports/`). The backports for 7.3 and older are ports by hand. |
 | 5.6 | Outdated. No backports. Not recommended for production. |
 
@@ -50,7 +51,7 @@ The list comes from `build/versions.sh`. Only the latest image of each tag gets 
 
 ## Get security updates
 
-When PHP publishes a security release, the images are rebuilt once the official `php` image for that version appears on Docker Hub. The [Watch updates](https://code.shin.company/php/actions/workflows/watch-updates.yml) workflow checks about every hour and builds only the affected versions. See [How Images Are Updated](README.md#how-images-are-updated).
+When PHP publishes a security release, the images are rebuilt once the official `php` image for that version appears on Docker Hub. The [Watch updates](https://code.shin.company/php/actions/workflows/watch-updates.yml) workflow checks about every hour and builds only the affected versions. See [How Images Are Updated](docs/project.md#how-images-are-updated).
 
 To apply a fix as soon as it is out:
 

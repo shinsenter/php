@@ -11,10 +11,6 @@ name: Compose test
 ################################################################################
 ################################################################################
 
-# Manual run after a release build: test each published server and webapp with compose-test.sh.
-# Each service and OS is its own job, and a failed check does not fail the run (one job summary).
-# It never builds or pushes an image.
-
 on:
   workflow_dispatch:
     inputs:
@@ -49,7 +45,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # An empty list means all the services, except the ones that only support the others
       - name: Select the services
         id: select
         env:
@@ -73,7 +68,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The test never fails the job, it only reports
       - name: Test the published image
         continue-on-error: true
         env:
@@ -83,7 +77,6 @@ jobs:
           TAG_PREFIX: ${{ inputs.tag_prefix }}
         run: tests/compose-test.sh -n 1 -o "$OS" -v "$PHP_VERSION" "$SERVICE"
 
-      # Keep the result for the summary job
       - name: Upload the result
         if: always()
         uses: actions/upload-artifact@v7
@@ -93,7 +86,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
-  # One summary: servers first, then webapps, sorted by name and OS
   summary:
     needs: compose-test
     if: always()
@@ -115,7 +107,6 @@ jobs:
         run: |
           {
               echo "## Compose test, PHP $PHP_VERSION"
-              # A folder in src/webapps means a webapp, otherwise a server
               for dir in results/result-*; do
                   [ -d "$dir" ] || continue
                   key="${dir#results/result-}"

@@ -27,7 +27,14 @@ ADD --link ./rootfs/ /
 # https://matomo.org/faq/on-premise/installing-matomo/
 ENV DOCUMENT_ROOT=""
 ENV DISABLE_AUTORUN_GENERATING_INDEX=1
-RUN env-default INITIAL_PROJECT "https://codeload.github.com/matomo-org/matomo/legacy.tar.gz/refs/tags/$(download https://api.github.com/repos/matomo-org/matomo/releases/latest | grep "tag_name" | cut -d \" -f 4)?ext=.tar.gz"
+RUN <<'EOF'
+[ -z "$DEBUG" ] || set -x; set -e
+
+# Fail the build instead of publishing an image with a broken INITIAL_PROJECT
+tag="$(CURL_OPTIONS=-f download --tag matomo-org/matomo)" \
+    || { echo 'No Matomo release tag'; exit 1; }
+env-default INITIAL_PROJECT "https://codeload.github.com/matomo-org/matomo/legacy.tar.gz/refs/tags/$tag?ext=.tar.gz"
+EOF
 
 ################################################################################
 INCLUDE ./meta

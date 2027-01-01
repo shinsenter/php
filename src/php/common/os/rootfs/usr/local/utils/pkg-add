@@ -1,0 +1,70 @@
+#!/usr/bin/env sh
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+keywords="update upgrade"
+upgrade=0
+packages=""
+
+for arg in "$@"; do
+    match=0
+    for keyword in $keywords; do
+        if [ "$arg" = "$keyword" ]; then
+            match=1
+            upgrade=1
+            break
+        fi
+    done
+
+    if [ "$match" -eq 0 ]; then
+        packages="$packages $arg"
+    fi
+done
+
+################################################################################
+alpine() {
+    if [ "$#" -gt 0 ] || [ "$upgrade" -eq 1 ]; then
+        \rm -rf /var/cache/apk && mkdir /var/cache/apk
+        apk update || true
+    fi
+    if [ "$upgrade" -eq 1 ]; then
+        apk upgrade --available || true
+    fi
+    if [ "$#" -gt 0 ]; then
+        debug-echo -i "Installing $*"
+        apk add "$@"
+    fi
+}
+
+debian() {
+    # Releases with expired keys are marked trusted by distro-patch
+    local options="-y"
+    export DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes APT_LISTCHANGES_FRONTEND=none
+    if [ "$#" -gt 0 ] || [ "$upgrade" -eq 1 ]; then
+        apt-get $options -qq update || true
+    fi
+    if [ "$upgrade" -eq 1 ]; then
+        apt-get $options -qq full-upgrade || true
+    fi
+    if [ "$#" -gt 0 ]; then
+        debug-echo -i "Installing $*"
+        apt-get $options -q --no-install-recommends --no-install-suggests install "$@"
+    fi
+}
+
+################################################################################
+if [ "$(id -u)" != 0 ] && { [ -n "$APK_PACKAGES$APT_PACKAGES$packages" ] || [ "$upgrade" -eq 1 ]; }; then
+    debug-echo -e "${0##*/} needs root. Install the packages in a derived image." >&2
+    exit 1
+fi
+
+if has-cmd apk; then
+    alpine $APK_PACKAGES $packages 2>&1 | debug-echo -m
+fi
+if has-cmd apt; then
+    debian $APT_PACKAGES $packages 2>&1 | grep -a --line-buffered -v ' warning:\|GPG error' | debug-echo -m
+fi

@@ -1,11 +1,16 @@
 # shinsenter/shopware
 
-🛒 (PHP) Shopware 6 shop ready in one command
+🏷️ (PHP) Shopware 6 shop ready in one command
+
+_Production-ready PHP. Pull, code, ship - no Dockerfile homework._
+
+[![Shopware logo](https://avatars.githubusercontent.com/u/612628?s=96&v=4)](https://www.shopware.com)
 
 - Docker Hub: https://hub.docker.com/r/shinsenter/shopware
 - GitHub Packages: https://code.shin.company/php/pkgs/container/shopware
 - Main documentation (all environment variables, PHP extensions, hooks, cron): [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
 - Other pre-built images for popular PHP apps and frameworks: https://hub.docker.com/u/shinsenter
+- For AI agents: [llms.txt](https://raw.githubusercontent.com/shinsenter/php/main/llms.txt)
 
 Built on [shinsenter/phpfpm-nginx](https://hub.docker.com/r/shinsenter/phpfpm-nginx) (Nginx, PHP-FPM, Composer). For settings shared by all images, see [shinsenter/php](https://hub.docker.com/r/shinsenter/php).
 
@@ -34,7 +39,22 @@ services:
       - ./shopware:/var/www/html
 ```
 
-The image has no database. Run one as a separate service and pass its address to the app through the app's own settings.
+Shopware needs a database. Add MariaDB to the Compose file, then enter these in the installer: host `db`, database and user `app`, password `secret`.
+
+```yaml
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: secret
+      MARIADB_DATABASE: app
+      MARIADB_USER: app
+      MARIADB_PASSWORD: secret
+    volumes:
+      - db:/var/lib/mysql
+
+volumes:
+  db:
+```
 
 
 ## What is inside
@@ -49,45 +69,12 @@ The image has no database. Run one as a separate service and pass its address to
 
 ## Common settings
 
-| Variable | What it does | Default |
-|---|---|---|
-| `APP_PATH` | Application directory inside the container. | `/var/www/html` |
-| `DOCUMENT_ROOT` | Folder inside `APP_PATH` that the web server serves. | `public` |
-| `APP_USER`, `APP_GROUP`, `APP_UID`, `APP_GID` | Run as another user and group. | `www-data` |
-| `TZ` | Container timezone, for example `Asia/Tokyo`. | `UTC` |
-| `DEBUG` | `1` prints verbose logs, including which hooks run. | not set |
-| `ENABLE_CRONTAB`, `CRONTAB_SETTINGS` | Turn on cron and define jobs, for example `* * * * * php -f /var/www/html/cron.php`. | not set |
-| `PHP_*` | Any php.ini setting, for example `PHP_MEMORY_LIMIT=512M`, `PHP_UPLOAD_MAX_FILESIZE=100M`. Run `php-envvars` in the container to list them. | image defaults |
-
-The full list is in the [shinsenter/php](https://hub.docker.com/r/shinsenter/php) documentation.
+Set PHP and container options with environment variables, for example `PHP_MEMORY_LIMIT=512M`, `TZ=Asia/Tokyo`, `APP_UID=1000` or `ENABLE_CRONTAB=1`. The [shinsenter/php](https://hub.docker.com/r/shinsenter/php) page lists them all and covers extensions, hooks and cron jobs.
 
 
 ## HTTPS
 
-The image ships a self-signed certificate for local tests:
-
-- `/etc/ssl/site/server.crt`
-- `/etc/ssl/site/server.key`
-
-For production, replace both files with your own, by mounting them:
-
-```yaml
-services:
-  web:
-    image: shinsenter/shopware:latest
-    volumes:
-      - ./shopware:/var/www/html
-      - ./my_domain.crt:/etc/ssl/site/server.crt
-      - ./my_domain.key:/etc/ssl/site/server.key
-```
-
-or by copying them in your own Dockerfile:
-
-```Dockerfile
-FROM shinsenter/shopware:latest
-COPY my_domain.crt /etc/ssl/site/server.crt
-COPY my_domain.key /etc/ssl/site/server.key
-```
+A self-signed certificate for local tests is built in. In production, mount your own files over `/etc/ssl/site/server.crt` and `/etc/ssl/site/server.key`.
 
 
 ## Extend the image
@@ -99,28 +86,18 @@ FROM shinsenter/shopware:latest
 ADD --chown=$APP_USER:$APP_GROUP ./shopware/ /var/www/html/
 ```
 
-Adding PHP extensions, hooks, autorun scripts and cron jobs are covered in [shinsenter/php](https://hub.docker.com/r/shinsenter/php).
-
 
 ## Image tags and platforms
 
-- All tags and platforms: [Docker Hub](https://hub.docker.com/r/shinsenter/shopware/tags). Debian and Alpine variants are available.
-- Since 2026-10-25, `linux/386`, `linux/arm/v7`, `linux/ppc64le` and `linux/s390x` are no longer built. Older tags keep them until they are rebuilt.
-- Images are rebuilt when PHP, the base OS or Composer publish an update, so a tag can change over time. For production, pin your own copy:
-
-```shell
-docker pull shinsenter/shopware:latest
-docker tag  shinsenter/shopware:latest your-repo/shopware:stable
-docker push your-repo/shopware:stable
-```
+[All tags](https://hub.docker.com/r/shinsenter/shopware/tags) come in Debian and Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
 
 
 ## Support the project
 
 Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:
 
-- ☕ [Donate via PayPal](https://www.paypal.me/shinsenter)
-- 💖 [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
+- [Donate via PayPal](https://www.paypal.me/shinsenter)
+- [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
 
 Reporting a bug, sharing the project or giving it a star on [GitHub](https://code.shin.company/php) also helps.
 

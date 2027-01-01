@@ -24,11 +24,17 @@ ARG  DEBUG
 ADD --link ./rootfs/ /
 
 ################################################################################
-# https://manual.joomla.org/docs/next/get-started/technical-requirements
-# Joomla refuses to install from a public folder, so the web root is the project root
+# https://manual.joomla.org/docs/next/get-started/technical-requirements (public/ is refused)
 ENV DOCUMENT_ROOT=""
 ENV DISABLE_AUTORUN_GENERATING_INDEX=1
-RUN env-default INITIAL_PROJECT "$(download https://api.github.com/repos/joomla/joomla-cms/releases/latest | grep "browser_download_url.*Full_Package.zip" | cut -d \" -f 4)"
+RUN <<'EOF'
+[ -z "$DEBUG" ] || set -x; set -e
+
+# Fail the build instead of publishing an image with a broken INITIAL_PROJECT
+url="$(CURL_OPTIONS=-f download --asset joomla/joomla-cms 'Full_Package\.zip$')" \
+    || { echo 'No Joomla download URL'; exit 1; }
+env-default INITIAL_PROJECT "$url"
+EOF
 
 ################################################################################
 RUN web-cmd joomla 'php "$APP_PATH"/cli/joomla.php'

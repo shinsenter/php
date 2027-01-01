@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# Exit if required commands are missing
+if ! has-cmd php; then exit 1; fi
+
+if [ "$#" -eq 0 ]; then
+    debug-echo -i "Install and enable PHP modules."
+    debug-echo -i "  Usage: ${0##*/} <module> [module] [...]" >&2
+    debug-echo -l "  For example: ${0##*/} gd imagick" >&2
+    exit 1
+fi
+
+if [ "$(id -u)" != 0 ]; then
+    debug-echo -e "${0##*/} needs root. Install the modules in a derived image." >&2
+    exit 1
+fi
+
+if ! has-cmd install-php-extensions; then
+    source="https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions"
+    target="/usr/local/bin/install-php-extensions"
+    debug-echo -w "Binary for install-php-extensions is missing."
+    debug-echo -i "Try to download it from GitHub."
+    download "$source" -o "$target" && chmod +x "$target"
+fi
+
+if [ -n "$PHP_INI_DIR" ] && [ -d "$PHP_INI_DIR/conf.d" ]; then
+    for module in "$@"; do
+        sed -i "/^; *extension *= *$module/s/^; *//g" "$PHP_INI_DIR"/conf.d/*.ini 2>/dev/null
+    done
+fi
+
+installed_mods="$(php -m 2>/dev/null | grep -v '^\[' | tr '[:upper:]' '[:lower:]')"
+new_mods=""
+
+for mod; do
+    if [ -n "$mod" ] && printf '%s\n' "$installed_mods" | grep -q -w "$mod"; then
+        debug-echo -l "Module $mod exists, skipping."
+    else
+        new_mods="${new_mods:+$new_mods }$mod"
+    fi
+done
+
+[ -z "$new_mods" ] && exit 0
+
+if ! has-cmd gcc >/dev/null 2>&1; then
+    debug-echo -i "Install build tools."
+    APK_PACKAGES="tar xz" APT_PACKAGES="xz-utils" pkg-add "$PHPIZE_DEPS" curl
+fi
+
+# Old images cannot complete a TLS handshake with secure.php.net, and their
+# www.php.net/get mirror links are gone
+distribution_url() {
+    echo "$1" | sed -E 's#^https://(secure|www)\.php\.net/get/(.*)/from/this/mirror$#https://www.php.net/distributions/\2#'
+}
+
+if [ ! -e "/usr/src/php.tar.xz" ] && [ -n "$PHP_URL" ]; then
+    debug-echo -i "Download PHP source from $PHP_URL."
+    download "$(distribution_url "$PHP_URL")" -o /usr/src/php.tar.xz
+
+    [ -n "$PHP_ASC_URL" ] && download "$(distribution_url "$PHP_ASC_URL")" -o /usr/src/php.tar.xz.asc
+fi
+
+tmp="$(mktemp)"
+
+set -o pipefail
+debug-echo -i "Install PHP modules: $new_mods."
+is-debug && env-default | grep '^IPE_' | debug-echo
+
+export DEBIAN_FRONTEND=noninteractive DEBCONF_NOWARNINGS=yes APT_LISTCHANGES_FRONTEND=none
+
+# Sources that build on PHP 8.6, used until IPE lists the module for it
+source_url() {
+    case "$1" in
+        igbinary) echo "igbinary/igbinary/tar.gz/37e35736ac9deb303142b8eda957911a9336769a" ;;
+        msgpack)  echo "msgpack/msgpack-php/tar.gz/4a6890850a9065f9a211951df4fc39c5a4c498ab" ;;
+        yaml)     echo "php/pecl-file_formats-yaml/tar.gz/a77fb491dd4614290db8e56e87bd3b03b3e8fd01" ;;
+        *) return 1 ;;
+    esac
+}
+
+sources=""
+if php -r 'exit(PHP_VERSION_ID >= 80600 && PHP_VERSION_ID < 80700 ? 0 : 1);'; then
+    # PHP 8.6 images ship no pecl, and pear.php.net serves an empty installer
+    if ! has-cmd pecl; then
+        pear="$(mktemp)"
+        download "https://raw.githubusercontent.com/pear/pearweb_phars/72aa5f771f56aaf826641b21159453f993e44450/install-pear-nozlib.phar" -o "$pear" \
+            && echo "a71349da29f1a6e3f0792695b167e582375a93c70c0e9d35e7c4675697c5f039  $pear" | sha256sum -c - >/dev/null \
+            && php -n -d short_open_tag=0 -d open_basedir= -d error_reporting=1803 -d memory_limit=-1 \
+                "$pear" -d "$(php-config --prefix)/lib/php" -b "$(php-config --prefix)/bin" >/dev/null \
+            || debug-echo -w "Cannot install pecl, some modules will fail."
+        \rm -f "$pear"
+    fi
+
+    list="$(download "https://raw.githubusercontent.com/mlocati/docker-php-extension-installer/master/data/supported-extensions" 2>/dev/null)"
+    wanted="$new_mods" new_mods=""
+    for mod in $wanted; do
+        if url="$(source_url "$mod")" && ! printf '%s\n' "$list" | grep -qE "^$mod (.* )?8\.6( |$)"; then
+            sources="${sources:+$sources }https://codeload.github.com/$url"
+        else
+            new_mods="${new_mods:+$new_mods }$mod"
+        fi
+    done
+fi
+
+install_modules() {
+    with-env install-php-extensions "$@" | while IFS= read -r line || [ -n "$line" ]; do
+        printf '%s\n' "$line"
+        case "$line" in
+            *"only for installation"*)
+                printf ' %s' "${line##*:}" >> "$tmp"
+                ;;
+        esac
+    done | grep -vF StandW | debug-echo -m
+}
+
+# Last resort, for Packagist names (vendor/package) that IPE does not know
+pie_install() {
+    case "$1" in
+        *://*|/*|.*) return 1 ;;
+        */*) ;;
+        *) return 1 ;;
+    esac
+    php -r 'exit(PHP_VERSION_ID >= 80100 ? 0 : 1);' || return 1
+
+    local dir status=0
+    dir="$(mktemp -d)"
+    debug-echo -i "Install $1 with PIE."
+    { download "https://github.com/php/pie/releases/latest/download/pie.phar" -o "$dir/pie.phar" &&
+        PIE_WORKING_DIRECTORY="$dir" php -d memory_limit=-1 "$dir/pie.phar" install -n "$1" 2>&1 |
+        debug-echo -m; } || status=1
+    \rm -rf "$dir"
+    return "$status"
+}
+
+# IPE stops at the first failure, so then the modules are tried one by one.
+# The sources go first: redis builds against igbinary and msgpack
+failed=""
+for group in "$sources" "$new_mods"; do
+    [ -n "$group" ] || continue
+    install_modules $group && continue
+    for mod in $group; do
+        install_modules "$mod" || pie_install "$mod" || failed="$failed $mod"
+    done
+done
+
+exit_code=0
+if [ -n "$failed" ]; then
+    exit_code=1
+    debug-echo -e "Cannot install:$failed" >&2
+fi
+
+if [ "$exit_code" -ne 0 ] && [ -f "$tmp" ]; then
+    pkg-del $(cat "$tmp")
+    \rm -f "$tmp"
+fi
+
+exit "$exit_code"

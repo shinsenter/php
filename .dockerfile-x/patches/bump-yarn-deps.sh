@@ -6,8 +6,9 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# Pins vulnerable Node modules listed in patches/yarn-deps as resolutions, then updates yarn.lock.
-# Run in the package root, before yarn fetch. The fetch plugin then rewrites package.json from the lock.
+# Pins vulnerable Node modules listed in patches/yarn-deps as resolutions,
+# then updates yarn.lock. Run in the package root, before yarn fetch.
+# The fetch plugin then rewrites package.json from the lock.
 set -eu
 
 grep -vE '^(#|$)' "$(dirname "$0")/yarn-deps" | node -e '

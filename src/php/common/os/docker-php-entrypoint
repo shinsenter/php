@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+uid="$(id -u)"
+if [ "$uid" != 0 ]; then
+    if [ ! -w /usr/local/etc ]; then
+        case " $(id -G) " in
+            *" 0 "*) debug-echo -c "Cannot write to /usr/local/etc. Is the filesystem read-only?" >&2 ;;
+            *) debug-echo -c "Run as root, or add group 0: docker run --user $uid:0" >&2 ;;
+        esac
+        exit 1
+    fi
+    # GNU id prints the number and also fails for a user with no passwd entry
+    user="$(id -un 2>/dev/null)" || user="$uid"
+    group="$(id -gn 2>/dev/null)" || group="$(id -g)"
+    if { [ -n "$APP_UID" ] && [ "$APP_UID" != "$uid" ]; } ||
+        { [ "${APP_USER:-www-data}" != www-data ] && [ "$APP_USER" != "$user" ]; }; then
+        debug-echo -w "Not root: APP_USER, APP_GROUP, APP_UID and APP_GID are ignored."
+    fi
+    export APP_USER="$user"
+    export APP_GROUP="$group"
+    if [ ! -d "$HOME" ] || [ ! -w "$HOME" ]; then
+        export HOME=/tmp/home
+        mkdir -p "$HOME"
+    fi
+fi
+
+[ -z "$DEBUG$DEBUG_MODE" ] || debug-echo -d "Starting container ${DOCKER_NAME:-$(hostname)}."
+
+if [ -n "$SUPERVISOR_PHP_COMMAND" ]; then
+    debug-echo "Start container with user-defined command: $SUPERVISOR_PHP_COMMAND"
+    # xargs reads quotes without running anything inside them
+    user_command=()
+    while IFS= read -r -d '' arg; do user_command+=("$arg"); done \
+        < <(printf '%s' "$SUPERVISOR_PHP_COMMAND" | xargs printf '%s\0' 2>/dev/null)
+    if [ "${#user_command[@]}" -eq 0 ]; then read -ra user_command <<<"$SUPERVISOR_PHP_COMMAND"; fi
+    set -- "${user_command[@]}"
+fi
+
+################################################################################
+set -e
+
+export TZ="${TZ:=UTC}"
+if [ "$uid" = 0 ] && [ -n "$TZ" ] && [ -f "/usr/share/zoneinfo/$TZ" ]; then
+    ln -nsf "/usr/share/zoneinfo/$TZ" /etc/localtime
+    echo "$TZ" >/etc/timezone
+fi
+
+ownership "${APP_GROUP:-www-data}" "${APP_GID:-}" "${APP_USER:-www-data}" "${APP_UID:-}"
+
+app_path="${WEBHOME:-${APP_PATH:-/var/www/html}}"
+web-mkdir "/var/www" "$app_path"
+cd "$app_path"
+
+################################################################################
+FIRST_RUN_FLAG="/var/local/first-run"
+if [ ! -e "$FIRST_RUN_FLAG" ]; then
+    date > "$FIRST_RUN_FLAG"
+    hook first-run
+else
+    hook rebooted
+fi
+
+hook onboot
+
+################################################################################
+if [ -x "/init" ]; then set -- /init "$@"; fi
+
+if [ "$#" -eq 0 ]; then set -- /bin/bash; fi
+
+s6_suffix=""
+if [ ! -x /command/s6-env ]; then s6_suffix="-non-s6"; fi
+
+hook bootstrap ${s6_suffix:+bootstrap$s6_suffix}
+
+if [ -z "$CACHED_COMPOSER_BIN_DIR" ] && command -v composer &>/dev/null; then
+    # A composer error must not stop the container under set -e
+    # The env script computes it: asking Composer here would do the work twice
+    rm -f /run/composer-bin-dir
+    CACHED_COMPOSER_BIN_DIR="$(in-app printenv CACHED_COMPOSER_BIN_DIR || true)"
+    export CACHED_COMPOSER_BIN_DIR
+fi
+
+for target in $WAIT_FOR; do
+    entry="$target"
+    case "${target#tcp://}" in
+    http://*|https://*|/*) ;;
+    *://*|*:) target="" ;;
+    *:*) target="tcp://${target#tcp://}" ;;
+    *) target="" ;;
+    esac
+    if [ -z "$target" ]; then
+        debug-echo -w "WAIT_FOR: skipped '$entry', use host:port, a URL or a socket path." >&2
+        continue
+    fi
+    TIMEOUT="${WAIT_FOR_TIMEOUT:-60}" wait-for "$target" || true
+done
+
+hook post-boot ${s6_suffix:+post-boot$s6_suffix} \
+    application server \
+    migration \
+    onready
+
+trap "hook onexit" SIGINT SIGTERM SIGQUIT EXIT
+
+echo "$(date) root@${HOSTNAME:-$(hostname)}:$PWD\$ ${0##*/} $*" >>/var/log/startup.log
+
+exec in-app "$@"
+
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+################################################################################

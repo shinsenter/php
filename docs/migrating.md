@@ -1,0 +1,80 @@
+<!--
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+-->
+
+# Moving from another PHP image
+
+## From the official `php` image
+
+| With `php` | Here |
+|---|---|
+| `docker-php-ext-install`, plus the system libraries | `phpaddmod <name>` |
+| Your own `php.ini` | `PHP_*` variables, for example `PHP_MEMORY_LIMIT=512M` |
+| Your own Nginx or Apache | the `fpm-nginx` or `fpm-apache` tag |
+| `/var/www/html` | the same |
+
+```Dockerfile
+# before
+FROM php:8.4-fpm
+RUN apt-get update && apt-get install -y libicu-dev && docker-php-ext-install intl
+
+# after
+FROM shinsenter/php:8.4-fpm-nginx
+RUN phpaddmod intl
+```
+
+<!-- shot migrate-1: docs/images/migrate-official.png -->
+
+## From `serversideup/php`
+
+| There | Here |
+|---|---|
+| Ports 8080 and 8443 | ports 80 and 443 |
+| Runs as `www-data` | starts as root by default (`APP_UID`, `APP_GID` change the ids), or as any uid with [`--user 1000:0`](../README.md#run-as-non-root) |
+| `NGINX_WEBROOT`, `APACHE_DOCUMENT_ROOT` | `APP_PATH` and `DOCUMENT_ROOT` |
+| `PHP_UPLOAD_MAX_FILE_SIZE` | `PHP_UPLOAD_MAX_FILESIZE` |
+| `PHP_MEMORY_LIMIT`, `PHP_POST_MAX_SIZE` | the same names, with PHP's own defaults |
+| `AUTORUN_ENABLED` with `AUTORUN_LARAVEL_MIGRATION` | `shinsenter/laravel`, where `LARAVEL_AUTO_MIGRATION` is on by default |
+| Health check on `/healthcheck` | `/healthz` and `/readyz` on port 2020 |
+
+Check the two differences that bite: the ports, and migrations running by default.
+
+![Response of curl on port 80: HTTP 200 from nginx running PHP 8.6.1](images/migrate-serversideup.png)
+
+Their settings are listed in [their reference](https://serversideup.net/open-source/docker-php/docs/reference/environment-variable-specification).
+
+## From `webdevops/php-nginx`
+
+| There | Here |
+|---|---|
+| Code in `/app` | `/var/www/html`, or set `APP_PATH=/app` |
+| `WEB_DOCUMENT_ROOT=/app/public` | `APP_PATH=/app` and `DOCUMENT_ROOT=public` |
+| User `application`, uid 1000 | set `APP_USER=application`, `APP_UID=1000`, `APP_GID=1000` |
+
+Move PHP settings to `PHP_*` variables, one directive each.
+
+![Response of curl with APP_PATH=/app and DOCUMENT_ROOT=public: HTTP 200, served from /app/public](images/migrate-webdevops.png)
+
+## Upgrading from 6.x
+
+Check these before you move to 7.0:
+
+- `latest` is PHP 8.6. Use a `php8.5` tag to stay on 8.5.
+- On PHP 8.6, unknown session IDs are rejected. A custom session handler needs `validateId()` and `create_sid()`.
+- Apache behind a proxy: set `TRUSTED_PROXIES`, for example `private`. Without it the app sees the proxy address and no HTTPS.
+- `/var/www/html` belongs to group `root` instead of `www-data`, and group `0` can write it.
+- RoadRunner serves static files from `DOCUMENT_ROOT` only.
+- `su-exec` is no longer setuid. Use `docker exec -u root` when you need root.
+- The Debian trixie and Ubuntu 26.04 images have no `systemd`, so `systemctl` and `journalctl` are gone.
+- `shinsenter/dockerfile-x` has no shell and no `git`.
+- InvoiceShelf images need PHP 8.4 or newer.
+- The `onlive` hook runs only when `healthcheck` passes. Set `ONLIVE_WAIT_CODES` if your app answers with an error until it is set up.
+- Cron jobs run in `/var/www/html` on Alpine too, and their output shows up in `docker logs`.
+
+The [changelog](../CHANGELOG.md) lists every change.

@@ -12,6 +12,9 @@
 
 muken puts the `shinsenter/php` images on a server you own, with no downtime and no manual steps. It lives in its own repository:
 
+> [!NOTE]
+> muken is in development. Try it on a test server first.
+
 - Code, releases and guide: https://github.com/shinsenter/muken
 - Site: https://shinsenter.github.io/muken/
 

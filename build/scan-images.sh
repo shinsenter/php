@@ -6,20 +6,14 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# Scan a list of images with Trivy and write the HIGH and CRITICAL findings to the job summary.
-# It only reports: the exit code is 0 even when CVEs are found.
-# The vulnerability database is downloaded once and shared by all scans, so a long list costs one download.
-#
-# Usage: build/scan-images.sh <list file> [parallel scans]
-#   list file       one image per line, for example ghcr.io/shinsenter/phpfpm-nginx:latest
-#   parallel scans  default: the number of CPUs
-# TRIVY_IMAGE overrides the Trivy image. The result goes to $GITHUB_STEP_SUMMARY, or to stdout outside Actions.
+# Usage: build/scan-images.sh <image list file> [parallel scans]
+# Report only, exit 0 even with findings. TRIVY_IMAGE overrides the Trivy image.
 set -u
 
 LIST="${1:?Usage: ${0##*/} <list file> [parallel scans]}"
 JOBS="${2:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
 TRIVY_IMAGE="${TRIVY_IMAGE:-ghcr.io/aquasecurity/trivy:latest}"
-# The summary of a job is limited to 1 MiB, one image can fill about 20 kB of it
+# A job summary is limited to 1 MiB
 SUMMARY_LIMIT=900000
 IMAGE_LIMIT=20000
 
@@ -30,12 +24,10 @@ export WORK TRIVY_IMAGE
 
 [ -s "$LIST" ] || { echo "No image to scan"; exit 0; }
 
-# Download the database once
 echo "Download the Trivy database"
 docker run --rm -v "$WORK/cache:/root/.cache/trivy" "$TRIVY_IMAGE" image --download-db-only --quiet \
     || { echo "::warning::Cannot download the Trivy database, no image is scanned"; exit 0; }
 
-# Scan one image, the database is read-only and shared. The exit code goes to <name>.rc (10 = CVEs found)
 scan_one() {
     local image="$1" name rc=0
     name="$WORK/out/$(printf '%s' "$image" | tr '/:' '__')"
@@ -51,7 +43,6 @@ export -f scan_one
 echo "Scan $(sort -u "$LIST" | wc -l | tr -d ' ') images, $JOBS at a time"
 sort -u "$LIST" | xargs -P "$JOBS" -I{} bash -c 'scan_one "$1"' _ {}
 
-# Summary: the images with findings, then the scans that failed
 found=0 failed=0 size=0 report="$WORK/report.md"
 : >"$report"
 for rc_file in "$WORK"/out/*.rc; do

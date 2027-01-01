@@ -8,13 +8,13 @@
 # Settings for tests/tools/workflow-check.sh
 
 self-hosted-runner:
-  # A GitHub-hosted runner that the bundled label list does not know yet
+  # A runner that the bundled label list does not know yet
   labels:
     - ubuntu-26.04-arm
 
 paths:
   .github/workflows/**/*.yml:
     ignore:
-      # Style notes on shell that works as written:
-      # SC1007 is the empty "DEBUG= command" assignment, SC2012 and SC2207 are an ls and a command split, SC2129 is separate redirects
+      # SC1007, SC2012, SC2207, SC2129:
+      # style notes on shell that works as written
       - 'shellcheck reported issue in this script: SC(1007|2012|2129|2207):.+'

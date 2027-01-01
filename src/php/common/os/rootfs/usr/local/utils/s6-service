@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# Service dirs
+# s6-overlay 3.2.3.2 moved user bundle definitions outside s6-rc.d
+# see: https://github.com/just-containers/s6-overlay/blob/master/CHANGELOG.md#version-3232
+s6="${S6_RUNTIME_BUNDLEDIR:-/etc/s6-overlay/user-bundles.d}"
+disabled_s6="${s6}.disabled"
+
+case "$1" in
+""|-h|--help|help)
+    debug-echo -i "Simple wrapper for adding s6-overlay services."
+    debug-echo -i "Usage: ${0##*/} [name] [type] [script path|inline script]"
+    debug-echo -l "  Example: ${0##*/} greeting oneshot \"echo 'hello world!'\""
+    debug-echo -l "  Example: ${0##*/} apache longrun /path/to/apache/start.sh"
+    debug-echo -l "  Example: ${0##*/} apache needs php-fpm"
+    debug-echo -l "  Example: ${0##*/} nginx down-signal SIGQUIT"
+    exit 1
+    ;;
+esac
+
+slugify() {
+    tr '[:upper:]' '[:lower:]' <<EOF | \
+    sed -e 's/[^a-z0-9.~][^a-z0-9.~]*/-/g' -e 's/^-*//' -e 's/-*$//'
+$1
+EOF
+}
+
+create() {
+    path=$1; dir="${path%/*}"; shift
+    mkdir -p "$dir" && chmod 0755 "$dir"
+    : >"$path" && chmod 0755 "$path"
+    if [ "$#" -gt 0 ]; then
+        printf '%s\n' "$@" >"$path"
+    fi
+}
+
+############################################################
+if [ -n "$1" ]; then
+    case "$1" in
+        *[!a-z0-9.~-]*|-*|*-) name=$(slugify "$1") ;;
+        *) name="$1" ;;
+    esac
+    shift
+else
+    name="00-default"
+fi
+[ -n "$1" ] && type=$1 && shift || type="oneshot"
+
+hook_name="s6-exit-$(printf '%s' "$name" | tr -d '~')"
+svc_path="${s6}/${name}"
+deps_path="${s6}/${name}/dependencies.d"
+flag_path="${s6}/user/contents.d/${name}"
+
+[ -n "$1" ] && [ -f "$1" ] && set -- "$(cat "$1")"
+
+# Services cannot be switched without root
+case "$type" in
+enable|disable) [ -w "$s6" ] || exit 0 ;;
+esac
+
+case "$type" in
+enable)
+    if [ -d "${disabled_s6}/${name}" ]; then
+        mv "${disabled_s6}/${name}" "${s6}/"
+        create "${flag_path}"
+    fi
+    exit $?
+    ;;
+disable)
+    mkdir -p "${disabled_s6}"
+    [ -d "${s6}/${name}" ] && mv "${s6}/${name}" "${disabled_s6}/"
+    \rm -rf "${flag_path}"
+    exit $?
+    ;;
+isset|exists|depends)
+    [ "$#" -eq 0 ] && [ -f "${svc_path}/run" ] && exit 0
+    for dep in "$@"; do
+       [ -n "$dep" ] && [ -f "${deps_path}/${dep}" ] && exit 0
+    done
+    exit 1
+    ;;
+requires|needs)
+    create "${deps_path}/$1"
+    exit $?
+    ;;
+down|finish|down-signal)
+    create "${svc_path}/${type}" "$@"
+    exit $?
+    ;;
+unset|delete)
+    if [ "$#" -eq 0 ]; then
+        \rm -rf "${svc_path}" "${flag_path}" 2>/dev/null || true
+    else
+        for dep in "$@"; do
+           [ -n "$dep" ] && \rm -f "${deps_path}/${dep}" 2>/dev/null || true
+        done
+    fi
+    exit 0
+    ;;
+esac
+
+############################################################
+debug-echo -i "Creating s6 service: ${name} (${type})."
+
+if [ "$type" = "oneshot" ]; then
+    create "${svc_path}/up"   "exec ${svc_path}/run"
+    create "${svc_path}/down" "exec hook ${hook_name}"
+fi
+
+if [ "$type" = "longrun" ]; then
+    create "${svc_path}/finish" "#!/usr/bin/env bash
+exec hook ${hook_name}"
+fi
+
+if [ "$#" -gt 0 ]; then
+    content="$*"
+else
+    if [ -t 0 ]; then
+        content=""
+    else
+        nl='
+'
+        while IFS= read -r line || [ -n "$line" ]; do
+            content="${content}${content:+$nl}${line}"
+        done
+    fi
+fi
+
+create "${svc_path}/type" "$type"
+create "${svc_path}/run"  "$content"
+create "${deps_path}/base"
+create "${flag_path}"
+
+exit 0

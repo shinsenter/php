@@ -8,24 +8,25 @@
 
 name: Build all
 
+# The keys in the name stop the same CVE fix from starting a build again.
+# Empty gives the default name
+run-name: ${{ inputs.dry_run && 'Build all (dry run)' || inputs.security != '' && format('Build all (security {0})', inputs.security_keys) || '' }}
+
 ################################################################################
 ################################################################################
 
-# Started by "Watch updates" for the PHP versions that need a build, with no schedule of its own.
-# Each image skips the build when its fingerprint matches the published one.
 #
-# Jobs (each one calls template-stack.yml, template-php.yml or template-common.yml)
-#  prepare                                 selects the PHP versions and fills the helper cache
-#  s6-overlay, linux-s6                    base images, only when no PHP version is requested
-#  fpm, cli, zts                           a PHP variant, then the servers built on top of it
-#  server-cache                            digests of the published servers, for the apps
-#  popular-apps, other-apps, extended-apps web applications on top of the servers
 
 on:
   workflow_dispatch:
     inputs:
       php_versions:
-        description: "PHP versions to build, separated by spaces (empty = all versions and the base-os and base-s6 images)"
+        description: "PHP versions to build, separated by spaces (empty = all versions). Forcing versions leaves base-os and base-s6 alone"
+        required: false
+        type: string
+        default: ""
+      apps:
+        description: "Images to build, by the names tests/build-test.sh takes, such as fpm with-nginx app-laravel (empty = all). Parents that are not named come from the registry"
         required: false
         type: string
         default: ""
@@ -34,12 +35,30 @@ on:
         required: false
         type: boolean
         default: false
+      dry_run:
+        description: "Debug: build without pushing anything"
+        required: false
+        type: boolean
+        default: false
+      tag_prefix:
+        description: "Dry run only: tag prefix instead of the default (dev- off main). Parent images with this prefix must exist"
+        required: false
+        type: string
+        default: ""
+      security:
+        description: "Images to build for an OS CVE fix, as <app>:<os>:<version> (base-os uses - as version)"
+        required: false
+        type: string
+        default: ""
+      security_keys:
+        description: "Keys of the fixes, shown in the run name (set by Watch updates)"
+        required: false
+        type: string
+        default: ""
   release:
     types: [released]
   push:
     branches: [main]
-    # Markdown files are not part of the fingerprint.
-    # A change there skips the build and only refreshes the Docker Hub README.
     paths:
       - 'src/**'
       - 'build/**'
@@ -51,11 +70,10 @@ on:
       - '!src/**.md'
 
 concurrency:
-  group: build-all-${{ github.ref }}
+  group: build-all-${{ github.ref }}${{ inputs.dry_run && '-dry' || '' }}
   cancel-in-progress: false
 
-# A reusable workflow cannot get more than its caller grants.
-# The jobs that call one grant packages (GHCR) and id-token (keyless signature with cosign) themselves.
+# A reusable workflow cannot get more permissions than its caller grants
 permissions:
   contents: read
 
@@ -71,6 +89,8 @@ jobs:
       php_versions: ${{ steps.init.outputs.php_versions }}
       force_build: ${{ steps.init.outputs.force_build }}
       build_base: ${{ steps.init.outputs.build_base }}
+      security: ${{ steps.init.outputs.security }}
+      apps: ${{ steps.init.outputs.apps }}
     steps:
       - uses: actions/checkout@v7
 
@@ -83,35 +103,62 @@ jobs:
           DOCKERHUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
           REQUESTED_VERSIONS: ${{ inputs.php_versions }}
           FORCE_BUILD: ${{ inputs.force_build }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REQUESTED_PREFIX: ${{ inputs.tag_prefix }}
+          REQUESTED_APPS: ${{ inputs.apps }}
+          REQUESTED_SECURITY: ${{ inputs.security }}
         run: |
           set -e
           . ./build/helpers.sh
           . ./build/versions.sh
 
-          # Images of a branch other than main get the dev- tag prefix
           tag_prefix=
           if [ "$GITHUB_REF_TYPE" != 'tag' ] && [ "$GITHUB_REF" != 'refs/heads/main' ]; then tag_prefix='dev-'; fi
           force_build=false
           if [ "$FORCE_BUILD" = "true" ]; then force_build=true; fi
+          # A dry run must build, also when the published image is up to date
+          if [ "$DRY_RUN" = "true" ]; then
+              force_build=true
+              if [ -n "$REQUESTED_PREFIX" ]; then
+                  [[ "$REQUESTED_PREFIX" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,30}$ ]] \
+                      || { echo "::error::Invalid tag prefix"; exit 1; }
+                  tag_prefix="$REQUESTED_PREFIX"
+              fi
+          fi
 
-          # Select the PHP versions: the requested ones, or all of them.
-          # base-os and base-s6 are built only when no PHP version is requested.
           version_lines="$(select_php_versions "$REQUESTED_VERSIONS")"
           mapfile -t php_versions <<< "$version_lines"
           php_versions_json=$(printf '%s\n' "${php_versions[@]}" | jq -R . | jq -sc .)
           build_base=true
-          if [ -n "${REQUESTED_VERSIONS// /}" ]; then build_base=false; fi
+          if [ -n "${REQUESTED_VERSIONS// /}" ] && [ "$force_build" = true ]; then build_base=false; fi
+          security="$(printf '%s' "$REQUESTED_SECURITY" | tr -s '[:space:]' ' ')"
+          case "$security" in *base-os:*) build_base=true ;; esac
 
-          # Outputs for the next jobs, and a summary in the log
+          # Spaces around every name, so that the templates match whole names
+          apps=
+          for app in $REQUESTED_APPS; do
+              case "$app" in
+              cli | fpm | zts) ;;
+              base-os | base-s6) build_base=true ;;
+              with-*) [ -d "src/php/$app" ] ;;
+              utl-*) [ -d "src/utilities/${app#utl-}" ] ;;
+              app-*) [ -d "src/webapps/${app#app-}" ] ;;
+              *) false ;;
+              esac || { echo "::error::Unknown app: $app"; exit 1; }
+              apps="$apps $app"
+          done
+          [ -z "$apps" ] || apps="$apps "
+
           {
+            echo "apps=$apps"
             echo "tag_prefix=$tag_prefix"
             echo "php_versions=$php_versions_json"
             echo "force_build=$force_build"
             echo "build_base=$build_base"
+            echo "security=$security"
           } | tee -a "$GITHUB_OUTPUT"
           echo "github.event_name=${{ github.event_name }} github.ref=$GITHUB_REF cores=$(nproc)"
 
-          # Lookups shared by all jobs of this run (uploaded below as the helper_cache artifact)
           cache_run_inputs "${php_versions[@]}"
 
       - # The source archives, for the build jobs
@@ -136,7 +183,7 @@ jobs:
   ##########################################################
 
   s6-overlay:
-    if: ${{ needs.prepare.outputs.build_base == 'true' }}
+    if: ${{ needs.prepare.outputs.build_base == 'true' && (needs.prepare.outputs.apps == '' || contains(needs.prepare.outputs.apps, ' base-s6 ')) }}
     uses: ./.github/workflows/template-common.yml
     permissions:
       contents: read
@@ -153,7 +200,7 @@ jobs:
 
   linux-s6:
     name: ${{ matrix.os == '' && 'debian' || matrix.os }}-s6
-    if: ${{ needs.prepare.outputs.build_base == 'true' }}
+    if: ${{ needs.prepare.outputs.build_base == 'true' && (needs.prepare.outputs.apps == '' || contains(needs.prepare.outputs.apps, ' base-os ')) }}
     uses: ./.github/workflows/template-common.yml
     permissions:
       contents: read
@@ -174,10 +221,10 @@ jobs:
       os: ${{ matrix.os }}
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
+      security: ${{ needs.prepare.outputs.security }}
 
   ##########################################################
 
-  # A PHP variant, then the servers built on top of it
   fpm:
     uses: ./.github/workflows/template-stack.yml
     permissions:
@@ -191,8 +238,10 @@ jobs:
       base: fpm
       servers: '["with-apache","with-nginx"]'
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
+      apps: ${{ needs.prepare.outputs.apps }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
+      security: ${{ needs.prepare.outputs.security }}
 
   cli:
     uses: ./.github/workflows/template-stack.yml
@@ -207,8 +256,10 @@ jobs:
       base: cli
       servers: '["with-roadrunner","utl-rector"]'
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
+      apps: ${{ needs.prepare.outputs.apps }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
+      security: ${{ needs.prepare.outputs.security }}
 
   zts:
     uses: ./.github/workflows/template-stack.yml
@@ -223,8 +274,10 @@ jobs:
       base: zts
       servers: '["with-f8p"]'
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
+      apps: ${{ needs.prepare.outputs.apps }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
+      security: ${{ needs.prepare.outputs.security }}
 
   ##########################################################
 
@@ -232,6 +285,8 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
     needs: [prepare, cli, fpm]
+    # Skipped parents only mean that the apps input did not name them
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -275,6 +330,8 @@ jobs:
       id-token: write
     secrets: inherit
     needs: [prepare, server-cache]
+    # Skipped parents only mean that the apps input did not name them
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -298,13 +355,9 @@ jobs:
           - app-yii
         server:
           - ""
-        # include:
-        #   - app: app-laravel
-        #     server: apache
-        #   - app: app-laravel
-        #     server: nginx
     with:
       app_name: ${{ matrix.app }}
+      apps: ${{ needs.prepare.outputs.apps }}
       server: ${{ matrix.server }}
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
@@ -320,6 +373,8 @@ jobs:
       id-token: write
     secrets: inherit
     needs: [prepare, server-cache]
+    # Skipped parents only mean that the apps input did not name them
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -327,6 +382,7 @@ jobs:
           - app-spiral
     with:
       app_name: ${{ matrix.app }}
+      apps: ${{ needs.prepare.outputs.apps }}
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
@@ -341,6 +397,8 @@ jobs:
       id-token: write
     secrets: inherit
     needs: [prepare, popular-apps]
+    # Skipped parents only mean that the apps input did not name them
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -359,6 +417,7 @@ jobs:
           - app-tempest
     with:
       app_name: ${{ matrix.app }}
+      apps: ${{ needs.prepare.outputs.apps }}
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
@@ -368,8 +427,52 @@ jobs:
 
   ##########################################################
 
-  # One Trivy scan for every image published in this run (the publish action records them).
-  # It downloads Trivy and its database once. It only reports, so a failure here never fails the run.
+  readme:
+    name: Docker Hub READMEs
+    needs: [prepare, s6-overlay, linux-s6, fpm, cli, zts, popular-apps, other-apps, extended-apps]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && !inputs.dry_run }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - # The action has one repository per step, so run its code in a loop
+        uses: actions/checkout@v7
+        with:
+          repository: peter-evans/dockerhub-description
+          ref: v5
+          path: .readme-action
+          persist-credentials: false
+
+      - name: Update the READMEs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+          DOCKERHUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
+        run: |
+          . ./build/helpers.sh
+          fetch_zip() { gh api "$1" >"$2"; }
+          url="repos/$GITHUB_REPOSITORY/actions"
+          # Paginated: a download by pattern only sees the first 1000 artifacts
+          ids="$(retry gh api --paginate "$url/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("readme-")) | .id')"
+          mkdir -p /tmp/readme
+          for id in $ids; do
+            retry fetch_zip "$url/artifacts/$id/zip" /tmp/readme.zip && unzip -qo /tmp/readme.zip -d /tmp/readme \
+              || echo "::warning::Cannot read README artifact $id"
+          done
+          cat /tmp/readme/readme-* 2>/dev/null | sort -u -t "$(printf '\t')" -k1,1 > /tmp/readme-list
+          while IFS=$'\t' read -r repo file desc; do
+            echo "== $repo ($file)"
+            DOCKERHUB_REPOSITORY="$repo" README_FILEPATH="$file" SHORT_DESCRIPTION="$desc" \
+              retry node .readme-action/dist/index.js </dev/null \
+              || echo "::warning::README of $repo not updated"
+          done < /tmp/readme-list
+
+  ##########################################################
+
   scan:
     name: Trivy scan
     needs: [s6-overlay, linux-s6, fpm, cli, zts, popular-apps, other-apps, extended-apps]

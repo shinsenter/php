@@ -1,7 +1,0 @@
-#!/usr/bin/env sh
-if [ -f /etc/os-release ]; then
-    . /etc/os-release
-    echo "$ID"
-else
-    echo unknown
-fi

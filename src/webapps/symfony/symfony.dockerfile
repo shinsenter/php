@@ -26,12 +26,17 @@ ADD --link ./rootfs/ /
 ################################################################################
 # https://symfony.com/doc/current/setup.html
 ENV DOCUMENT_ROOT="public"
+# Symfony 2 and 3 serve web/
+ENV DOCUMENT_ROOT_FALLBACK="web"
 ENV DISABLE_AUTORUN_GENERATING_INDEX=1
-RUN env-default INITIAL_PROJECT "symfony/skeleton"
+# on PHP 8.0 Composer picks an unpatched release and blocks it
+RUN env-default INITIAL_PROJECT "symfony/skeleton$(php -r 'echo PHP_VERSION_ID < 80100 ? ":5.4.*" : "";')"
 
 ################################################################################
-RUN web-cmd console 'php "$APP_PATH"/bin/console'
-RUN web-cmd symfony 'php "$APP_PATH"/bin/console'
+RUN env-default SYMFONY_AUTO_MIGRATION '0'
+RUN env-default SYMFONY_AUTO_OPTIMIZE  '0'
+# older projects have app/console instead of bin/console
+RUN for name in console symfony; do web-cmd $name 'php "$APP_PATH/$([ -f "$APP_PATH/bin/console" ] && echo bin || echo app)/console"'; done
 
 ################################################################################
 INCLUDE ./meta

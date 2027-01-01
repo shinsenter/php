@@ -27,7 +27,8 @@ ADD --link ./rootfs/ /
 # https://laravel.com/docs/master/installation
 ENV DOCUMENT_ROOT="public"
 ENV DISABLE_AUTORUN_GENERATING_INDEX=1
-RUN env-default INITIAL_PROJECT "laravel/laravel"
+# below PHP 8.0 a new install would be a release with known security holes
+RUN if php -r 'exit(PHP_VERSION_ID < 80000 ? 1 : 0);'; then env-default INITIAL_PROJECT "laravel/laravel"; fi
 
 ################################################################################
 RUN <<'EOF'
@@ -35,29 +36,32 @@ echo 'Configure Laravel'
 [ -z "$DEBUG" ] || set -x; set -e
 
 env-default LARAVEL_AUTO_MIGRATION      '1'
+env-default LARAVEL_AUTO_OPTIMIZE       '0'
 env-default LARAVEL_ENABLE_QUEUE_WORKER '0'
 env-default LARAVEL_ENABLE_SCHEDULER    '1'
 env-default LARAVEL_ENABLE_HORIZON      '0'
 env-default LARAVEL_ENABLE_PULSE        '0'
 env-default LARAVEL_ENABLE_REVERB       '0'
 
-# make artisan command alias
 web-cmd artisan 'php "$APP_PATH"/artisan'
 
+# Laravel 4 needs mcrypt
+if php -r 'exit(PHP_VERSION_ID < 70200 ? 0 : 1);'; then phpaddmod mcrypt; fi
+
 if has-cmd s6-service; then
-    # Create queue service
     s6-service queue_worker longrun '#!/usr/bin/env bash
-if is-true "$LARAVEL_ENABLE_QUEUE_WORKER" && artisan queue:work --help &>/dev/null; then
-    exec artisan ${LARAVEL_QUEUE_WORKER_COMMAND:-"queue:work"} $LARAVEL_QUEUE_WORKER_OPTIONS
+if is-true "$LARAVEL_ENABLE_QUEUE_WORKER" && help="$(artisan queue:work --help 2>/dev/null)"; then
+    # before Laravel 5.3 a worker without --daemon exits after one job
+    daemon=; [[ "$help" != *--daemon* ]] || daemon=--daemon
+    exec artisan ${LARAVEL_QUEUE_WORKER_COMMAND:-queue:work $daemon} $LARAVEL_QUEUE_WORKER_OPTIONS
 else
     debug-echo "Service for queue worker is not activated or artisan queue:work is not supported."
     exec s6-svc -Od .
 fi
 '
 
-    # Create scheduler service
     s6-service scheduler longrun '#!/usr/bin/env bash
-if is-true "$LARAVEL_ENABLE_SCHEDULER" && artisan schedule:work --help &>/dev/null; then
+if is-true "$LARAVEL_ENABLE_SCHEDULER" && artisan list --raw 2>/dev/null | grep -q "^schedule:work "; then
     exec artisan ${LARAVEL_SCHEDULER_COMMAND:-"schedule:work"} $LARAVEL_SCHEDULER_OPTIONS
 else
     debug-echo "Service for task scheduler is not activated or artisan schedule:work is not supported."
@@ -65,7 +69,6 @@ else
 fi
 '
 
-    # Create Horizon service
     s6-service horizon longrun '#!/usr/bin/env bash
 if is-true "$LARAVEL_ENABLE_HORIZON" && artisan horizon --help &>/dev/null; then
     exec artisan ${LARAVEL_HORIZON_COMMAND:-"horizon"} $LARAVEL_HORIZON_OPTIONS
@@ -75,7 +78,6 @@ else
 fi
 '
 
-    # Create Pulse service
     s6-service pulse longrun '#!/usr/bin/env bash
 if is-true "$LARAVEL_ENABLE_PULSE" && artisan pulse:check --help &>/dev/null; then
     exec artisan ${LARAVEL_PULSE_COMMAND:-"pulse:check"} $LARAVEL_PULSE_OPTIONS
@@ -85,7 +87,6 @@ else
 fi
 '
 
-    # Create Reverb service
     s6-service reverb longrun '#!/usr/bin/env bash
 if is-true "$LARAVEL_ENABLE_REVERB" && artisan reverb:start --help &>/dev/null; then
     exec artisan ${LARAVEL_REVERB_COMMAND:-"reverb:start"} $(is-debug && echo --debug) $LARAVEL_REVERB_OPTIONS

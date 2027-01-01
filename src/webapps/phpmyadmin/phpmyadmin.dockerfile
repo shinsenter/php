@@ -27,6 +27,8 @@ ADD --link ./rootfs/ /
 # https://docs.phpmyadmin.net/en/latest/setup.html
 ENV DOCUMENT_ROOT=""
 ENV DISABLE_AUTORUN_GENERATING_INDEX=1
+# one of its dependencies is a git repository
+ENV COMPOSER_REQUIRES_GIT=1
 RUN env-default INITIAL_PROJECT "phpmyadmin/phpmyadmin"
 
 ################################################################################
@@ -34,8 +36,7 @@ INCLUDE ./meta
 ONBUILD RUN hook onbuild
 
 ################################################################################
-# A database admin tool is not routed by accident.
-# Traefik serves it only after you set traefik.enable=true.
+# Not routed until you set traefik.enable=true
 LABEL traefik.enable=false
 
 ################################################################################

@@ -33,8 +33,7 @@ RUN env-default INITIAL_PROJECT "shopware/production"
 ENV PHP_MEMORY_LIMIT="512M"
 ENV PHP_MAX_EXECUTION_TIME="30"
 
-# The template has no composer.lock, and Shopware itself requires mcp/sdk, which Composer blocks for a security advisory.
-# Without this the install stops and the web root stays empty. Set it to 0 to keep the block, and pin the packages yourself.
+# Composer blocks mcp/sdk for an advisory and the install stops without this
 RUN env-default COMPOSER_NO_BLOCKING '1'
 
 ################################################################################

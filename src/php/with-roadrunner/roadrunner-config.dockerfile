@@ -12,35 +12,40 @@ RUN <<'EOF'
 echo 'Configure RoadRunner'
 [ -z "$DEBUG" ] || set -x; set -e
 
-# Port of the health checks (not exposed) and the URL that the startup check uses
 env-default HEALTH_PORT '2020'
-env-default HEALTH_CHECK_URL 'http://127.0.0.1:${HEALTH_PORT}/health?plugin=http'
+env-default HEALTH_CHECK_URL 'http://127.0.0.1:${HEALTH_PORT}/healthz'
 
-# The health URL answers 503 while no worker runs, and in debug mode that lasts until the first request,
-# so the onlive hook accepts any answer in debug mode and waits for a ready worker otherwise
+# No worker runs until the first request in debug mode,
+# so accept any answer then
 env-default ONLIVE_WAIT_CODES "\$(is-debug && echo '^[1-5][0-9]{2}\$')"
 
-# Create s6 services
 if has-cmd s6-service; then
     s6-service roadrunner longrun '#!/usr/bin/env bash
+static="$(roadrunner-static)"
 exec in-app /usr/local/bin/rr \
     -w "$APP_PATH" \
-    -o server.user="$APP_USER" \
-    -o server.group="$APP_GROUP" \
-    -o http.address=0.0.0.0:80 \
-    -o http.ssl.address=0.0.0.0:443 \
+    $([ "$(id -u)" != 0 ] || echo "-o server.user=$APP_USER -o server.group=$APP_GROUP") \
+    -o http.address=0.0.0.0:$(listen-port "$SERVER_HTTP_PORT" 80) \
+    -o http.ssl.address=0.0.0.0:$(listen-port "$SERVER_HTTPS_PORT" 443) \
     -o http.ssl.cert=/etc/ssl/site/server.crt \
     -o http.ssl.key=/etc/ssl/site/server.key \
     -o logs.level=$(if is-debug; then echo debug; else echo error; fi) \
     -o logs.mode=$(if is-debug; then echo development; else echo production; fi) \
     -o logs.output=$(log-path stdout) \
     -o rpc.listen=tcp://127.0.0.1:6001 \
-    -o status.address=0.0.0.0:${HEALTH_PORT:-2020} \
+    -o status.address=$(roadrunner-health backend) \
+    ${static:+-o "$static"} \
     $ROADRUNNER_COMMAND_OPTIONS \
+    $(roadrunner-health override) \
     $(if is-debug; then echo "-o http.pool.debug=1 -d"; fi) \
     serve
 '
     s6-service shutdown-delay requires roadrunner
+
+    s6-service roadrunner-health longrun '#!/usr/bin/env bash
+exec in-app roadrunner-health serve
+'
+    s6-service shutdown-delay requires roadrunner-health
 fi
 
 EOF

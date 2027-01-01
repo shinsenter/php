@@ -14,8 +14,12 @@ Environment variables change PHP and FPM settings, so a change needs no rebuild.
 - Same behavior across PHP versions. Differences live in data, such as a per-version patch folder.
 - No bloat in the base image: no extra files or packages. Remove build packages in the layer that installs them.
 - Short, readable code.
+- Scripts start with `#!/usr/bin/env bash`. Only scripts that run before bash exists or are called as `sh <file>` keep `sh`, and `tests/run.sh lint` lists them.
 - Spend few resources: bandwidth, runner time, CPU, memory, registry and API requests. Reuse a cached lookup, skip a job with no work, set a timeout on every job.
-- Comments make a long file easy to scan: one short line above a block says what the block does. Add the reason when it is not obvious: a limit, a trap, a trade-off, a link to the source. Do not narrate line by line, and do not repeat a name. A comment is one or two lines and states how the code works now: no history of a bug and no issue number (`KNOWN_ISSUES.md` keeps that). When you edit a block, shorten its comment instead of adding lines. Same style in every file: short, plain, practical English. A one-line label starts with a capital letter and has no final period. Several sentences go one per line, each with a period. Rules: spec `conventions`.
+- Default is no comment: code says what it does, and long comments go stale. Write a short one only for what the code cannot show (a trap, a limit, a non-obvious why), and a section label only where a long file needs it. No history and no issue number (`KNOWN_ISSUES.md` keeps those). Rules: spec `conventions`.
+- Wrap comments at about 80 columns, at sense breaks (after punctuation where possible), never inside a word or a command.
+- In Markdown, full sentences end with a period. Headings, labels, fragments, the slogan and README line 3 do not. A table cell ends with a period only when it holds more than one sentence.
+- Write docs and comments as a person would: plain and direct, no filler, hype or notes left over from an agent.
 - Verify through the build log. Do not ship check files in the image.
 
 ## Behavioral guidelines
@@ -31,35 +35,41 @@ This file wins on a conflict.
 
 ## Specs (OpenSpec)
 
-Specs in `openspec/specs/<capability>/spec.md` are the source of truth for behavior. Read only the one that matches the area before changing it.
-Format and OpenSpec change flow (`openspec/changes/<id>/`): spec `conventions`. Edit code directly in the working tree, not `_OUTPUTS/`.
+Specs in `openspec/specs/<capability>/spec.md` hold the rules that the code does not show. Read only the one for your area before changing it.
+Change flow (`openspec/changes/<id>/`): spec `conventions`. Edit code directly in the working tree, not `_OUTPUTS/`.
 
-| Area | Spec |
+| Area | Read |
 |---|---|
-| Health endpoints, proxy trust, keep-alive, `S6_*`, stop signals, Traefik, Kubernetes, GCP, AWS | `scaling` |
-| `src/php-backports/php<X.Y>/` | `backports` |
-| `.dockerfile-x/` | `dockerfile-x` |
-| Fingerprint, `build/config.sh`, `nginx-build`, `apache-build`, patches, workflows | `build-fingerprint` |
-| Which test to run, adding a test, Docker tests | `testing` |
-| Formatting, comments, `KNOWN_ISSUES.md`, how to write specs | `conventions` |
+| Health endpoints, proxy trust, keep-alive, stop signals, load balancer labels | spec `scaling` |
+| Cron jobs, `CRONTAB_*`, `sendmail` | spec `cron` |
+| `src/php-backports/php<X.Y>/` | spec `backports` |
+| Fingerprint, `build/`, source builds, workflows | spec `build-fingerprint` |
+| Comments, `KNOWN_ISSUES.md`, specs, published docs, release notes | spec `conventions` |
+| `.dockerfile-x/` | `.dockerfile-x/README.md` |
 
+To use the images rather than change them, start at `llms.txt`.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `src/php/base-php.dockerfile` | Base PHP image. `INCLUDE`s the fragments in `common/` |
-| `src/php/common/` | Shared dockerfile fragments and `rootfs/` (hooks, utils) |
-| `src/php/with-*.dockerfile`, `with-*/` | Web servers: apache, nginx, roadrunner, frankenphp |
+| `src/php/base-php/`, `base-os/`, `base-s6/` | Base PHP image (`INCLUDE`s the fragments in `common/`), OS bases |
+| `src/php/with-*/` | Web servers: apache, nginx, roadrunner, frankenphp |
+| `src/php/common/` | Shared fragments: `os/` (every image, with `rootfs/` hooks and utils), `php/`, `web/` (servers) |
+| `src/php/<name>/` | One folder per image: `<name>.dockerfile`, `README.md` (Docker Hub) and its files. The build context is `src/php` |
 | `src/php-backports/php<X.Y>/` | Security patches for end-of-life PHP (spec `backports`) |
 | `src/webapps/` | Images for PHP frameworks and applications (`app-<name>`) |
 | `src/utilities/` | Command-line tools on top of the `cli` image, built after it with the servers (`utl-<name>`) |
 | `build/config.sh` | Produces the build variables: tag, platforms, context, fingerprint |
-| `build/versions.sh` | Version lists: maintained 8.6 to 8.2, outdated 8.1 to 5.6 |
+| `build/versions.sh` | Version lists: maintained 8.6 to 8.3, outdated 8.2 to 5.6 |
 | `build/helpers.sh` | Shared functions, one section per purpose: versions, remote content, downloads, IPE modules, published images, build plan, context and hashes |
 | `build/scan-images.sh` | One Trivy scan for the images of a run, with one shared database (job `scan` of `build-all`) |
 | `build/check-updates.sh` | Scripts of the Watch updates workflow: `check` (default), `start`, `cleanup` |
-| Other paths (patches, `nginx-build`, `.dockerfile-x/`, `tests/`, `.github/`) | spec `build-fingerprint` |
+| `src/php/common/os/patches/` | `distro-patch` (archived Debian, expired CA) and `middleware-patch` (newer brotli and curl on Alpine) |
+| `src/php/with-nginx/nginx-build`, `with-apache/apache-build` | Build Nginx and Apache from source |
+| `.dockerfile-x/` | The `# syntax` frontend image, built from the `upstream/` submodule |
+| `tests/` | `run.sh` (offline), Docker tests, helpers in `tools/`, logs in `logs/` |
+| `.github/` | `build-all`, `watch-updates`, `compose-test` and shared actions |
 
 Dockerfiles use the `INCLUDE ./path/name` syntax (dockerfile-x). `Dockerfile` and `meta.dockerfile` are generated at build time and git ignores them.
 
@@ -67,9 +77,9 @@ Utilities inside the image: `pkg-add` and `pkg-del` (install and remove packages
 
 ## Build and test
 
-- Trial build: `tests/build-test.sh <os> <app> <php-version> [server]`, for example `tests/build-test.sh '' with-nginx 8.4`. An empty `<os>` is Debian. It also builds the images it depends on. Variables: `SKIP_SQUASH=1`, `BUILD_TAG_PREFIX`. Run it with the squash, not `SKIP_SQUASH=1`: the cleanup hooks run only there and can overwrite packages built from source. Spec `testing`.
-- Offline tests need no Docker, so run them after a change and report the real output: `tests/run.sh`, or `tests/run.sh lint|versions|backports|config|scaling|ssh|defaults|size|fingerprint|helpers|updates|scan`.
-- All images at once: `tests/compose-test.sh` starts the servers and webapps in batches. The manual `Compose test` workflow runs it on the published images, one job per service and OS.
+- Trial build: `tests/build-test.sh <os> <app> <php-version> [server]`, for example `tests/build-test.sh '' with-nginx 8.4`. An empty `<os>` is Debian. It also builds the images it depends on. Variables: `SKIP_SQUASH=1`, `BUILD_TAG_PREFIX`. Run it with the squash, not `SKIP_SQUASH=1`: the cleanup hooks run only there and can overwrite packages built from source, so check `apache2 -v` or `nginx -V` after it. `SKIP_SQUASH=1` never proves that an image works.
+- Offline tests need no Docker, so run them after a change and report the real output: `tests/run.sh`, or `tests/run.sh lint|backports|config|ssh|defaults|fingerprint|helpers|updates|rector|download|properties` (`PROP_SEED=<n>` repeats a `properties` run). A new test is `test_<topic>` ending in `finish`, added to the default list, with no Docker or network. Test behavior, not how a file is written.
+- All images at once: `tests/compose-test.sh` starts the servers and webapps in batches. The manual `Compose test` workflow runs it on the published images, one job per service and OS. It pulls first, so retag a local build to a tag absent from ghcr and pass `IMAGE_TAG=`.
 - A failing check is a finding. Fix the cause or tell the user. Do not edit a test to make it pass.
 
 ## Working rules
@@ -85,14 +95,16 @@ Utilities inside the image: `pkg-add` and `pkg-del` (install and remove packages
 - Do not touch `.env`, secrets, `.secrets` or `build/.secrets.example`.
 - When you fix a bug from a GitHub issue, also record it in `KNOWN_ISSUES.md` in the same change. Read the issue first and do not guess a cause. Keep the entry short. Format: spec `conventions`.
 
-## Ship flow ("ship 6.x")
+## Ship flow ("ship N.x")
 
-When the user says "ship 6.x" or asks for the usual flow, do every step without asking again. Start only after the tests for the change pass.
+Work happens on version branches named `N.x` (`N` is the major version). In the steps below, `N.x` is the branch the user names, or the current branch when they only ask for the usual flow. Then do every step without asking again. Start only after the tests for the change pass.
 
-1. Commit on `6.x` in groups by topic (`feat`, `fix`, `docs`, `test`, `chore` apart). Use one-line messages, no body, no co-author line. Leave untracked scratch files and `_OUTPUTS/` out.
-2. Push `6.x` and open a PR to `main`. Title: `[6.x] <summary>`. Body: plain English with Goal, Scope, Implementation, Risks, Tests, and no AI or tool attribution.
-3. Squash merge with a one-line Conventional Commits subject and an empty body. Keep the `6.x` branch.
-4. Update `main` (`git pull --ff-only`), then `git reset --hard main` on `6.x` and force push it (`--force-with-lease`).
+The flow rewrites `N.x` to match `main`, so it is only for the line `main` comes from. First run `git fetch origin && git merge-base --is-ancestor origin/main N.x`. If it fails, `N.x` is an older line or is behind `main`: stop and ask.
+
+1. Commit on `N.x` in groups by topic (`feat`, `fix`, `docs`, `test`, `chore` apart). Use one-line messages, no body, no co-author line. Leave untracked scratch files and `_OUTPUTS/` out.
+2. Push `N.x` and open a PR to `main`. Title: `[N.x] <summary>`. Body: plain English with Goal, Scope, Implementation, Risks, Tests, and no AI or tool attribution.
+3. Squash merge with a one-line Conventional Commits subject and an empty body. Keep the `N.x` branch.
+4. Update `main` (`git pull --ff-only`), then `git reset --hard main` on `N.x` and force push it (`--force-with-lease`).
 5. Make no release and no tag unless the user asks. When asked, follow the release notes rules in spec `conventions`.
 
 When a step fails (push rejected, failing checks, merge conflict), stop and report. Do not work around it.
@@ -109,5 +121,5 @@ Specs hold the details. These apply even when you do not read the spec.
 This project is the work of Mai Nhut Tan <shin@shin.company>, licensed under `LICENSE` (https://code.shin.company/php/blob/main/LICENSE).
 
 - Respect the effort behind it. If you use or copy these ideas, credit the author.
-- Keep the author header at the top of every file. For a new dockerfile, script or workflow, copy it from `src/php/base-php.dockerfile` in the comment style of that file type.
+- Keep the author header at the top of every file. For a new dockerfile, script or workflow, copy it from `src/php/base-php/base-php.dockerfile` in the comment style of that file type.
 - Do not remove or rewrite author, license or credit lines when you edit or generate files.

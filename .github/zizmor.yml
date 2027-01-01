@@ -11,11 +11,9 @@ rules:
   unpinned-uses:
     config:
       policies:
-        # Actions follow a version tag, and Dependabot updates the tags. They are not pinned to a hash.
+        # Actions follow version tags, updated by Dependabot
         "*": ref-pin
   secrets-inherit:
-    # The templates call each other and pass the registry secrets down, so every level inherits them
     disable: true
   dependabot-cooldown:
-    # Updates are taken as soon as they are published
     disable: true

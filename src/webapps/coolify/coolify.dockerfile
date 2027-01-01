@@ -22,11 +22,18 @@ ARG  DEBUG
 
 ################################################################################
 ADD  --link ./rootfs/ /
-# COPY --link --chmod=755 --from=minio/mc:latest /usr/bin/mc /usr/bin/mc
 
 ################################################################################
+RUN <<'EOF'
+[ -z "$DEBUG" ] || set -x; set -e
+
+phpaddmod sockets
 # https://github.com/coollabsio/coolify
-RUN env-default INITIAL_PROJECT "https://codeload.github.com/coollabsio/coolify/legacy.tar.gz/refs/tags/$(download https://api.github.com/repos/coollabsio/coolify/releases/latest | grep "tag_name" | cut -d \" -f 4)?ext=.tar.gz"
+# Fail the build instead of publishing an image with a broken INITIAL_PROJECT
+tag="$(CURL_OPTIONS=-f download --tag coollabsio/coolify)" \
+    || { echo 'No Coolify release tag'; exit 1; }
+env-default INITIAL_PROJECT "https://codeload.github.com/coollabsio/coolify/legacy.tar.gz/refs/tags/$tag?ext=.tar.gz"
+EOF
 
 # https://coolify.io/docs/installation
 ENV PHP_POST_MAX_SIZE="256M"
@@ -40,8 +47,7 @@ INCLUDE ./meta
 ONBUILD RUN hook onbuild
 
 ################################################################################
-# A server management tool is not routed by accident.
-# Traefik serves it only after you set traefik.enable=true.
+# Not routed until you set traefik.enable=true
 LABEL traefik.enable=false
 
 ################################################################################

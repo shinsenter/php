@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+target="$DOCUMENT_ROOT"
+
+case "$target" in
+    /*) [ -d "$target" ] && { realpath -mqs "$target"; exit 0; } ;;
+esac
+base="$(app-path)"
+fallback="$base/$DOCUMENT_ROOT_FALLBACK"
+if [ -n "$DOCUMENT_ROOT_FALLBACK" ] && [ ! -d "$base/$target" ] &&
+    { [ -f "$fallback/app.php" ] || [ -f "$fallback/index.php" ]; }; then
+    target="$DOCUMENT_ROOT_FALLBACK"
+fi
+
+realpath -mqs "$base/$target"

@@ -6,38 +6,29 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# Builds each platform, squashes it to one layer with docker-squash,
-# pushes it to a per-platform tag, then joins those tags into the multi-platform tags.
+# Builds each platform (one layer, see build.dockerfile), pushes it to
+# a per-platform tag, then joins those tags into the multi-platform tags.
 # The docker driver cannot push by digest, so the build-<platform> tags stay.
 set -e
 
 BASE_DIR="$(git rev-parse --show-toplevel)"
 CONTEXT="$BASE_DIR/.dockerfile-x"
-SQUASH="$BASE_DIR/build/docker-squash/docker-squash.sh"
-WORK="$(mktemp -d)"
 
 REPOS=(shinsenter/dockerfile-x ghcr.io/shinsenter/dockerfile-x)
 VERSIONS=(v1 latest)
 PLATFORMS=(linux/amd64 linux/arm64/v8)
 
-trap 'rm -rf "$WORK"' EXIT
 git -C "$BASE_DIR" submodule update --init .dockerfile-x/upstream
 
 sources=()
 
 for platform in "${PLATFORMS[@]}"; do
     slug="${platform//\//-}"
-    temp="dockerfile-x-build:$slug"
 
-    docker buildx build --pull --load --platform "$platform" -t "$temp" \
-        -f "$CONTEXT/build.dockerfile" "$CONTEXT"
-    "$SQUASH" "$temp" -p > "$WORK/$slug.dockerfile"
-
-    docker buildx build --platform "$platform" --provenance=true --sbom=true \
+    docker buildx build --pull --platform "$platform" --provenance=true --sbom=true \
         --push $(printf -- "-t %s:build-$slug " "${REPOS[@]}") \
-        -f "$WORK/$slug.dockerfile" "$CONTEXT"
+        -f "$CONTEXT/build.dockerfile" "$CONTEXT"
     sources+=("build-$slug")
-    docker image rm -f "$temp" >/dev/null
 done
 
 for repo in "${REPOS[@]}"; do
@@ -45,5 +36,3 @@ for repo in "${REPOS[@]}"; do
         $(printf -- "-t $repo:%s " "${VERSIONS[@]}") \
         $(printf -- "$repo:%s " "${sources[@]}")
 done
-
-# docker scout cves shinsenter/dockerfile-x:latest

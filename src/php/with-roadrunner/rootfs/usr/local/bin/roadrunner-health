@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# RoadRunner cannot serve /healthz, so this answers on HEALTH_PORT
+# and forwards to the RoadRunner status server.
+
+port="${HEALTH_PORT:-2020}"
+internal=127.0.0.1:2114
+[ "$port" != 2114 ] || internal=127.0.0.1:2115
+
+# status.address from ROADRUNNER_COMMAND_OPTIONS
+custom=""
+for option in $ROADRUNNER_COMMAND_OPTIONS; do
+    case "$option" in *status.address=*) custom="${option##*status.address=}" ;; esac
+done
+
+backend="$internal"
+if [ -n "$custom" ] && [ "${custom##*:}" != "$port" ]; then
+    backend="$custom"
+fi
+
+case "$1" in
+serve)
+    drop=""
+    [ "$(id -u)" != 0 ] || drop="-u 65534 -g 65534"
+    exec /command/s6-tcpserver $drop 0.0.0.0 "$port" timeout 10 "$0"
+    ;;
+override)
+    # the user asked RoadRunner to take HEALTH_PORT, which is ours now
+    if [ -n "$custom" ] && [ "$backend" = "$internal" ]; then
+        printf '%s\n' "-o status.address=$internal"
+    fi
+    exit 0
+    ;;
+backend)
+    printf '%s\n' "$backend"
+    exit 0
+    ;;
+esac
+
+read -r method target _ || exit 0
+cr="$(printf '\r')"
+while read -r line && [ -n "$line" ] && [ "$line" != "$cr" ]; do :; done
+
+case "$target" in
+    /healthz|/healthz\?*) target='/health?plugin=http' ;;
+    /readyz) target='/ready?plugin=http' ;;
+    /*) ;;
+    *) exit 0 ;;
+esac
+
+case "$backend" in
+    0.0.0.0:*|:*|'[::]':*) backend="127.0.0.1:${backend##*:}" ;;
+esac
+
+head=""
+[ "$method" != HEAD ] || head=-I
+
+curl -sig $head -m 5 -H 'Connection: close' "http://$backend$target" ||
+    printf 'HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'

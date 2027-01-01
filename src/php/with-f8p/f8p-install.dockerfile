@@ -15,12 +15,10 @@ COPY --link --from=frankenphp /etc/caddy /etc/caddy
 COPY --link --from=frankenphp /etc/frankenphp /etc/frankenphp
 
 ################################################################################
-# Install FrankenPHP
 RUN <<'EOF'
 echo 'Install FrankenPHP'
 [ -z "$DEBUG" ] || set -x; set -e
 
-# Install common packages
 APK_PACKAGES='libstdc++ mailcap libcap' \
 APT_PACKAGES='libstdc++6 mailcap libcap2-bin' \
 pkg-add && ldconfig /usr/local/lib
@@ -29,18 +27,14 @@ mkdir -p /config/caddy /data/caddy /etc/caddy /etc/frankenphp
 
 ! has-cmd frankenphp && exit 1
 
-# One Caddyfile for every frankenphp command, as in the official image
 ln -nsf /etc/caddy/Caddyfile /etc/frankenphp/Caddyfile
 
-# Test frankenphp command
 FRANKENPHP_PATH="/usr/local/bin/frankenphp"
 setcap cap_net_bind_service=+ep "$FRANKENPHP_PATH"
 "$FRANKENPHP_PATH" version || exit 1
 
-# Alias for frankenphp
 ln -nsf "$FRANKENPHP_PATH" /usr/local/sbin/caddy
 
-# make frankenphp command alias
 web-cmd frankenphp "$FRANKENPHP_PATH"
 
 EOF

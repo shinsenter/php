@@ -8,22 +8,33 @@
 ################################################################################
 set -e
 
-# User and group for RoadRunner
-roadrunner-conf 'server.user'  "$APP_USER"
-roadrunner-conf 'server.group' "$APP_GROUP"
+if [ "$(id -u)" = 0 ]; then
+    roadrunner-conf 'server.user'  "$APP_USER"
+    roadrunner-conf 'server.group' "$APP_GROUP"
+elif has-cmd yq && [ -n "$(yq '.server.user // ""' "$APP_PATH/.rr.yaml")" ]; then
+    # Only root can switch users: RoadRunner fails to start its workers otherwise
+    if [ -w "$APP_PATH/.rr.yaml" ]; then
+        yq -i 'del(.server.user) | del(.server.group)' "$APP_PATH/.rr.yaml"
+    else
+        debug-echo -w "Remove server.user and server.group from $APP_PATH/.rr.yaml to run as non-root."
+    fi
+fi
 
-# Trust X-Forwarded-For and X-Forwarded-Proto only from TRUSTED_PROXIES.
-# The list is written in full because RoadRunner replaces its default list (the private ranges).
-# An empty list may fall back to that default, so loopback alone stands for "no proxy".
+# Full list: it replaces RoadRunner's default private ranges
 if has-cmd yq; then
     subnets='"127.0.0.1/32"'
     for cidr in $(trusted-proxies); do
+        # RoadRunner does not start on an address without a prefix length
+        case "$cidr" in
+            */*) ;;
+            *:*) cidr="$cidr/128" ;;
+            *) cidr="$cidr/32" ;;
+        esac
         subnets="$subnets,\"$cidr\""
     done
     yq -i ".http.trusted_subnets = [$subnets]" "$APP_PATH/.rr.yaml"
 fi
 
-# Enable debug logs
 if is-debug; then
     roadrunner-conf 'logs.level' 'debug'
     roadrunner-conf 'http.pool.debug' 'true'

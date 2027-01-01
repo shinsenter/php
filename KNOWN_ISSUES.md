@@ -1,6 +1,6 @@
 # Known issues
 
-Bugs that users reported on [GitHub issues](https://github.com/shinsenter/php/issues) and that were fixed in the 5.x and 6.x releases. Each entry names the first release that contains the fix.
+Bugs that users reported on [GitHub issues](https://github.com/shinsenter/php/issues) and that were fixed in the 5.x, 6.x and 7.x releases. Each entry names the first release that contains the fix.
 
 Not listed: usage questions, behavior that works as designed, problems caused by the host or by upstream projects, and reports the maintainer could not reproduce.
 
@@ -10,19 +10,48 @@ Where an entry says "cause not recorded", the issue thread does not say what was
 
 ## Open
 
-### Setuid root helpers give a compromised app user a path to root
+### RoadRunner does not apply `TRUSTED_PROXIES`
 
-Code that runs as the application user (`www-data` by default) can call helpers installed with the setuid bit and run commands as root.
+`REMOTE_ADDR` stays the proxy address and `$_SERVER['HTTPS']` is not set.
 
-- Cause: by design. `web-do`, `autorun`, `ownership` and the `web-*` tools need root to switch users and fix owners, so `os-common.dockerfile` installs them with mode 4755. Not checked whether this `su-exec` build refuses to switch to root.
-- Fix: not fixed. Needs a design change, such as limiting the helpers to root or a dedicated group.
+- Cause: the only built-in option, `proxy_ip_parser`, takes the first `X-Forwarded-For` address, which a client can forge.
+- Fix: not fixed. Set trusted proxies in your framework.
 
-### The PHP 8.6 images lack some modules
+### FrankenPHP keeps the proxy address for some clients
 
-`apcu`, `igbinary`, `msgpack`, `redis`, `sodium` and `yaml` are missing from the `8.6` tags, so code that needs them fails. `latest` stays on PHP 8.5 until they are back.
+When every address in `X-Forwarded-For` is itself in `TRUSTED_PROXIES`, `REMOTE_ADDR` stays the proxy address. Nginx and Apache give the first of them.
 
-- Cause: docker-php-extension-installer (IPE) does not support them for PHP 8.6 yet, so the build skips them (`PHP_SKIP_MODULES`).
-- Fix: not fixed. The build reads the IPE list each time, so a module returns when IPE adds it. Then move `LATEST_PHP` in `build/config.sh` to 8.6.
+- Cause: the Caddy `trusted_proxies_strict` rule, which stops clients from forging the address.
+- Fix: none. List only your proxies.
+
+### PHP 8.6: `docker stop` returns 137 when PHP is the main process
+
+Seen on `cli`, and on nginx and apache with `SUPERVISOR_PHP_COMMAND`. The official `php:8.6-cli` image does the same.
+
+- Cause: not recorded.
+- Fix: not fixed. Handle the signal with `pcntl_signal`, or run with `--init`.
+
+### `coolify` web pages return 500
+
+A new project answers `Vite manifest not found`.
+
+- Cause: the Coolify source has no built front-end assets, and the image has no Node.js.
+- Fix: none yet. Build the assets (`npm run build`) outside the container and mount `public/build`.
+
+### Old Laravel does not install as a new project
+
+`INITIAL_PROJECT=laravel/laravel:^7` (also `^5.6`) stops on Composer security advisories.
+
+- Cause: Composer refuses releases with advisories, and a new project has no `composer.lock` to fall back to.
+- Fix: by design. Set `COMPOSER_NO_BLOCKING=1` to install it anyway, then check with `composer audit`.
+
+### Some modules are not ready for PHP 8.6
+
+The `8.6` images have `zip`, `redis`, `apcu`, `igbinary`, `msgpack`, `uuid` and `yaml`. docker-php-extension-installer (IPE) does not list every module for 8.6 yet, so `phpaddmod` can fail for one that installs on 8.5. `imap` does not build on 8.6, so Mautic stays on 8.5. InvoiceShelf stays on 8.5: its Laravel `FileSessionHandler` lacks `create_sid()` on 8.6 and every page returns HTTP 500.
+
+- Cause: IPE lacks 8.6 support for the module, and the official `php:8.6` images no longer ship `pecl`.
+- Fix: partial. `phpaddmod` installs `pecl`, and builds `igbinary`, `msgpack` and `yaml` from pinned upstream commits until IPE lists them for 8.6. Other failures are reported by name and no longer stop the rest.
+- Tested: arm64, Debian and Alpine. amd64 and arm/v7 not run.
 
 ### `hyperf` and `mautic` have no `linux/arm/v7` image
 
@@ -31,6 +60,8 @@ Both build for `linux/amd64` and `linux/arm64` only (`platform=` in `APP_RULES` 
 - Cause, `hyperf`: IPE installs `swoole-5.0.3` on arm/v7, and it does not compile with PHP 8.2 to 8.5. Why IPE picks it is not recorded.
 - Cause, `mautic`: on Debian, `imap` needs `libc-client2007e`, which depends on `libssl3`, and apt cannot install it on armhf. Alpine built, but the rule skips both.
 - Fix: not fixed. Remove the `platform=` rule when `swoole` and `imap` install on arm/v7.
+
+## 7.0.0
 
 ### [#481](https://github.com/shinsenter/php/issues/481) `fpm-apache` stops: "Couldn't start ErrorLog process '/usr/bin/rotatelogs'"
 

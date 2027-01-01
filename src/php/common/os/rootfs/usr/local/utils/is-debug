@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+# Same values as is-true, inlined because it runs on almost every log line
+case "$DEBUG_MODE" in
+    ''|0|[Ff][Aa][Ll][Ss][Ee]|[Nn][Oo][Nn][Ee]|[Nn][Uu][Ll][Ll]|[Oo][Ff][Ff]|[Uu][Nn][Dd][Ee][Ff][Ii][Nn][Ee][Dd]|[Nn][Oo])
+        case "$DEBUG" in
+            ''|0|[Ff][Aa][Ll][Ss][Ee]|[Nn][Oo][Nn][Ee]|[Nn][Uu][Ll][Ll]|[Oo][Ff][Ff]|[Uu][Nn][Dd][Ee][Ff][Ii][Nn][Ee][Dd]|[Nn][Oo])
+                exit 1 ;;
+        esac ;;
+esac
+exit 0

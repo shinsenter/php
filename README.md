@@ -1,54 +1,31 @@
 # PHP Docker Images <!-- omit from toc -->
 
-📦 (PHP) Lightweight images for PHP 5.6 to 8.6, on Debian and Alpine, ready to run
+🐘 (PHP) Production-ready PHP. Pull, code, ship - no Dockerfile homework
+
+Lightweight images for PHP 5.6 to 8.6, on Debian and Alpine, ready to run.
 
 - Docker Hub: https://hub.docker.com/r/shinsenter/php
 - GitHub Packages: https://code.shin.company/php/pkgs/container/php
 - Pre-built images for popular PHP applications and frameworks: https://hub.docker.com/u/shinsenter
+- For AI agents and scripts: [llms.txt](https://raw.githubusercontent.com/shinsenter/php/main/llms.txt)
 
 [![Build all](https://code.shin.company/php/actions/workflows/build-all.yml/badge.svg)](https://code.shin.company/php/actions/workflows/build-all.yml)
 [![Watch updates](https://code.shin.company/php/actions/workflows/watch-updates.yml/badge.svg)](https://code.shin.company/php/actions/workflows/watch-updates.yml)
+[![Docker-Sponsored OSS](https://img.shields.io/badge/Docker-Sponsored_OSS-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/php)
+[![Docker pulls](https://img.shields.io/docker/pulls/shinsenter/php?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/php)
+[![Image size](https://img.shields.io/docker/image-size/shinsenter/php/latest?label=image%20size)](https://hub.docker.com/r/shinsenter/php/tags)
+[![Signed with cosign](https://img.shields.io/badge/signed-cosign-5D3FD3?logo=sigstore&logoColor=white)](https://code.shin.company/php/pkgs/container/php)
+[![GitHub stars](https://img.shields.io/github/stars/shinsenter/php?logo=github)](https://code.shin.company/php)
+[![License](https://img.shields.io/github/license/shinsenter/php)](https://code.shin.company/php/blob/main/LICENSE)
+[![Sponsor](https://img.shields.io/badge/sponsor-GitHub-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter)
 
 
-> [!IMPORTANT]
-> **Sponsors open in 2027.** The project plans to open a sponsors program in 2027. Details will be announced here before it starts. Until then you can already [support the project](#support-the-project) with a donation or a GitHub sponsorship.
-
-## Table of Contents <!-- omit from toc -->
-- [Introduction](#introduction)
-- [Quick start](#quick-start)
-- [Getting Started](#getting-started)
-  - [Docker image variants](#docker-image-variants)
-  - [Which tag should I use?](#which-tag-should-i-use)
-  - [Ready-made application images](#ready-made-application-images)
-- [Configuration](#configuration)
-  - [Environment variables](#environment-variables)
-  - [Customizing PHP-FPM](#customizing-php-fpm)
-  - [Application Directory](#application-directory)
-  - [User and group](#user-and-group)
-- [Extending the Images](#extending-the-images)
-  - [Pre-installed PHP extensions, hooks and autorun scripts](#pre-installed-php-extensions-hooks-and-autorun-scripts)
-  - [Adding PHP Extensions](#adding-php-extensions)
-  - [Using Cron Jobs](#using-cron-jobs)
-  - [Supervisor command](#supervisor-command)
-- [Running in Production](#running-in-production)
-  - [HTTPS](#https)
-  - [Behind a proxy or load balancer](#behind-a-proxy-or-load-balancer)
-  - [Health checks](#health-checks)
-  - [Stopping and scaling](#stopping-and-scaling)
-  - [Performance](#performance)
-- [Operations](#operations)
-  - [Sending Emails](#sending-emails)
-  - [Debug mode](#debug-mode)
-  - [SSH access](#ssh-access)
-  - [System settings](#system-settings)
-- [About This Project](#about-this-project)
-  - [Support the project](#support-the-project)
-  - [License](#license)
-
+> [!NOTE]
+> **Free and open source.** No paid tiers and no paid services. If these images save you time, you can [support the project](#support-the-project).
 
 ## Introduction
 
-[![shinsenter/php](https://repository-images.githubusercontent.com/458053748/58e1c323-ab0b-46d2-94d2-f5472908e7f5)](https://docker.shin.company/php)
+[![shinsenter/php](https://repository-images.githubusercontent.com/458053748/e44f84d4-872d-49b2-a496-41f5f8767507)](https://docker.shin.company/php)
 
 These images are based on the [official PHP Docker images](https://hub.docker.com/_/php) and make it easy to change PHP and PHP-FPM settings using environment variables. No image rebuild required.
 
@@ -78,6 +55,46 @@ docker run -p 80:80 -p 443:443 -p 443:443/udp \
 - Test HTTPS certificates are built in. See [HTTPS](#https).
 
 
+## Why use these images
+
+**Add extensions in one line.** With the official image you install the system libraries yourself, and you still need a web server:
+
+```Dockerfile
+FROM php:8.4-fpm
+RUN  apt-get update && apt-get install -y libicu-dev libzip-dev \
+    && docker-php-ext-install intl zip
+```
+
+Here Nginx is already set up, and `phpaddmod` finds the libraries for you:
+
+```Dockerfile
+FROM shinsenter/php:8.4-fpm-nginx
+RUN  phpaddmod intl zip
+```
+
+**Tune a running site without a rebuild.** Raise the limits and let PHP-FPM size itself to the container:
+
+```shell
+docker run -p 80:80 --cpus 2 --memory 1g \
+    -v ./myproject:/var/www/html \
+    -e PHP_MEMORY_LIMIT=512M \
+    -e PHP_UPLOAD_MAX_FILESIZE=100M \
+    -e PHP_POST_MAX_SIZE=100M \
+    -e ENABLE_TUNING_FPM=1 \
+    shinsenter/php:8.4-fpm-nginx
+```
+
+**Start a new project with one command.** Run this with an empty folder and open http://localhost when the install finishes:
+
+```shell
+docker run -p 80:80 -p 443:443 \
+    -v ./my-app:/var/www/html \
+    shinsenter/laravel:latest
+```
+
+**Pull less.** Compressed size of `8.4-fpm-nginx` on amd64, read from Docker Hub on 2026-12-30: 85 MB here and 198 MB for `serversideup/php`. On arm64 it is 81 MB and 190 MB; on Alpine the gap is small (47 MB and 51 MB on amd64).
+
+
 ## Getting Started
 
 ### Docker image variants
@@ -92,6 +109,8 @@ Examples:
 - `shinsenter/php:8.6-fpm-nginx`
 - `shinsenter/php:8.6-roadrunner` <sup>(1)</sup>
 - `shinsenter/php:8.5-frankenphp` <sup>(2)</sup>
+
+Add `-alpine` for the Alpine build.
 
 > <sup>(1)</sup> RoadRunner variant - requires PHP >= 8.0.<br>
 > <sup>(2)</sup> FrankenPHP variant is BETA - requires PHP >= 8.2.<br>
@@ -179,6 +198,7 @@ services:
 | PHP_UPLOAD_MAX_FILESIZE=100M  | Set max upload file size (default 2M)             | `upload_max_filesize = 100M`     |
 | PHP_SESSION_COOKIE_HTTPONLY=1 | Enable HttpOnly on session cookies                | `session.cookie_httponly = 1`    |
 
+
 ### Customizing PHP-FPM
 
 The images start PHP-FPM with one generated file, `/usr/local/etc/php-fpm.d/zz-docker-shinsenter-php.conf`. They do not load `php-fpm.conf` or the other files in `/usr/local/etc/php-fpm.d/`, so a mounted `www.conf` has no effect. These sources apply, and the first one wins:
@@ -247,6 +267,30 @@ docker run -p 80:80 -p 443:443 -p 443:443/udp \
     shinsenter/php:8.6-fpm-nginx
 ```
 
+#### Run as non-root
+
+Root is the default. To run the whole container as another user, give it group `0`:
+
+```shell
+docker run --user 1000:0 -p 80:80 -p 443:443 shinsenter/php:8.6-fpm-nginx
+```
+
+In Compose, with your own user id so the files it writes stay yours:
+
+```yaml
+  web:
+    image: shinsenter/php:8.6-fpm-nginx
+    user: "${UID:-1000}:0"
+    volumes:
+      - ./app:/var/www/html
+```
+
+- Your project folder must be writable by that user or by group `0`. The image does not change its owner.
+- `APP_USER`, `APP_GROUP`, `APP_UID` and `APP_GID` are ignored.
+- `healthcheck`, `app-info`, `WAIT_FOR`, `WORKER_COMMAND` and the framework deploy tasks work the same.
+- Cron (also `WORDPRESS_CRON`), SSH, `phpaddmod` and package installs need root. Add them in a derived image. An application that needs `npm` or `git` at first start, such as Laravel for its front-end assets, skips that step.
+- Where ports 80 and 443 are refused, set `SERVER_HTTP_PORT=8080` and `SERVER_HTTPS_PORT=8443`.
+
 
 ## Extending the Images
 
@@ -275,6 +319,8 @@ RUN phpaddmod imagick swoole xdebug
 
 > [!NOTE]
 > `phpaddmod` is a wrapper around the [`mlocati/docker-php-extension-installer`](https://github.com/mlocati/docker-php-extension-installer), which handles compiling and enabling extensions.
+>
+> An extension it does not know can be named by its [Packagist](https://packagist.org/extensions) package, such as `phpaddmod vendor/package`. It is then built with [PIE](https://github.com/php/pie), on PHP 8.1 and newer. Add the system libraries it needs with `pkg-add` first.
 
 > [!TIP]
 > See the supported extensions in their documentation: https://github.com/mlocati/docker-php-extension-installer/blob/master/README.md#supported-php-extensions
@@ -317,6 +363,8 @@ docker run -p 80:80 -p 443:443 -p 443:443/udp \
     shinsenter/php:8.6-fpm-nginx
 ```
 
+Non-root containers need a key that group 0 can read, not `600` owned by root.
+
 If a proxy or load balancer ends TLS for you, see the next section.
 
 
@@ -324,7 +372,7 @@ If a proxy or load balancer ends TLS for you, see the next section.
 
 By default no proxy is trusted. `REMOTE_ADDR` stays the address of the connection, and your app reads `X-Forwarded-For` itself.
 
-Set `TRUSTED_PROXIES` (CIDRs, separated by comma or space) to use the client address from `X-Forwarded-For` and the scheme from `X-Forwarded-Proto` (it then sets `$_SERVER['HTTPS']`). It works on Nginx, Apache, FrankenPHP and RoadRunner. `private` stands for `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fd00::/8`, where Docker networks and Kubernetes pods live:
+Set `TRUSTED_PROXIES` (CIDRs, separated by comma or space) to use the client address from `X-Forwarded-For` and the scheme from `X-Forwarded-Proto` (it then sets `$_SERVER['HTTPS']`). It works on Nginx, Apache and FrankenPHP ([not RoadRunner](https://code.shin.company/php/blob/main/KNOWN_ISSUES.md)). `private` stands for `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fd00::/8`, where Docker networks and Kubernetes pods live:
 
 ```shell
 docker run -e TRUSTED_PROXIES=private \
@@ -340,13 +388,15 @@ Traefik: see [docs/traefik.md](https://code.shin.company/php/blob/main/docs/trae
 
 Each web image answers health checks on a separate port, `HEALTH_PORT` (default `2020`). The port is not published by default and does not depend on the `Host` header, HTTPS redirects or your app.
 
-| Image | Liveness | Readiness |
+| Image | `/healthz` (liveness) | `/readyz` (readiness) |
 |---|---|---|
-| `fpm-nginx`, `fpm-apache` | `/healthz` (web server only) | `/readyz` (PHP-FPM ping, path set by `PHP_PING_PATH`) |
-| `frankenphp` | `/healthz` | `/readyz` |
-| `roadrunner` | `/health?plugin=http` | `/ready?plugin=http` |
+| `fpm-nginx`, `fpm-apache` | web server only | PHP-FPM ping (path set by `PHP_PING_PATH`) |
+| `frankenphp` | web server only | web server only |
+| `roadrunner` | RoadRunner HTTP plugin | RoadRunner HTTP plugin is ready for requests |
 
-`HEALTH_CHECK_URL` holds the full liveness address inside the container. The images define no `HEALTHCHECK`, because a first start can clone a project or run `composer install`, and nothing answers until it ends. Set a long `start_period` (Docker) or a `startupProbe` (Kubernetes).
+`docker exec <container> app-info` prints the PHP version, modules, services, document root and health URL.
+
+Inside the container, run `healthcheck`. It needs no port or path: it asks the web server, or PHP-FPM in the `fpm` images. `cli` and `zts` have no server, so it fails there. The images define no `HEALTHCHECK`, because a first start can clone a project or run `composer install`. Set a long `start_period` (Docker) or a `startupProbe` (Kubernetes).
 
 Docker Compose:
 
@@ -355,7 +405,7 @@ services:
   web:
     image: shinsenter/php:8.6-fpm-nginx
     healthcheck:
-      test: ["CMD-SHELL", "with-env sh -c 'curl -sf \"$$HEALTH_CHECK_URL\" >/dev/null'"]
+      test: ["CMD", "healthcheck"]
       interval: 15s
       timeout: 3s
       retries: 3
@@ -377,7 +427,7 @@ readinessProbe:
   periodSeconds: 5
 ```
 
-For load balancers, send traffic to port 80 and point the health check at port 2020, path `/readyz` (AWS ALB target group port override, GCP BackendConfig, Traefik `loadbalancer.healthcheck.port`).
+For load balancers, send traffic to port 80 and point the health check at port 2020, path `/readyz` (AWS ALB target group port override, GCP BackendConfig, Traefik `loadbalancer.healthcheck.port`). With RoadRunner, use `/healthz` there, because `/readyz` answers 503 while every worker is busy.
 
 
 ### Stopping and scaling
@@ -389,6 +439,8 @@ For load balancers, send traffic to port 80 and point the health check at port 2
 | `CADDY_GRACE_PERIOD` | `20s` | FrankenPHP: time for running requests on stop |
 
 On `SIGTERM` the container waits `SHUTDOWN_DELAY`, then stops the servers gracefully: running requests finish and new connections are refused.
+
+Every stop takes the whole `S6_KILL_GRACETIME`, even with no request running, and Docker kills a container after 10 seconds by default. For a fast stop, such as in development, use `-e S6_KILL_GRACETIME=3000`. To give requests the full time, set `stop_grace_period: 30s` in Compose. A `WORKER_COMMAND` process must exit on `SIGTERM`.
 
 To scale out:
 
@@ -478,11 +530,12 @@ The most used variables are below. Every other setting, with its default, is in 
 | `ENABLE_CRONTAB` | `1` runs the jobs in `$CRONTAB_DIR` |
 | `ENABLE_TUNING_FPM` | `1` sets the `pm.*` values from the CPU limit |
 | `DISABLE_AUTORUN_SCRIPTS` | `1` skips the autorun scripts |
+| `CURL_OPTIONS` | Extra curl flags for the `download` command, which checks TLS certificates (`--insecure` skips the check) |
 
 
 ## Deploy to your own server
 
-[muken](https://github.com/shinsenter/muken) is a separate command-line tool that deploys these images to a VPS with no downtime and rolls back on a failed health check. It can also create the server and the DNS records (DigitalOcean, Hetzner, Cloudflare). Start with `muken init`. See [docs/muken.md](https://code.shin.company/php/blob/main/docs/muken.md) and the guide in the muken repository.
+[muken](https://github.com/shinsenter/muken) (in development) is a separate command-line tool that deploys these images to a VPS with no downtime and rolls back on a failed health check. It can also create the server and the DNS records (DigitalOcean, Hetzner, Cloudflare). Start with `muken init`. See [docs/muken.md](https://code.shin.company/php/blob/main/docs/muken.md) and the guide in the muken repository.
 
 
 ## About This Project
@@ -492,7 +545,7 @@ The platforms, stable tags, update process and security updates are in [docs/pro
 
 ### Support the project
 
-Keeping these images rebuilt for every PHP release takes work. If they save you time, you can help:
+Keeping these images rebuilt for every PHP release takes work. The images are free for everyone, with or without a donation. If they save you time, you can help:
 
 - ☕ [Donate via PayPal](https://www.paypal.me/shinsenter)
 - 💖 [Sponsor on GitHub](https://github.com/sponsors/shinsenter)

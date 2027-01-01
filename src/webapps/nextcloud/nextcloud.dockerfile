@@ -33,7 +33,6 @@ RUN env-default INITIAL_PROJECT "https://download.nextcloud.com/server/releases/
 ENV PHP_MEMORY_LIMIT="512M"
 
 # https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/background_jobs_configuration.html
-# The job runs only when you set ENABLE_CRONTAB=1, because cron.php fails until Nextcloud is installed
 ENV CRONTAB_SETTINGS='*/5 * * * * php -f "$(app-path)"/cron.php 2>&1'
 
 ################################################################################

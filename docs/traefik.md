@@ -12,7 +12,7 @@
 
 This page shows a working setup of the web images (`fpm-nginx`, `fpm-apache`, `frankenphp`, `roadrunner`) behind [Traefik](https://traefik.io) v3 with Docker. It lists what each setting does, so you can change it with confidence, and what is verified and what is not.
 
-If you want a tool that sets all of this up for you, see [muken](https://github.com/shinsenter/muken).
+If you want a tool that sets all of this up for you, see [muken](https://github.com/shinsenter/muken) (in development).
 
 - [A working Compose file](#a-working-compose-file)
 - [What each setting does](#what-each-setting-does)
@@ -62,7 +62,7 @@ volumes:
   acme:
 ```
 
-For RoadRunner use `healthcheck.path=/health?plugin=http`. FrankenPHP and Apache use `/readyz` as shown.
+Every web image (nginx, Apache, FrankenPHP and RoadRunner) answers `/readyz`, so the path above works for all of them. With RoadRunner, use `/healthz` for the load balancer instead, because `/readyz` answers 503 while every worker is busy.
 
 
 ## What each setting does
@@ -113,16 +113,15 @@ If you raised Traefik's `idleConnTimeout`, raise these values above it. If you c
 | Client address in logs | Correct only when `TRUSTED_PROXIES` includes Traefik |
 | `X-Forwarded-Host`, `X-Forwarded-Prefix` | Passed to PHP as `HTTP_X_FORWARDED_*`. Your framework decides whether to trust them. Symfony and Laravel have their own trusted-proxy settings |
 | Health port 2020 | Not exposed and not published. Traefik reaches it over the Docker network |
-| Stop signal | `SIGTERM`, then `SHUTDOWN_DELAY`, then a graceful stop that lets running requests finish (see "Stopping a replica" in the README) |
+| Stop signal | `SIGTERM`, then `SHUTDOWN_DELAY`, then a graceful stop that lets running requests finish (see "Stopping and scaling" in the README) |
 
 
 ## What is verified and what is not
 
-Verified by the offline tests (`tests/run.sh scaling`):
+Verified by the offline tests (`tests/run.sh defaults`):
 
-- `TRUSTED_PROXIES` is expanded by one utility for all four servers, and `private` gives the four ranges. Bad items are skipped with a warning.
-- The keep-alive defaults and the generated Nginx setting.
-- The `traefik.enable` labels of the images.
+- `TRUSTED_PROXIES` is expanded by one utility for all four servers (RoadRunner does not apply it, see "Running in Production" in the README), and `private` gives the four ranges. Bad items are skipped with a warning.
+- No proxy is trusted by default.
 
 Not verified, because it needs Docker and Traefik running:
 
@@ -130,5 +129,3 @@ Not verified, because it needs Docker and Traefik running:
 - The 502 explanation and the 90 second value. Both come from the Traefik documentation and common experience, not from a reproduction here. Check the value of your Traefik version.
 - The effect of the new keep-alive defaults under load.
 - That Traefik picks the right port without the `server.port` label. We do not rely on it.
-
-`tests/scaling-test.sh <image>` starts Traefik and several replicas from `tests/docker-compose.scaling.yml` and checks them. Run it after a change to these settings.

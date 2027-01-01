@@ -10,7 +10,7 @@
 
 # Extending the Images
 
-Part of the [PHP Docker Images](https://code.shin.company/php) README, moved here to keep the Docker Hub description under its 25000-byte limit.
+Part of the [PHP Docker Images](https://code.shin.company/php) README.
 
 ## Pre-installed PHP Extensions
 
@@ -49,7 +49,7 @@ zip
 
 ## Hooks
 
-Hooks let you customize runtime behavior. Create a `hooks` folder inside `$APP_PATH` and place executable files named after each hook (or use subfolders).
+Hooks let you customize runtime behavior. Put an executable file named after the hook in `$APP_PATH/hooks/` or `/etc/hooks/` (or in a subfolder of that name).
 
 Supported hooks:
 
@@ -60,11 +60,38 @@ Supported hooks:
 | `rebooted`  | Every container restart                                | Check crash logs           |
 | `migration` | Run database migrations                                | Apply DB migrations        |
 | `onready`   | After `migration`, when the app is almost ready        | Warm up caches             |
-| `onlive`    | After the web server starts (if included)              | Trigger a webhook          |
+| `onlive`    | After the web server starts and `healthcheck` passes   | Trigger a webhook          |
+| `onexit`    | When the container stops                               | Flush or notify            |
+| `post-create-project` | After a new project is created               | Run the app installer      |
 
 Example: To install PHP modules on first run, add `hooks/first-run` or `hooks/first-run/install-modules`.
 
 Enable `DEBUG=1` to see which hooks run.
+
+### When `onlive` runs
+
+By default, `onlive` waits up to 60 seconds for `healthcheck` to pass, and is skipped if it never does.
+
+An app that answers with a redirect or an error at start can set `ONLIVE_WAIT_CODES`, an extended regular expression for the HTTP status codes to accept. `onlive` then runs as soon as `HEALTH_CHECK_URL` answers with a matching code. The URL is requested as is, so a URL ending in `/healthz` only proves that the web server is up.
+
+| Value | Accepts |
+|---|---|
+| `^[2-5][0-9]{2}$` | Any answer: 2xx, 3xx, 4xx and 5xx |
+| `^[2-4][0-9]{2}$` | Anything but a server error |
+| `^(200\|302\|401)$` | Only the codes listed |
+
+```yaml
+services:
+  web:
+    image: shinsenter/laravel:latest
+    environment:
+      # Write $$ for a literal $ in a Compose file
+      ONLIVE_WAIT_CODES: "^[2-5][0-9]{2}$$"
+    volumes:
+      - ./hooks/onlive:/etc/hooks/onlive
+```
+
+It does not change what `healthcheck` reports. In RoadRunner images, `DEBUG=1` already sets it to accept any answer.
 
 
 ## Autorun Scripts
@@ -104,7 +131,7 @@ docker run -e DISABLE_AUTORUN_SCRIPTS=1 shinsenter/php:8.6-cli bash
 
 This project supports simple cron jobs; build a custom image for advanced cron features.
 
-Enable cron with `ENABLE_CRONTAB=1`. The service loads jobs from `$CRONTAB_DIR` (default: `/etc/crontab.d`) and runs them as `$APP_USER:$APP_GROUP` (default `www-data:www-data`), with `$CRONTAB_HOME` (default: `/var/www/html`) as the home directory.
+Enable cron with `ENABLE_CRONTAB=1`. The service loads jobs from `$CRONTAB_DIR` (default: `/etc/crontab.d`) and runs them as `$APP_USER:$APP_GROUP` (default `www-data:www-data`), with `$CRONTAB_HOME` (default: `/var/www/html`) as the home and working directory. Job output goes to `docker logs`, and is also mailed through your `SMTP_*` settings when `CRONTAB_MAILTO` is set.
 
 Example Dockerfile to add a crontab:
 
@@ -144,3 +171,24 @@ services:
 ```
 
 For more cron-related variables, see [System settings](settings.md).
+
+`sendmail` does not speak SMTP on its standard input (`-bs`). For Laravel's `sendmail` mailer, set `MAIL_SENDMAIL_PATH="/usr/sbin/sendmail -t -i"`.
+
+## Debian and Alpine differences
+
+The two use different C libraries, so a few things do not behave alike.
+
+| Feature | Debian | Alpine |
+|---|---|---|
+| `intl` locales | All | English only, so `de_DE` numbers come out as `1,234.5` |
+| `iconv('UTF-8', 'ASCII//TRANSLIT', 'é')` | `e` | `'e` |
+| `setlocale(LC_ALL, 'ja_JP.UTF-8')` | `false` | Accepted, with little effect |
+| `ping` as a user other than root | Refused | Works |
+| Home of `www-data` | `/var/www` | `/home/www-data` |
+
+For the same results on both, format and transliterate with `intl` (`NumberFormatter`, `transliterator_transliterate`). On Alpine, add the full locale data, about 30 MB:
+
+```Dockerfile
+FROM shinsenter/php:8.4-fpm-alpine
+RUN pkg-add icu-data-full
+```

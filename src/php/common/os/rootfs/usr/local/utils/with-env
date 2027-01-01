@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+SYSTEM_ENV="/etc/environment"
+DEFAULT_ENV="/usr/local/etc/.env"
+
+print_env() {
+    env -0 | sort -dbfiz | tr '\0' '\n' | grep -v '^_='
+}
+
+safe_source() {
+    file="$1"
+    [ -f "$file" ] && [ "$file" != "$0" ] && . "$file" >/dev/null 2>&1
+}
+
+if [ -f "$SYSTEM_ENV" ]; then
+    set -a
+    . "$SYSTEM_ENV" >/dev/null 2>&1
+    set +a
+fi
+
+safe_source "$DEFAULT_ENV"
+[ -n "$ENV" ] && [ "$ENV" != "$DEFAULT_ENV" ] && safe_source "$ENV"
+
+if [ "$#" -eq 0 ]; then
+    print_env | debug-echo -l
+else
+    if [ "$1" = "@" ]; then
+        if [ "$(id -u)" = 0 ]; then
+            mkdir -pm 0755 /etc/default
+            print_env > /etc/default/locale
+        fi
+        shift
+    fi
+
+    if [ "$#" -gt 0 ]; then
+        export APP_PATH="${WEBHOME:-${APP_PATH:-/var/www/html}}"
+        export APP_ROOT="$(app-root)"
+        exec "$@"
+    fi
+fi

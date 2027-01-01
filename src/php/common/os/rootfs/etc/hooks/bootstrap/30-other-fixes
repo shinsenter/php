@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# Fix missing APP_ROOT
+if [ "$APP_ROOT" != "$APP_PATH" ]; then
+    web-mkdir "$APP_ROOT"
+fi
+
+################################################################################
+if [ -n "$DEFAULT_LOG_PATH" ]; then
+    web-mkdir "$(dirname "$DEFAULT_LOG_PATH")" &>/dev/null || true
+fi
+
+################################################################################
+# sed -i on an unchanged file still writes a temporary one next to it
+if grep -q 'index\.php/' "$APP_ROOT/.htaccess" 2>/dev/null; then
+    debug-echo "Fix .htaccess to allow uri path after index.php."
+    sed -i 's|index\.php/|index.php?/|g' "$APP_ROOT/.htaccess" &>/dev/null
+fi

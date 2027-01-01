@@ -15,7 +15,6 @@ else
     \rm -f /etc/caddy/envvars || true
 fi
 
-# Trust X-Forwarded-For and X-Forwarded-Proto from more proxies (CIDRs separated by comma or space)
 proxies=""
 for cidr in $(trusted-proxies); do
     proxies="$proxies $cidr"
@@ -24,7 +23,12 @@ if [ -n "$proxies" ]; then
     echo "export CADDY_TRUSTED_PROXIES=\"$proxies\"" >>/etc/caddy/envvars || true
 fi
 
-# Adjust max upload size, as init-nginx does
+http_port="$(listen-port "$SERVER_HTTP_PORT" 80)"
+https_port="$(listen-port "$SERVER_HTTPS_PORT" 443)"
+if [ "$http_port:$https_port" != 80:443 ]; then
+    echo "export CADDY_HTTP_PORT=$http_port CADDY_HTTPS_PORT=$https_port" >>/etc/caddy/envvars || true
+fi
+
 mkdir -p /etc/caddy/Caddyfile.server.d
 BODY_CONF=/etc/caddy/Caddyfile.server.d/00-request-body.caddyfile
 if [ -n "$PHP_POST_MAX_SIZE" ] && [ "$PHP_POST_MAX_SIZE" != "0" ]; then

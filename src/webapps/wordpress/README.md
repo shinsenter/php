@@ -2,17 +2,22 @@
 
 📰 (PHP) WordPress with WP-CLI, ready in one command
 
+_Production-ready PHP. Pull, code, ship - no Dockerfile homework._
+
+[![WordPress logo](https://avatars.githubusercontent.com/u/276006?s=96&v=4)](https://wordpress.org)
+
 - Docker Hub: https://hub.docker.com/r/shinsenter/wordpress
 - GitHub Packages: https://code.shin.company/php/pkgs/container/wordpress
 - Main documentation (all environment variables, PHP extensions, hooks, cron): [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
 - Other pre-built images for popular PHP apps and frameworks: https://hub.docker.com/u/shinsenter
+- For AI agents: [llms.txt](https://raw.githubusercontent.com/shinsenter/php/main/llms.txt)
 
 Built on [shinsenter/phpfpm-apache](https://hub.docker.com/r/shinsenter/phpfpm-apache) (Apache, PHP-FPM, Composer). For settings shared by all images, see [shinsenter/php](https://hub.docker.com/r/shinsenter/php).
 
 
 ## Quick start
 
-New project: mount an empty folder. On first start the container downloads WordPress into it (WordPress core, downloaded by the image). Watch progress with `docker logs -f <container>`.
+New project: mount an empty folder. On first start the container downloads WordPress core into it. Watch progress with `docker logs -f <container>`.
 
 ```shell
 mkdir wordpress
@@ -34,8 +39,33 @@ services:
       - ./wordpress:/var/www/html
 ```
 
-The image has no database. Run one as a separate service and pass its address to the app through the app's own settings.
+WordPress needs a database. Add MariaDB to the Compose file, then enter these in the installer: host `db`, database and user `app`, password `secret`.
 
+```yaml
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: secret
+      MARIADB_DATABASE: app
+      MARIADB_USER: app
+      MARIADB_PASSWORD: secret
+    volumes:
+      - db:/var/lib/mysql
+
+volumes:
+  db:
+```
+
+
+## Real cron
+
+`WORDPRESS_CRON=1` runs due WP-Cron events every minute, with no visitor needed. It needs a root container, a non-root one logs a warning. To stop page visits from starting WP-Cron too, set this before you install WordPress, or add the `define` to your `wp-config.php`:
+
+```yaml
+    environment:
+      WORDPRESS_CRON: 1
+      WORDPRESS_CONFIG_EXTRA: "define('DISABLE_WP_CRON', true);"
+```
 
 ## What is inside
 
@@ -44,7 +74,7 @@ The image has no database. Run one as a separate service and pass its address to
 | Base image | [shinsenter/phpfpm-apache](https://hub.docker.com/r/shinsenter/phpfpm-apache) |
 | Web server | Apache |
 | Document root | project root |
-| New project source | WordPress core, downloaded by the image |
+| New project source | WordPress core, downloaded by the image. Below PHP 7.4, the newest release that supports your PHP |
 
 Defaults this image sets (you can override each with `-e`):
 
@@ -70,45 +100,12 @@ docker exec -it <container> wp plugin list
 
 ## Common settings
 
-| Variable | What it does | Default |
-|---|---|---|
-| `APP_PATH` | Application directory inside the container. | `/var/www/html` |
-| `DOCUMENT_ROOT` | Folder inside `APP_PATH` that the web server serves. | project root |
-| `APP_USER`, `APP_GROUP`, `APP_UID`, `APP_GID` | Run as another user and group. | `www-data` |
-| `TZ` | Container timezone, for example `Asia/Tokyo`. | `UTC` |
-| `DEBUG` | `1` prints verbose logs, including which hooks run. | not set |
-| `ENABLE_CRONTAB`, `CRONTAB_SETTINGS` | Turn on cron and define jobs, for example `* * * * * php -f /var/www/html/cron.php`. | not set |
-| `PHP_*` | Any php.ini setting, for example `PHP_MEMORY_LIMIT=512M`, `PHP_UPLOAD_MAX_FILESIZE=100M`. Run `php-envvars` in the container to list them. | image defaults |
-
-The full list is in the [shinsenter/php](https://hub.docker.com/r/shinsenter/php) documentation.
+Set PHP and container options with environment variables, for example `PHP_MEMORY_LIMIT=512M`, `TZ=Asia/Tokyo`, `APP_UID=1000` or `ENABLE_CRONTAB=1`. The [shinsenter/php](https://hub.docker.com/r/shinsenter/php) page lists them all and covers extensions, hooks and cron jobs.
 
 
 ## HTTPS
 
-The image ships a self-signed certificate for local tests:
-
-- `/etc/ssl/site/server.crt`
-- `/etc/ssl/site/server.key`
-
-For production, replace both files with your own, by mounting them:
-
-```yaml
-services:
-  web:
-    image: shinsenter/wordpress:latest
-    volumes:
-      - ./wordpress:/var/www/html
-      - ./my_domain.crt:/etc/ssl/site/server.crt
-      - ./my_domain.key:/etc/ssl/site/server.key
-```
-
-or by copying them in your own Dockerfile:
-
-```Dockerfile
-FROM shinsenter/wordpress:latest
-COPY my_domain.crt /etc/ssl/site/server.crt
-COPY my_domain.key /etc/ssl/site/server.key
-```
+A self-signed certificate for local tests is built in. In production, mount your own files over `/etc/ssl/site/server.crt` and `/etc/ssl/site/server.key`.
 
 
 ## Extend the image
@@ -120,28 +117,18 @@ FROM shinsenter/wordpress:latest
 ADD --chown=$APP_USER:$APP_GROUP ./wordpress/ /var/www/html/
 ```
 
-Adding PHP extensions, hooks, autorun scripts and cron jobs are covered in [shinsenter/php](https://hub.docker.com/r/shinsenter/php).
-
 
 ## Image tags and platforms
 
-- All tags and platforms: [Docker Hub](https://hub.docker.com/r/shinsenter/wordpress/tags). Debian and Alpine variants are available.
-- Since 2026-10-25, `linux/386`, `linux/arm/v7`, `linux/ppc64le` and `linux/s390x` are no longer built. Older tags keep them until they are rebuilt.
-- Images are rebuilt when PHP, the base OS or Composer publish an update, so a tag can change over time. For production, pin your own copy:
-
-```shell
-docker pull shinsenter/wordpress:latest
-docker tag  shinsenter/wordpress:latest your-repo/wordpress:stable
-docker push your-repo/wordpress:stable
-```
+[All tags](https://hub.docker.com/r/shinsenter/wordpress/tags) come in Debian and, from PHP 7.1, Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
 
 
 ## Support the project
 
 Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:
 
-- ☕ [Donate via PayPal](https://www.paypal.me/shinsenter)
-- 💖 [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
+- [Donate via PayPal](https://www.paypal.me/shinsenter)
+- [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
 
 Reporting a bug, sharing the project or giving it a star on [GitHub](https://code.shin.company/php) also helps.
 

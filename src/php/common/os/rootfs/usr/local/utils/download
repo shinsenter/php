@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# download <curl arguments>
+# download --tag <owner/repo>: tag of the latest stable GitHub release
+# download --asset <owner/repo> <regex>: URL of its first file that matches
+# The last two read the release pages: the GitHub API rate-limits builds
+if ! has-cmd curl; then exit 1; fi
+
+case "${1:-}" in
+    --tag)
+        "$0" -I -o /dev/null -w '%{url_effective}' "https://github.com/$2/releases/latest" |
+            sed -n 's|.*/releases/tag/||p' | grep .
+        ;;
+    --asset)
+        tag="$("$0" --tag "$2")" || exit 1
+        "$0" "https://github.com/$2/releases/expanded_assets/$tag" |
+            grep -o "/$2/releases/download/[^\"]*" | grep "$3" | head -n1 |
+            sed 's|^|https://github.com|' | grep .
+        ;;
+    *)
+        exec curl --retry 3 --retry-delay 5 -sSLRJ ${CURL_OPTIONS} "$@"
+        ;;
+esac

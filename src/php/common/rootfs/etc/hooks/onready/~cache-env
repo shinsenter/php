@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# Cache environment variables for other processes (like crond)
-with-env @

@@ -6,7 +6,8 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# Raises vulnerable Go modules listed in patches/go-deps. Run in a Go module root.
+# Raises vulnerable Go modules listed in patches/go-deps.
+# Run in a Go module root.
 set -eu
 
 GOFLAGS=-mod=mod

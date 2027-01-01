@@ -10,11 +10,8 @@
 COPY --link --from=ghcr.io/roadrunner-server/roadrunner:latest /usr/bin/rr /usr/local/bin/
 COPY --link --from=ghcr.io/roadrunner-server/roadrunner:latest /etc/rr.yaml /etc/
 
-# Add yq for YAML processing
-COPY --link --from=mikefarah/yq:latest /usr/bin/yq /usr/bin/yq
+COPY --link --from=mikefarah/yq:4 /usr/bin/yq /usr/bin/yq
 
-# Install PHP extensions
 RUN phpaddmod sockets
 
-# Test rr command
 RUN /usr/local/bin/rr -v || exit 1

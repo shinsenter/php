@@ -27,19 +27,17 @@ env-default FRANKENPHP_CONFIG               ''
 env-default CADDY_REFERRER_POLICY           'strict-origin-when-cross-origin'
 env-default CADDY_READ_HEADER_TIMEOUT       '10s'
 
-# Port of the health checks (not exposed) and the URL that the startup check uses
 env-default HEALTH_PORT                     '2020'
 env-default HEALTH_CHECK_URL                'http://127.0.0.1:${HEALTH_PORT}/healthz'
 
 if [ -f /etc/caddy/Caddyfile ]; then
-    # Without "--overwrite", fmt prints the result but exits non-zero when the input changes.
-    # An empty result means a real error, so the build still stops.
+    # fmt exits non-zero on changes without --overwrite,
+    # only an empty result is an error
     frankenphp fmt /etc/caddy/Caddyfile >/tmp/Caddyfile.fmt || [ -s /tmp/Caddyfile.fmt ]
     cat /tmp/Caddyfile.fmt >/etc/caddy/Caddyfile
     rm -f /tmp/Caddyfile.fmt
 fi
 
-# Create s6 services
 if has-cmd s6-service; then
     s6-service frankenphp longrun '#!/usr/bin/env bash
 if [ -f /etc/caddy/envvars ]; then source /etc/caddy/envvars; fi

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+exec with-env sh -c '
+url="$HEALTH_CHECK_URL"
+# with PHP-FPM, /readyz answers only when PHP does too.
+# An image such as hyperf ships PHP-FPM with its service disabled
+off="${S6_RUNTIME_BUNDLEDIR:-/etc/s6-overlay/user-bundles.d}.disabled/php-fpm"
+case "$url" in */healthz) if has-cmd php-fpm && [ ! -d "$off" ]; then url="${url%healthz}readyz"; fi ;; esac
+
+if [ -n "$url" ]; then
+    exec curl -fsS -m 5 -o /dev/null "$url"
+elif has-cmd php-fpm; then
+    exec php -n /usr/local/utils/fpm-ping
+fi
+echo "No web server in this image, set your own health check." >&2
+exit 1'

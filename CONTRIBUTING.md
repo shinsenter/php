@@ -23,7 +23,7 @@ Check [KNOWN_ISSUES.md](KNOWN_ISSUES.md) first. For a security problem, follow [
 
 | Path | What it holds |
 |---|---|
-| `src/php/` | Base PHP image, shared fragments (`common/`) and web server images (`with-*`) |
+| `src/php/` | One folder per image (`base-*`, `with-*`) and the shared fragments (`common/`) |
 | `src/php-backports/` | Security patches for end-of-life PHP versions |
 | `src/webapps/` | Images for PHP frameworks and applications |
 | `build/` | Build variables and version lists (`config.sh`, `versions.sh`) |
@@ -34,7 +34,7 @@ Check [KNOWN_ISSUES.md](KNOWN_ISSUES.md) first. For a security problem, follow [
 
 1. Fork the repository and branch from `main`, for example `feature/short-name`.
 2. Keep the change small and touch only what it needs.
-3. Run the offline tests, no Docker needed: `tests/run.sh`, or `tests/run.sh <name>` for one area (`lint`, `backports`, `config`, `scaling` and more).
+3. Run the offline tests, no Docker needed: `tests/run.sh`, or `tests/run.sh <name>` for one area (`lint`, `backports`, `config`, `defaults` and more).
 4. If you changed an image, build it for one PHP version, for example `tests/build-test.sh '' with-nginx 8.4` (an empty first argument means Debian). Keep the squash step: the cleanup hooks run only there. Try a cleanup hook change on Apache, FrankenPHP, RoadRunner and Nginx, on Debian and Alpine.
 5. Open a pull request against `main`. Say what changed, why, and how you tested it, with the test output.
 
@@ -50,9 +50,9 @@ If you fix a bug from an issue, also add it to [KNOWN_ISSUES.md](KNOWN_ISSUES.md
 
 ## Code style
 
-- 4 spaces in Dockerfiles and shell, 2 in YAML, no tabs. Match the file you edit.
-- One command per `RUN` line, chained with `&&`. In image layers use `pkg-add` and `pkg-del`, not `apk` or `apt-get`, so Debian and Alpine behave the same.
-- Comments say why, one short sentence per line. Keep the author header on every new file (copy it from `src/php/base-php.dockerfile`).
+- Formatting and comments follow [the conventions spec](openspec/specs/conventions/spec.md).
+- In image layers use `pkg-add` and `pkg-del`, not `apk` or `apt-get`, so Debian and Alpine behave the same.
+- Keep the author header on every new file (copy it from `src/php/base-php/base-php.dockerfile`).
 - One mechanism serves every PHP version: put differences in data (for example a patch folder), not in `if` branches.
 - No extra files or packages in the base image. Check the result in the build log, not with files shipped in the image.
 
@@ -64,7 +64,9 @@ Only data changes. Add a patch to `src/php-backports/php<major.minor>/` and a ro
 
 ## Documentation
 
-The READMEs in `src/` are published on Docker Hub. Line 3 of each file is the short description: `<emoji> (PHP) <caption>`, under 90 characters (no `(PHP)` for the base OS images). Each web application and web server README links back to [shinsenter/php](https://hub.docker.com/r/shinsenter/php).
+The READMEs in `src/` are published on Docker Hub. Line 3 of each file is the short description: `<emoji> (PHP) <caption>`, under 90 characters (no `(PHP)` for the base OS images). Each web application and web server README links back to [shinsenter/php](https://hub.docker.com/r/shinsenter/php). Add a new image to [llms.txt](llms.txt).
+
+A change in behavior (variable, endpoint, path) starts as an OpenSpec change, see [openspec/specs/conventions](openspec/specs/conventions/spec.md).
 
 Write docs short and plain, like a person. See also [accessibility](docs/accessibility.md).
 

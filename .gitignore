@@ -7,6 +7,8 @@
 **/*.working
 **/Dockerfile
 **/meta.dockerfile
+# Copies that tests/build-test.sh makes for docker-squash
+src/php/*.dockerfile
 src/php/php-backports/
 src/php/helper_cache/
 src/webapps/*/helper_cache/

@@ -6,35 +6,25 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-#
-# Scripts of the "Watch updates" workflow, so that they can be read and run outside of it
-#
-#   check-updates.sh [version...]    print the PHP versions that need a new build (separated by spaces)
-#   check-updates.sh start <versions>  start "Build all" for them, unless a build is running or just failed
-#   check-updates.sh cleanup [days]  delete the finished runs older than <days> days (default 7)
-#
-# check: for each version it asks build/config.sh (CHECK_ONLY=1)
-# whether the published image still matches the fingerprint of its current inputs.
-# Only manifests and registry APIs are read, nothing is built or pulled.
-# Progress is written to stderr, the result to stdout. In a workflow the result is also
-# added to GITHUB_OUTPUT as "versions=".
-#
-# Start and cleanup use the GitHub CLI (gh), with GH_TOKEN set
+# check-updates.sh [version...]      PHP versions that need a build (default check)
+# check-updates.sh start <versions> [security targets]
+#                                    start "Build all" (needs gh and GH_TOKEN)
+# check-updates.sh cve [work dir]    images with an installable OS CVE fix
+#                                    (needs gh, jq and Docker)
+# check-updates.sh cleanup [days]    delete finished runs (default 7)
 
 BASE_DIR="$(git rev-parse --show-toplevel)"
 source "$BASE_DIR/build/helpers.sh"
 source "$BASE_DIR/build/versions.sh"
 
-# Seconds to wait after a failed "Build all" before starting another one
 FAILED_BUILD_WAIT=10800
-# Days that cleanup keeps the finished runs when no number is given
 KEEP_DAYS_DEFAULT=7
 
 ################################################################################
 # check: PHP versions that need a new build
 ################################################################################
 
-# One probe: "<version> <os> <app> <result of config.sh>". Runs in xargs, so it is exported.
+# Runs in xargs, so it is exported
 probe() {
     local app="$1" os="$2" version="$3"
     local result
@@ -45,7 +35,6 @@ probe() {
 }
 export -f probe
 
-# Usage: check_updates [version...]   (default: all versions)
 check_updates() {
     local versions=("$@") version os app apps results stale ordered
 
@@ -58,7 +47,6 @@ check_updates() {
     jobs_file="$(mktemp)"
     trap 'rm -f "$jobs_file"' EXIT
 
-    # Images that do not depend on a PHP version (rebuilt together with the first version)
     {
         echo "base-s6 alpine -"
         echo "base-os debian -"
@@ -87,15 +75,12 @@ check_updates() {
 
     echo "$results" | awk '{ printf "%-8s %-8s %-16s %s\n", $1, $2, $3, $4 }' >&2
 
-    # Versions with at least one stale or unreadable image
     stale="$(echo "$results" | awk '$4 != "up-to-date" && $1 != "-" { print $1 }' | sort -u)"
 
-    # Version-less images are stale: build them with the newest maintained version
     if echo "$results" | awk '$4 != "up-to-date" && $1 == "-" { found=1 } END { exit !found }'; then
         stale="$(printf '%s\n%s\n' "$stale" "${versions[0]}" | sort -u)"
     fi
 
-    # Keep the order of the version list
     ordered=()
     for version in "${versions[@]}"; do
         if echo "$stale" | grep -qx -- "$version"; then
@@ -109,21 +94,23 @@ check_updates() {
 }
 
 ################################################################################
-# start: run "Build all"
 ################################################################################
 
-# Seconds since an ISO 8601 time like 2026-11-20T11:00:00Z (GNU date on the runners, BSD date on a Mac)
+# GNU date on the runners, BSD date on a Mac
 seconds_since() {
     local then
     then="$(date -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s)" || return 1
     echo $(( $(date +%s) - then ))
 }
 
-# Usage: start_build <versions, separated by spaces>
-start_build() {
-    local versions="$1" active last age
+security_keys() {
+    printf '%s\n' $1 | sed -n 's/.*=//p' | LC_ALL=C sort -u | xargs
+}
 
-    # Wait for the running build, it will pick up what changed so far
+start_build() {
+    local versions="$1" security="$2" active last age target version
+    local extra=()
+
     active="$(gh run list --workflow build-all.yml --limit 20 --json status \
         --jq '[.[] | select(.status == "in_progress" or .status == "queued" or .status == "waiting" or .status == "pending")] | length')"
     if [ "$active" != "0" ]; then
@@ -131,7 +118,6 @@ start_build() {
         return 0
     fi
 
-    # Do not retry a failing build in a loop
     last="$(gh run list --workflow build-all.yml --limit 1 --json conclusion,createdAt \
         --jq '.[0] | select(.conclusion == "failure") | .createdAt')"
     if [ -n "$last" ]; then
@@ -142,16 +128,259 @@ start_build() {
         fi
     fi
 
-    gh workflow run build-all.yml --ref main -f php_versions="$versions"
-    echo "Started Build all for: $versions"
+    for target in $security; do
+        version="${target%%=*}"
+        version="${version##*:}"
+        [ "$version" != "-" ] || continue
+        case " $versions " in
+            *" $version "*) ;;
+            *) versions="${versions:+$versions }$version" ;;
+        esac
+    done
+    if [ -n "$security" ]; then
+        # Empty would mean every version
+        versions="${versions:-${MAINTAINED_PHP_VERSIONS[0]}}"
+        # The run name keeps the keys only, GitHub cuts it at 512 characters
+        extra=(-f security="$security" -f security_keys="$(security_keys "$security")")
+    fi
+
+    gh workflow run build-all.yml --ref main -f php_versions="$versions" \
+        ${extra[@]+"${extra[@]}"}
+    echo "Started Build all for: $versions${security:+ (security $security)}"
 }
 
 ################################################################################
-# cleanup: delete old finished runs
+# cve: published images whose OS packages have an installable fix
 ################################################################################
 
-# Runs started by a release are kept.
-# Usage: cleanup_runs [days]   (0 deletes all finished runs)
+CVE_BLOCK_WAIT=604800
+
+cve_image() {
+    local app="$1" os="$2" version="$3" suffix="" name
+    [ "$os" != "alpine" ] || suffix="-alpine"
+
+    case "$app" in
+        base-os)         echo "ghcr.io/shinsenter/$os-s6:latest"; return ;;
+        cli)             echo "ghcr.io/shinsenter/php:$version-cli$suffix"; return ;;
+        with-apache)     name=phpfpm-apache ;;
+        with-nginx)      name=phpfpm-nginx ;;
+        with-f8p)        name=frankenphp ;;
+        with-roadrunner) name=roadrunner ;;
+    esac
+    echo "ghcr.io/shinsenter/$name:php$version$suffix"
+}
+
+cve_report_ok() {
+    jq -e '.Metadata.OS.Family' "$1" >/dev/null 2>&1
+}
+
+# "<family> <release>" of a Trivy report
+cve_release() {
+    jq -r '.Metadata.OS | "\(.Family) \(.Name)"' "$1" 2>/dev/null
+}
+
+# PkgName@FixedVersion of one Trivy report, nothing for an end of life distro
+cve_fixed() {
+    jq -r --arg levels "${CVE_REBUILD_SEVERITY:-HIGH,CRITICAL}" '
+        ($levels | split(",")) as $levels
+        | select(.Metadata.OS.EOSL != true)
+        | .Results[]? | select(.Class == "os-pkgs") | .Vulnerabilities[]?
+        | select(.Status == "fixed" and (.Severity | IN($levels[])))
+        | "\(.PkgName)@\(.FixedVersion)"' "$1" | LC_ALL=C sort -u
+}
+
+# The fixes of <name>.json that <name>.upgradable says can be installed now
+cve_installable() {
+    local fix
+    [ -f "$1.upgradable" ] || return 0
+    cve_fixed "$1.json" | while read -r fix; do
+        ! grep -qxF -- "${fix%@*}" "$1.upgradable" || echo "$fix"
+    done
+}
+
+# Keys of the security builds of the last 7 days that are running or passed,
+# from their run names
+recent_security_runs() {
+    local list created result title age keys=" "
+    list="$(gh run list --workflow build-all.yml --branch main --limit 100 \
+        --json displayTitle,createdAt,conclusion \
+        --jq '.[] | "\(.createdAt) \(.conclusion | if . == "" or . == null then "running" else . end) \(.displayTitle)"')" || return 1
+
+    while read -r created result title; do
+        # A failed or cancelled build is tried again at the next scan
+        case "$result" in success | running) ;; *) continue ;; esac
+        case "$title" in "Build all (security "*) ;; *) continue ;; esac
+        age="$(seconds_since "$created")" || continue
+        [ "$age" -lt "$CVE_BLOCK_WAIT" ] || continue
+        title="${title#Build all (security }"
+        keys="$keys${title%)} "
+    done <<<"$list"
+    echo "$keys"
+}
+
+# Images to force for one finding: fpm and zts follow cli, a server finding
+# covers every maintained version on the same distro release
+cve_expand() {
+    local dir="$1" app="$2" os="$3" version="$4" release other
+
+    case "$app" in
+        base-os)
+            echo "$app:$os:-"
+            ;;
+        cli)
+            echo "cli:$os:$version"
+            echo "fpm:$os:$version"
+            ! verlt "$version" "8.6" || echo "zts:$os:$version"
+            ;;
+        *)
+            release="$(cve_release "$dir/${app}_${os}_$version.json")"
+            for other in "${MAINTAINED_PHP_VERSIONS[@]}"; do
+                [ "$(cve_release "$dir/cli_${os}_$other.json")" = "$release" ] || continue
+                echo "$app:$os:$other"
+            done
+            ;;
+    esac
+}
+
+# Reads <app>_<os>_<version>.json and .upgradable, prints <target>=<key> lines
+cve_targets() {
+    local dir="$1" recent json app os version fixes key target
+
+    if ! recent="$(recent_security_runs)"; then
+        echo "Cannot list the earlier builds, no target" >&2
+        return 1
+    fi
+
+    for json in "$dir"/*.json; do
+        [ -e "$json" ] || continue
+        IFS=_ read -r app os version <<<"$(basename "$json" .json)"
+        if ! cve_report_ok "$json"; then
+            echo "Failed scan: $app:$os:$version" >&2
+            continue
+        fi
+
+        fixes="$(cve_installable "${json%.json}")"
+        # A server gets the fixes of its cli image through the parent digest
+        case "$app" in
+            with-*)
+                fixes="$(LC_ALL=C comm -23 <(printf '%s\n' "$fixes") \
+                    <(cve_installable "$dir/cli_${os}_$version"))"
+                ;;
+        esac
+        [ -n "$fixes" ] || continue
+
+        key="$(printf '%s\n' "$fixes" | shasum | cut -c1-8)"
+        for target in $(cve_expand "$dir" "$app" "$os" "$version"); do
+            case "$recent" in
+                *" $key "*) echo "Still present after a security build: $target=$key" >&2 ;;
+                *) echo "$target=$key" ;;
+            esac
+        done
+    done | LC_ALL=C sort -u
+}
+
+# Both run in xargs, so they are exported
+cve_scan_one() {
+    local app="$1" os="$2" version="$3" file="$CVE_DIR/$1_$2_$3"
+
+    docker run --rm -v "$CVE_DIR/cache/db:/root/.cache/trivy/db:ro" "$TRIVY_IMAGE" image \
+        --skip-db-update --platform "$CVE_PLATFORM" --quiet --scanners vuln --pkg-types os \
+        --severity "${CVE_REBUILD_SEVERITY:-HIGH,CRITICAL}" --ignore-unfixed \
+        --timeout 5m --format json "$(cve_image "$app" "$os" "$version")" \
+        >"$file.json" 2>"$file.err" || : >"$file.json"
+}
+
+# Package names that the package manager of the published image can upgrade now
+cve_check_one() {
+    local app="$1" os="$2" version="$3" file="$CVE_DIR/$1_$2_$3" script list
+
+    if [ "$os" = "alpine" ]; then
+        script="apk update -q >&2 && apk version -l '<'"
+    else
+        script="apt-get update -qq >&2 && apt list --upgradable"
+    fi
+    list="$(docker run --rm --platform "$CVE_PLATFORM" --user 0 --entrypoint sh \
+        "$(cve_image "$app" "$os" "$version")" -c "$script" 2>"$file.err")" || return 0
+
+    if [ "$os" = "alpine" ]; then
+        sed -nE 's/^([^ ]+)-[0-9][^ -]*-r[0-9]+ +<.*/\1/p' <<<"$list"
+    else
+        sed -n 's|^\([^/]*\)/.*upgradable from.*|\1|p' <<<"$list"
+    fi >"$file.upgradable"
+}
+
+cve_scan() {
+    local os version release seen app targets json jobs=()
+
+    export CVE_DIR="${1:-$(mktemp -d)}"
+    export TRIVY_IMAGE="${TRIVY_IMAGE:-ghcr.io/aquasecurity/trivy:latest}"
+    export CVE_PLATFORM=linux/amd64
+    case "$(uname -m)" in aarch64 | arm64) CVE_PLATFORM=linux/arm64 ;; esac
+    export -f cve_image cve_scan_one cve_check_one
+    mkdir -p "$CVE_DIR/cache"
+
+    docker run --rm -v "$CVE_DIR/cache:/root/.cache/trivy" "$TRIVY_IMAGE" \
+        image --download-db-only --quiet || { echo "Cannot download the Trivy database" >&2; return 1; }
+
+    for os in debian ubuntu alpine; do
+        jobs+=("base-os $os -")
+    done
+    # Below 7.1 the distro is end of life and there is no arm64 image
+    for version in "${ALL_PHP_VERSIONS[@]}"; do
+        has_alpine_php "$version" || continue
+        jobs+=("cli debian $version" "cli alpine $version")
+    done
+    printf '%s\n' "${jobs[@]}" | xargs -P 4 -L 1 bash -c 'cve_scan_one $0 $1 $2'
+
+    # The servers, on the newest PHP of each distro release
+    jobs=()
+    for os in debian alpine; do
+        seen=""
+        for version in "${MAINTAINED_PHP_VERSIONS[@]}"; do
+            release="$(cve_release "$CVE_DIR/cli_${os}_$version.json")"
+            [ -n "$release" ] || continue
+            case "$seen" in *"|$release|"*) continue ;; esac
+            seen="$seen|$release|"
+            for app in with-apache with-nginx with-f8p with-roadrunner; do
+                jobs+=("$app $os $version")
+            done
+        done
+    done
+    [ "${#jobs[@]}" -eq 0 ] ||
+        printf '%s\n' "${jobs[@]}" | xargs -P 4 -L 1 bash -c 'cve_scan_one $0 $1 $2'
+
+    jobs=()
+    for json in "$CVE_DIR"/*.json; do
+        [ -n "$(cve_fixed "$json" 2>/dev/null)" ] || continue
+        jobs+=("$(basename "$json" .json | tr _ ' ')")
+    done
+    [ "${#jobs[@]}" -eq 0 ] ||
+        printf '%s\n' "${jobs[@]}" | xargs -P 4 -L 1 bash -c 'cve_check_one $0 $1 $2'
+
+    targets="$(cve_targets "$CVE_DIR" 2>"$CVE_DIR/notes")" || { cat "$CVE_DIR/notes" >&2; return 1; }
+    targets="$(echo $targets)"
+
+    {
+        echo "## OS CVE scan"
+        echo "Scanned $(find "$CVE_DIR" -name '*.json' | wc -l | tr -d ' ') images, ${#jobs[@]} with a fixed CVE."
+        echo "Targets: ${targets:-none}"
+        sed 's/^/- /' "$CVE_DIR/notes"
+    } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" >&2
+
+    echo "$targets"
+    [ -z "$GITHUB_OUTPUT" ] || echo "security=$targets" >>"$GITHUB_OUTPUT"
+
+    for json in "$CVE_DIR"/*.json; do
+        ! cve_report_ok "$json" || return 0
+    done
+    echo "Every image scan failed" >&2
+    return 1
+}
+
+################################################################################
+################################################################################
+
+# Runs started by a release are kept, 0 days deletes all finished runs
 cleanup_runs() {
     local days="${1:-$KEEP_DAYS_DEFAULT}" id
 
@@ -168,12 +397,12 @@ cleanup_runs() {
 }
 
 ################################################################################
-# Run, unless the file is sourced (tests/run.sh sources it)
 ################################################################################
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     set -e
     case "$1" in
-        start)   shift; start_build "$*" ;;
+        start)   shift; start_build "$@" ;;
+        cve)     shift; cve_scan "$@" ;;
         cleanup) shift; cleanup_runs "$@" ;;
         *)       check_updates "$@" ;;
     esac
