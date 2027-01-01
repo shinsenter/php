@@ -99,9 +99,11 @@ if [ "$CHANGE_GROUP" -eq 1 ] || [ "$CHANGE_USER" -eq 1 ]; then
     while read -r _ _ _ _ mount_point _; do
         [ "$mount_point" != "/" ] && set -- "$@" -path "$mount_point" -o
     done </proc/self/mountinfo 2>/dev/null
+    # Only what is still old changes: the owner and the group apart
     find / -xdev \( "$@" -path /proc -o -path /sys -o -path /dev \) -prune -o \
-        \( -uid "$OLD_UID" -o -gid "$OLD_GID" \) \( -type f -o -type d -o -type l \) \
-        -exec chown -h "$FINAL_UID":"$FINAL_GID" {} \; 2>/dev/null
+        \( -type f -o -type d -o -type l \) \
+        \( -uid "$OLD_UID" ! -uid "$FINAL_UID" -exec chown -h "$FINAL_UID" {} + -o -true \) \
+        \( -gid "$OLD_GID" ! -gid "$FINAL_GID" -exec chgrp -h "$FINAL_GID" {} + \) 2>/dev/null
 fi
 
 env-default DEFAULT_GROUP "$NEW_GROUP"
