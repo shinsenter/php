@@ -18,10 +18,14 @@ has_scripts() {
     return 1
 }
 
+# --strict goes to autorun, which stops at the first failing script
+strict=""
+if [ "$1" = --strict ]; then strict="$1"; shift; fi
+
 for hook; do
     [ -z "$DEBUG$DEBUG_MODE" ] || debug-echo -d "Hook: $hook"
     : 2>/dev/null >"/tmp/hooks/$hook" || true
 
     has_scripts "/etc/hooks/$hook" "$APP_PATH/hooks/$hook" || continue
-    in-app autorun "/etc/hooks/$hook" "$APP_PATH/hooks/$hook"
+    in-app autorun $strict "/etc/hooks/$hook" "$APP_PATH/hooks/$hook"
 done

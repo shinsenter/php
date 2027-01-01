@@ -191,7 +191,7 @@ services:
 
 ### Customizing PHP-FPM
 
-The images start PHP-FPM with one generated file, `/usr/local/etc/php-fpm.d/zz-docker-shinsenter-php.conf`. They do not load `php-fpm.conf` or the other files in `/usr/local/etc/php-fpm.d/`, so a mounted `www.conf` has no effect. These sources apply, and the first one wins:
+The images start PHP-FPM with one generated file, `/usr/local/etc/php-fpm.d/zz-docker-shinsenter-php.conf`. They do not load `php-fpm.conf` or the other files in `/usr/local/etc/php-fpm.d/`, so a mounted `www.conf` has no effect, but a file there that PHP-FPM cannot read still stops the container. These sources apply, and the first one wins:
 
 1. `custom-*.conf` files in `/usr/local/etc/php-fpm.d/`.
 2. `PHP_*` variables you pass to the container.

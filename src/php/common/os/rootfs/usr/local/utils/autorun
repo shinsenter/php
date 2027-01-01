@@ -7,8 +7,10 @@
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
 # Runs scripts, and the files of folders in name order, each in a session of
-# its own. A failing script is reported and the next one runs.
+# its own. A failing script is reported and the next one runs, unless --strict
+# is given: then the first failure stops with its status.
 # The caller loads the env (in-app or with-env).
+if [ "$1" = --strict ]; then strict=1; shift; else strict=0; fi
 shopt -s dotglob nullglob
 
 # When the env was loaded: a file that is not older than this has changed
@@ -42,6 +44,7 @@ run_script() {
     [ "$status" -eq 0 ] && return 0
 
     echo "${0##*/}: $script exited with return code $status" >&2
+    if [ "$strict" = 1 ]; then exit "$status"; fi
     failed="$status"
 }
 

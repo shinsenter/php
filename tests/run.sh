@@ -704,6 +704,61 @@ test_defaults() {
     check_eq "autorun: a script changes the env file, the next one sees it" "NEW=1" "$(WRITE=1 autorun "$stub/r")"
     check_eq "autorun: a later passing script does not hide a failure" "5" "$(autorun "$stub/f" >/dev/null; echo $?)"
     check "autorun: as with run-parts, only the last path gives the status" autorun "$stub/f" "$stub/ok"
+    check_eq "autorun: --strict stops at the first failure" "f1" "$(autorun --strict "$stub/f" "$stub/ok" | paste -sd'|' -)"
+    autorun --strict "$stub/f" >/dev/null
+    check_eq "autorun: with its status" "4" "$?"
+    rm -rf "$stub"
+
+    # A wrong config stops the container: hook --strict config-test runs the checks
+    # in /etc/hooks/config-test and $APP_PATH/hooks/config-test, with stub commands
+    local hk ok cmd server checks
+    stub="$(mktemp -d)"
+    checks="$stub/etc/hooks/config-test"
+    mkdir -p "$checks" "$stub/app/hooks/config-test" "$stub/app/hooks/loose" "$stub/etc/hooks/loose" "$stub/tmp/hooks"
+    hk="$(sed "s#/etc/hooks#$stub/etc/hooks#g; s#/tmp/hooks#$stub/tmp/hooks#g" "$common/os/rootfs/usr/local/utils/hook")"
+    printf '#!/bin/sh\ncase " $BAD " in *" ${0##*/} "*) echo "${0##*/}: wrong"; exit 1 ;; esac\n[ "${0##*/}" != php ] || [ -z "$BADINI" ] || echo "PHP:  syntax error, unexpected END_OF_LINE in /x.ini on line 2"\nexit 0\n' >"$stub/tool"
+    for cmd in php php-fpm nginx apache2 frankenphp; do cp "$stub/tool" "$stub/$cmd"; done
+    cp "$common/os/rootfs/usr/local/utils/autorun" "$stub/autorun"
+    printf '#!/bin/sh\nexec "$@"\n' >"$stub/in-app"
+    printf '#!/bin/sh\nexec "$@"\n' >"$stub/setsid"
+    printf '#!/bin/sh\n' >"$stub/debug-echo"
+    printf '#!/bin/sh\nprintf "/gen/%%s" "$1"\n' >"$stub/php-envvars"
+    chmod +x "$stub"/*
+    config_test() { BAD="$1" BADINI="$2" APP_PATH="$stub/app" PATH="$stub:$PATH" bash -c "$hk" hook --strict config-test 2>&1; }
+    # autorun names the failing script after its error
+    config_error() { config_test "$@" | grep -v ' exited with return code '; }
+    check "config-test: an empty folder passes" config_test '' ''
+    for ok in "$common/os" "$nginx" "$apache" "$f8p"; do
+        for cmd in "$ok"/rootfs/etc/hooks/config-test/*; do
+            check "config-test: $(basename "$ok") ships the executable check $(basename "$cmd")" test -x "$cmd"
+            cp "$cmd" "$checks/"
+        done
+    done
+    check_not "config-test: RoadRunner has no config test to ship" test -e "$rr/rootfs/etc/hooks/config-test"
+    check_eq "config-test: PHP runs first, then PHP-FPM, then the servers" "10-php 20-php-fpm 30-apache 30-frankenphp 30-nginx" "$(cd "$checks" && echo *)"
+    check "config-test: a valid config passes" config_test '' ''
+    check_eq "config-test: a broken ini fails with the PHP error" "PHP:  syntax error, unexpected END_OF_LINE in /x.ini on line 2" "$(config_error '' 1)"
+    check_not "config-test: and fails" config_test '' 1
+    for cmd in php-fpm nginx apache2 frankenphp; do
+        check_eq "config-test: a failing $cmd check stops with its error" "$cmd: wrong" "$(config_error "$cmd" '')"
+    done
+    check_eq "config-test: it stops at the first failure, not only the last" "php-fpm: wrong" "$(config_error 'php-fpm nginx' '')"
+    printf '#!/bin/sh\necho mine >&2; exit 3\n' >"$stub/app/hooks/config-test/mine"
+    chmod +x "$stub/app/hooks/config-test/mine"
+    check_eq "config-test: a check of your own in \$APP_PATH/hooks runs too" "mine" "$(config_error '' '')"
+    config_test '' '' >/dev/null
+    check_eq "config-test: and its status comes back" "3" "$?"
+    chmod -x "$stub/app/hooks/config-test/mine" "$checks/30-nginx"
+    check "config-test: a file that is not executable is skipped" config_test nginx ''
+    # Other hooks keep ignoring a failure that is not the last script
+    cp "$stub/app/hooks/config-test/mine" "$stub/etc/hooks/loose/mine"
+    chmod +x "$stub/etc/hooks/loose/mine"
+    check "hook: without --strict a failing script does not fail the hook" \
+        env APP_PATH="$stub/app" PATH="$stub:$PATH" bash -c "$hk" hook loose
+    # The service loads only the generated files, with a renamed pool among them
+    printf '#!/bin/sh\necho "$*"; exit 1\n' >"$stub/php-fpm"
+    check_eq "config-test: PHP-FPM tests the files the service starts with" \
+        "-t --allow-to-run-as-root -c /gen/php_conf -y /gen/fpm_conf" "$(config_error '' '')"
     rm -rf "$stub"
 
     local health="$rr/rootfs/usr/local/bin/roadrunner-health"

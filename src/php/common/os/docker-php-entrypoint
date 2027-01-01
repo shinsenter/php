@@ -69,6 +69,10 @@ fi
 hook onboot
 
 ################################################################################
+# Servers start without a command of your own, or as php-fpm
+services=0
+if [ "$#" -eq 0 ] || [ "$1" = php-fpm ] || is-true "$KEEP_S6_SERVICES"; then services=1; fi
+
 if [ -x "/init" ]; then set -- /init "$@"; fi
 
 if [ "$#" -eq 0 ]; then set -- /bin/bash; fi
@@ -102,9 +106,15 @@ for target in $WAIT_FOR; do
 done
 
 hook post-boot ${s6_suffix:+post-boot$s6_suffix} \
-    application server \
-    migration \
-    onready
+    application server || true
+
+# A wrong config stops the container with its error
+if [ "$services" = 1 ] && ! hook --strict config-test; then
+    debug-echo -c "The config above is wrong, so the container stops." >&2
+    exit 1
+fi
+
+hook migration onready
 
 trap "hook onexit" SIGINT SIGTERM SIGQUIT EXIT
 

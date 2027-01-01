@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# PHP only warns about an ini file it cannot parse, and skips the file
+command -v php >/dev/null || exit 0
+errors="$(php -r '' 2>&1 | grep -E '^PHP: +syntax error')"
+if [ -n "$errors" ]; then printf '%s\n' "$errors" >&2; exit 1; fi

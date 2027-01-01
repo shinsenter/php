@@ -65,6 +65,8 @@ See [Health checks](https://code.shin.company/php#health-checks) for the `health
 | `DISABLE_AUTORUN_FIX_OWNER_GROUP` | Not set | When `1`, no command changes the owner of files in `APP_PATH` or `DOCUMENT_ROOT`: no ownership fix, no owner on created directories, and no UID/GID migration there. Files and directories the container creates there, such as a missing `DOCUMENT_ROOT` or `index.php`, belong to root, so set the owner of paths that `APP_USER` must write to yourself. |
 | `COMPOSER_OPTIMIZE_AUTOLOADER` | Not set | When `1`, run `composer dumpautoload --optimize --no-cache` at startup if `composer.lock` and the `vendor` directory exist |
 
+When the servers start, a config that PHP, PHP-FPM, Nginx, Apache or FrankenPHP cannot read stops the container with their error and exit code 1, instead of a server that restarts in a loop. This covers your own files and the values of `PHP_*` variables. RoadRunner has no config test. A command you pass to `docker run` runs without the test. To add a check of your own, put an executable script in `$APP_PATH/hooks/config-test/`: a non-zero exit stops the container the same way.
+
 ## Cron
 
 | Setting Name | Default Value | Description |
