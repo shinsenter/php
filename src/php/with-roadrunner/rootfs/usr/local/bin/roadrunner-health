@@ -61,5 +61,21 @@ esac
 head=""
 [ "$method" != HEAD ] || head=-I
 
+# In debug mode no worker stays ready and the status server answers 503,
+# so a running status server is all there is to check
+case "$target" in
+'/health?plugin=http'|'/ready?plugin=http')
+    if is-debug; then
+        if curl -s -o /dev/null -m 5 "http://$backend$target"; then
+            printf 'HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\n'
+            [ -n "$head" ] || printf 'ok\n'
+        else
+            printf 'HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'
+        fi
+        exit 0
+    fi
+    ;;
+esac
+
 curl -sig $head -m 5 -H 'Connection: close' "http://$backend$target" ||
     printf 'HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'

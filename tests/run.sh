@@ -662,12 +662,20 @@ test_defaults() {
     local health="$rr/rootfs/usr/local/bin/roadrunner-health"
     stub="$(mktemp -d)"
     printf '#!/bin/sh\nfor a; do u=$a; done\necho "$u"\n' >"$stub/curl"
-    chmod +x "$stub/curl"
+    printf '#!/bin/sh\nexit 1\n' >"$stub/is-debug"
+    chmod +x "$stub/curl" "$stub/is-debug"
     rr_ask() { printf 'GET %s HTTP/1.1\r\nHost: x\r\n\r\n' "$1" | HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS= PATH="$stub:$PATH" bash "$health"; }
     check_eq "roadrunner: /healthz" "http://127.0.0.1:2114/health?plugin=http" "$(rr_ask /healthz)"
     check_eq "roadrunner: /readyz" "http://127.0.0.1:2114/ready?plugin=http" "$(rr_ask /readyz)"
     check_eq "roadrunner: the old URL is passed as is" "http://127.0.0.1:2114/health?plugin=http" "$(rr_ask '/health?plugin=http')"
     check_eq "roadrunner: a target without a slash is refused" "" "$(rr_ask '@example.com/')"
+    printf '#!/bin/sh\nexit 0\n' >"$stub/is-debug"
+    chmod +x "$stub/is-debug"
+    rr_debug() { printf 'GET %s HTTP/1.1\r\n\r\n' "$1" | HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS= PATH="$stub:$PATH" bash "$health" | grep "^HTTP/" | tr -d '\r'; }
+    check_eq "roadrunner: DEBUG=1 is healthy while the status server answers" "HTTP/1.1 200 OK" "$(rr_debug /healthz)"
+    check_eq "roadrunner: DEBUG=1 is ready while the status server answers" "HTTP/1.1 200 OK" "$(rr_debug /readyz)"
+    printf '#!/bin/sh\nexit 7\n' >"$stub/curl"
+    check_eq "roadrunner: DEBUG=1 without a status server is not healthy" "HTTP/1.1 503 Service Unavailable" "$(rr_debug /healthz)"
     rr_get() { HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS="$2" bash "$health" "$1"; }
     check_eq "roadrunner: a custom status.address is the backend" "0.0.0.0:9999" "$(rr_get backend '-o status.address=0.0.0.0:9999')"
     check_eq "roadrunner: a custom status.address on another port is kept" "" "$(rr_get override '-o status.address=0.0.0.0:9999')"
