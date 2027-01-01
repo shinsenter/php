@@ -55,7 +55,10 @@ for path; do
     case "$path" in /*) ;; *) path="$PWD/$path" ;; esac
 
     if [ -d "$path" ]; then
-        for script in "$path"/*; do run_script "$script"; done
+        # Byte order in any case, so a name that starts with ~ runs last.
+        # The list is on fd 3, so the scripts keep the stdin of autorun
+        while IFS= read -r -u 3 script; do run_script "$script" 3<&-; done \
+            3< <(printf '%s\n' "$path"/* | LC_ALL=C sort -bf)
     else
         run_script "$path"
     fi
