@@ -18,39 +18,38 @@ What `build/` and `.github/workflows/` must keep true. How they do it is in the 
 
 ### Requirement: Fingerprint
 
-Each published image SHALL carry a fingerprint of everything that changes its content, and SHALL be rebuilt only when it changes. A build input that the fingerprint misses gives a stale image.
+A published image SHALL carry a fingerprint of everything that changes its content, and SHALL be rebuilt only when it changes (except a security rebuild). An input the fingerprint misses gives a stale image.
+An image that is not a server SHALL leave out each `common/*.dockerfile` it does not `INCLUDE`; one that includes none hashes them all.
+A version lookup answered by anything but HTTP 200 or 404 SHALL NOT be cached: it would change fingerprints and rebuild images.
 
 #### Scenario: Change one server
 - **WHEN** a file in `with-nginx/` changes
 - **THEN** only Nginx images and the apps built on them get a new fingerprint
 
+### Requirement: Security rebuild
+
+An image SHALL be rebuilt, with the same fingerprint, when its distro has fixed a HIGH or CRITICAL CVE and its package manager can install the fix now. Only the image with the finding is forced (`cli`, `fpm`, `zts` count as one); children follow their parent digest.
+A distro past end of life SHALL NOT be rebuilt for this. The same fixes start at most one build in 7 days. `CVE_REBUILD=off` turns it off. A failed scan SHALL NOT block the other builds.
+
+#### Scenario: Fix not installable yet
+- **WHEN** the scanner reports a fix that the package manager does not offer
+- **THEN** no build starts
+
 ### Requirement: Source builds and skips
 
 Nginx and Apache SHALL be built from source; `os` or an empty version is refused.
-A build SHALL be skipped, not failed, only when Docker Hub answers 404 for the image it starts from. An outage or a rate limit SHALL NOT skip a build (#469).
+A build SHALL be skipped, not failed, only when Docker Hub answers 404 for its starting image. An outage or rate limit SHALL NOT skip a build (#469).
 `LATEST_PHP` SHALL name the newest PHP whose images build complete.
-
-#### Scenario: Missing official variant
-- **WHEN** Docker Hub answers 404 for a new PHP variant
-- **THEN** that build is skipped and the other servers and apps still build
 
 ### Requirement: Few resources
 
-Workflows SHALL look up and download each input once per run, run no job without work, and set `timeout-minutes` on every job.
-After a workflow change `tests/tools/workflow-check.sh` MUST exit 0.
+A run SHALL look up and download each input once, run no job without work, and set `timeout-minutes` on every job. After a workflow change `tests/tools/workflow-check.sh` MUST exit 0.
+A failed digest lookup SHALL fail the job: read as "not ready", the tags would never be published.
 
-#### Scenario: Image already up to date
-- **WHEN** the published fingerprint matches
-- **THEN** the image is not built
+### Requirement: Partial builds and dry runs
 
-### Requirement: Partial builds
-
-The `apps` input of Build all SHALL take the names that `tests/build-test.sh` takes (`base-os`, `base-s6`, `cli`, `fpm`, `zts`, `with-*`, `utl-*`, `app-*`) and refuse an unknown name. Only the named images SHALL be built; a parent that is not named comes from the registry.
-An empty `apps` SHALL build everything, so the default run and Watch updates behave as before.
-
-### Requirement: Dry runs
-
-The `dry_run` input of Build all SHALL build the selected images, up to date or not, and write nothing to a registry or to Docker Hub. Only a dry run takes `tag_prefix`; parent images with that prefix must already be published.
+`apps` of Build all SHALL take the names `tests/build-test.sh` takes, refuse an unknown one, and build only those (parents come from the registry). Empty builds everything.
+`dry_run` SHALL build the selected images and write nothing to a registry or Docker Hub. Only a dry run takes `tag_prefix`.
 
 #### Scenario: Test one app
 - **WHEN** `apps` is `app-laravel`
@@ -58,16 +57,12 @@ The `dry_run` input of Build all SHALL build the selected images, up to date or 
 
 ### Requirement: Newest versions
 
-Actions and upstream images SHALL follow a tag that moves to new releases, not a digest. Where an action has no major tag (`sigstore/cosign-installer`), use the exact latest tag; Dependabot raises it, also inside `.github/actions/*`.
-
-#### Scenario: Scanner asks for a pinned digest
-- **WHEN** a scan suggests pinning an image to a digest
-- **THEN** it is declined, so that rebuilds keep picking up upstream fixes
+Actions and upstream images SHALL follow a moving tag, not a digest, so rebuilds pick up upstream fixes; decline a scanner's request to pin. Where an action has no major tag (`sigstore/cosign-installer`), use the exact latest tag and let Dependabot raise it.
 
 ### Requirement: Security scope
 
-A release SHALL be judged on what the published images contain: OS, PHP, servers and bundled tools. Webapp images ship no framework source. An app is installed when the container starts, and its advisories are for the user to manage.
+A release SHALL be judged on what the images contain: OS, PHP, servers, bundled tools. App source is installed at container start, and its advisories are the user's.
 
 #### Scenario: Composer refuses the newest app dependencies
-- **WHEN** `composer update` is refused by security advisories at first start
-- **THEN** the upstream `composer.lock` is installed, and one log line tells the user to run `composer audit`
+- **WHEN** security advisories refuse `composer update` at first start
+- **THEN** the upstream `composer.lock` is installed and one log line says to run `composer audit`

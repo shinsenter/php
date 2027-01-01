@@ -41,6 +41,9 @@ Change flow (`openspec/changes/<id>/`): spec `conventions`. Edit code directly i
 | Area | Read |
 |---|---|
 | Health endpoints, proxy trust, keep-alive, stop signals, load balancer labels | spec `scaling` |
+| `PHP_*` settings, `php-envvars`, boot hooks that run PHP or Composer | spec `settings` |
+| Non-root, permissions, image labels, downloaded archives | spec `images` |
+| `WAIT_FOR`, `WORKER_COMMAND`, web app hooks | spec `helpers` |
 | Cron jobs, `CRONTAB_*`, `sendmail` | spec `cron` |
 | `src/php-backports/php<X.Y>/` | spec `backports` |
 | Fingerprint, `build/`, source builds, workflows | spec `build-fingerprint` |
