@@ -87,6 +87,11 @@ test_lint() {
         esac
     done < <(git ls-files -z)
 
+    # PHP 5.6 parses these heredocs too. A heuristic, the build runs php -l
+    local newer='\?\?|\?->|<=>|(^|[^_[:alnum:]>$])(fn|match)[[:space:]]*\(|\)[[:space:]]*:[[:space:]]*\??[a-z]+[[:space:]]*\{'
+    check_eq "PHP heredocs keep to PHP 5.6 syntax" "" \
+        "$(grep -nE "$newer" src/php/common/php/shell-php/* || true)"
+
     # Scripts are bash. These run with sh: before bash is installed on Alpine
     # (pkg-add and what it calls), as `sh <file>` from a Dockerfile,
     # or in the dockerfile-x build stage
@@ -290,6 +295,74 @@ EOF
     finish download
 }
 
+# Needs PHP: each value goes through ini_val and back through the ini parser
+ini_quoting() {
+    if ! command -v php >/dev/null 2>&1; then
+        echo "skip: ini values survive the parser (no php)"
+        return
+    fi
+    local code
+    code="$(sed -n '/private function ini_val/,/^    }/{s/private //;p;}' "$BASE_DIR/src/php/common/php/shell-php/php-envvars")"
+    check_eq "ini values survive the parser" "" "$(INI_HOME=/h php -n -r "$code"'
+        $same = array("a&b", "a^b", "x (y)", "1;/tmp", "a|b!~", "a=b", "a\$b", "$", "a\"b", "a\x27b",
+            "a\x27b\"c (d)", "a\\b", "x\\", "a\x27b\\", "[a] {b} ?", "#f", "a\nb (c)", "plain", "");
+        $cases = array_combine($same, $same);
+        $cases["\${INI_HOME}/x (y)"] = "/h/x (y)";
+        $cases["\"quoted (v;1)\""] = "quoted (v;1)";
+        $cases["\x27single ;v\x27"] = "single ;v";
+        foreach (array("Turn on the light", "x null", "no x", "a \${ b", "\${") as $v) {
+            $cases[$v] = $v;
+        }
+        foreach ($cases as $in => $want) {
+            $ini = parse_ini_string("k = " . ini_val($in) . "\nz = end");
+            if (!$ini || $ini["k"] !== (string) $want || $ini["z"] !== "end") {
+                echo json_encode($in), " ";
+            }
+        }' 2>&1)"
+}
+
+# A broken expression written as is would drop the whole ini
+ini_expression() {
+    if ! command -v php >/dev/null 2>&1; then
+        echo "skip: only whole expressions are written as is (no php)"
+        return
+    fi
+    local regex
+    regex="$(sed -n "s/.*preg_match('\(.*(?<e>.*\/D\)', .*/\1/p" "$BASE_DIR/src/php/common/php/shell-php/php-envvars")"
+    check_eq "only whole expressions are written as is" "" "$(RE="$regex" php -n -r '
+        $re = getenv("RE");
+        $good = array("E_ALL", "E_ALL & ~E_STRICT & ~E_DEPRECATED", "-1", "!E_ALL", "(E_ALL ^ E_NOTICE) | 4", "E_ERROR|~(E_ALL&8)");
+        $bad = array("E_ALL & (", "E_ALL &", "()", "!!", "~", "(", ")", "E_ALL )", "E_ALL && 1", "ON OFF", "E_ALL NONE", "8", " ", "- -", "E_ALL\n");
+        foreach ($good as $v) {
+            if (!preg_match($re, $v) || !parse_ini_string("k = $v")) echo json_encode($v), " ";
+        }
+        foreach ($bad as $v) {
+            if (preg_match($re, $v) !== 0) echo json_encode($v), " ";
+        }' 2>&1)"
+}
+
+# The build guard must not pass on a script it could not extract
+build_guard() {
+    if ! command -v php >/dev/null 2>&1; then
+        echo "skip: build guard (no php)"
+        return
+    fi
+    local tmp guard script
+    tmp="$(mktemp -d)"
+    script="$BASE_DIR/src/php/common/php/shell-php/php-envvars"
+    guard="$(sed -n '/^# Fails the build when this PHP/,/^fi$/p' "$BASE_DIR/src/php/common/php/php-extensions.dockerfile")"
+    printf '#!/bin/sh\nexit 0\n' >"$tmp/has-cmd"
+    chmod +x "$tmp/has-cmd"
+    run_guard() { PATH="$tmp:$PATH" sh -ec "${guard//\/usr\/local\/utils\/php-envvars/$1}" >/dev/null 2>&1; }
+
+    check "build guard passes the script" run_guard "$script"
+    sed 's/DockerPHP/Renamed/g' "$script" >"$tmp/renamed"
+    check_not "build guard fails on a renamed marker" run_guard "$tmp/renamed"
+    printf "exec php <<'DockerPHP'\nDockerPHP\n" >"$tmp/empty"
+    check_not "build guard fails on an empty script" run_guard "$tmp/empty"
+    rm -r "$tmp"
+}
+
 # Needs PHP, which the host may not have
 envfile_multiline() {
     if ! command -v php >/dev/null 2>&1; then
@@ -315,7 +388,7 @@ export PHP_USER_AGENT=touch $tmp/pwned
 export PHP_ERROR_APPEND_STRING=\"b\""
     prepend='q " b \ end'
     for pass in 1 2 3; do
-        env -u PHP_INI_DIR PATH="$tmp:$PATH" ENV_FILE="$tmp/.env" PHP_USER_AGENT="$agent" \
+        env -u PHP_INI_DIR PATH="$tmp:$PATH" ENV="$tmp/.env" ENV_FILE="$tmp/.env" PHP_USER_AGENT="$agent" \
             PHP_FROM="$from" PHP_ERROR_PREPEND_STRING="$prepend" \
             bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" reset_envvars >/dev/null
         cp "$tmp/.env" "$tmp/env.$pass"
@@ -399,6 +472,8 @@ test_defaults() {
 
     local nginx=src/php/with-nginx apache=src/php/with-apache f8p=src/php/with-f8p rr=src/php/with-roadrunner
     local common=src/php/common hook
+    # an idle FastCGI connection holds an FPM child
+    check_not "nginx: FastCGI connections are closed" grep -rqE 'fastcgi_keep_conn +on' "$nginx/rootfs/etc/nginx"
     check_not "nginx: no proxy is trusted by default" grep -qE '^[[:space:]]*set_real_ip_from' "$nginx/rootfs/etc/nginx/nginx.conf"
     # Without any entry Apache trusts every client (#456), so only a reserved address is listed
     check_eq "apache: no proxy is trusted by default" "RemoteIPTrustedProxy 192.0.2.1" \
@@ -491,6 +566,9 @@ test_defaults() {
     rm -rf "$stub"
 
     envfile_multiline
+    ini_quoting
+    ini_expression
+    build_guard
     finish
 }
 
@@ -714,6 +792,7 @@ read -r status body <"$ANSWERS"
 sed -i.bak 1d "$ANSWERS"
 echo "$body" >"$out"
 printf '%s' "$status"
+[ "$status" != 000 ] || exit 7
 EOF
     chmod +x "$stub/curl"
     fetch() { PATH="$stub:$PATH" ANSWERS="$tmp/answers" fetch_with_cache "$1" 2>/dev/null; }
@@ -727,6 +806,11 @@ EOF
     check "fetch_with_cache: a 404 is an answer" fetch "$url/404"
     check "dockerhub_tag_missing reads the cached 404" \
         grep -q "httperror 404" <<< "$(fetch "$url/404")"
+    printf '500 oops\n000\n' >"$tmp/answers"
+    check_not "fetch_with_cache: a 500 fails" fetch "$url/500"
+    check_not "fetch_with_cache: a curl failure fails" fetch "$url/000"
+    check_eq "fetch_with_cache: neither is cached" "" \
+        "$(grep -lxE 'oops' /tmp/helper_cache/*.cache 2>/dev/null)"
     unset -f fetch
 
     local server
