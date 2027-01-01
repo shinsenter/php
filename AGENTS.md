@@ -19,6 +19,7 @@ Environment variables change PHP and FPM settings, so a change needs no rebuild.
 - Default is no comment: code says what it does, and long comments go stale. Write a short one only for what the code cannot show (a trap, a limit, a non-obvious why), and a section label only where a long file needs it. No history and no issue number (`KNOWN_ISSUES.md` keeps those). Rules: spec `conventions`.
 - Wrap comments at about 80 columns, at sense breaks (after punctuation where possible), never inside a word or a command.
 - In Markdown, full sentences end with a period. Headings, labels, fragments, the slogan and README line 3 do not. A table cell ends with a period only when it holds more than one sentence.
+- No extra spaces to align Markdown tables or text: write `| a | b |` and `|---|---|`.
 - Write docs and comments as a person would: plain and direct, no filler, hype or notes left over from an agent.
 - Verify through the build log. Do not ship check files in the image.
 

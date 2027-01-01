@@ -53,16 +53,16 @@ Hooks let you customize runtime behavior. Put an executable file named after the
 
 Supported hooks:
 
-| Hook name   | When it runs                                           | Example use                |
-|-------------|--------------------------------------------------------|----------------------------|
-| `onboot`    | At container start or restart                          | Send startup notification  |
-| `first-run` | Only the first time the container starts               | Initialize database        |
-| `rebooted`  | Every container restart                                | Check crash logs           |
-| `migration` | Run database migrations                                | Apply DB migrations        |
-| `onready`   | After `migration`, when the app is almost ready        | Warm up caches             |
-| `onlive`    | After the web server starts and `healthcheck` passes   | Trigger a webhook          |
-| `onexit`    | When the container stops                               | Flush or notify            |
-| `post-create-project` | After a new project is created               | Run the app installer      |
+| Hook name | When it runs | Example use |
+|---|---|---|
+| `onboot` | At container start or restart | Send startup notification |
+| `first-run` | Only the first time the container starts | Initialize database |
+| `rebooted` | Every container restart | Check crash logs |
+| `migration` | Run database migrations | Apply DB migrations |
+| `onready` | After `migration`, when the app is almost ready | Warm up caches |
+| `onlive` | After the web server starts and `healthcheck` passes | Trigger a webhook |
+| `onexit` | When the container stops | Flush or notify |
+| `post-create-project` | After a new project is created | Run the app installer |
 
 Example: To install PHP modules on first run, add `hooks/first-run` or `hooks/first-run/install-modules`.
 

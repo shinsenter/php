@@ -181,12 +181,12 @@ services:
 
 ##### Explanation
 
-| Environment Variable          | What it does                                      | Equivalent php.ini / fpm setting |
-|-------------------------------|---------------------------------------------------|----------------------------------|
-| PHP_DISPLAY_ERRORS=1          | Show errors during development                    | `display_errors = 1`             |
-| PHP_POST_MAX_SIZE=100M        | Set max POST size (default 8M)                    | `post_max_size = 100M`           |
-| PHP_UPLOAD_MAX_FILESIZE=100M  | Set max upload file size (default 2M)             | `upload_max_filesize = 100M`     |
-| PHP_SESSION_COOKIE_HTTPONLY=1 | Enable HttpOnly on session cookies                | `session.cookie_httponly = 1`    |
+| Environment Variable | What it does | Equivalent php.ini / fpm setting |
+|---|---|---|
+| PHP_DISPLAY_ERRORS=1 | Show errors during development | `display_errors = 1` |
+| PHP_POST_MAX_SIZE=100M | Set max POST size (default 8M) | `post_max_size = 100M` |
+| PHP_UPLOAD_MAX_FILESIZE=100M | Set max upload file size (default 2M) | `upload_max_filesize = 100M` |
+| PHP_SESSION_COOKIE_HTTPONLY=1 | Enable HttpOnly on session cookies | `session.cookie_httponly = 1` |
 
 
 ### Customizing PHP-FPM
@@ -241,12 +241,12 @@ This example sets the document root to `/app/public`.
 
 Override the default user and group with environment variables:
 
-| Environment Variable | Description                     | Default        |
-|----------------------|---------------------------------|----------------|
-| `APP_USER`           | Username inside the container   | `www-data`     |
-| `APP_GROUP`          | Group name inside the container | `www-data`     |
-| `APP_UID`            | Numeric UID for the user        | UID in container |
-| `APP_GID`            | Numeric GID for the group       | GID in container |
+| Environment Variable | Description | Default |
+|---|---|---|
+| `APP_USER` | Username inside the container | `www-data` |
+| `APP_GROUP` | Group name inside the container | `www-data` |
+| `APP_UID` | Numeric UID for the user | UID in container |
+| `APP_GID` | Numeric GID for the group | GID in container |
 
 Example (run as user `myapp` with UID 5000):
 
@@ -470,16 +470,16 @@ We use `msmtp` as a lightweight sendmail replacement, so libraries like [PHPMail
 
 To use PHP's `mail()` function, configure SMTP via these environment variables:
 
-| Environment Variable | Description                             | Example Value        |
-|----------------------|-----------------------------------------|----------------------|
-| `SMTP_HOST`          | SMTP server hostname or IP              | `smtp.gmail.com`     |
-| `SMTP_PORT`          | SMTP port                               | `587`                |
-| `SMTP_LOG`           | Path to SMTP log file                   | `/path/to/email.log` |
-| `SMTP_FROM`          | Sender email address                    | `admin@example.com`  |
-| `SMTP_USER`          | SMTP username                           | Your smtp username  |
-| `SMTP_PASSWORD`      | SMTP password                           | Your smtp password  |
-| `SMTP_AUTH`          | Enable SMTP authentication (`on`/`off`) | `on`                 |
-| `SMTP_TLS`           | Use TLS for the connection (`on`/`off`). Not set by default, so msmtp decides | (empty)              |
+| Environment Variable | Description | Example Value |
+|---|---|---|
+| `SMTP_HOST` | SMTP server hostname or IP | `smtp.gmail.com` |
+| `SMTP_PORT` | SMTP port | `587` |
+| `SMTP_LOG` | Path to SMTP log file | `/path/to/email.log` |
+| `SMTP_FROM` | Sender email address | `admin@example.com` |
+| `SMTP_USER` | SMTP username | Your smtp username |
+| `SMTP_PASSWORD` | SMTP password | Your smtp password |
+| `SMTP_AUTH` | Enable SMTP authentication (`on`/`off`) | `on` |
+| `SMTP_TLS` | Use TLS for the connection (`on`/`off`). Not set by default, so msmtp decides | (empty) |
 
 > [!TIP]
 > If you don't have an SMTP server, try using a local SMTP container like [Mailpit](https://hub.docker.com/r/axllent/mailpit). With Mailpit, set `SMTP_HOST=mailpit` and `SMTP_PORT=1025` in your container.
