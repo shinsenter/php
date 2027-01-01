@@ -98,7 +98,10 @@ name="$1"; shift
 set -- "$(echo "$@" | sed -e 's/\([\\"]\)/\\\1/g')"
 
 newline="export $name=\"\${$name:=\"$@\"}\""
-if grep -qF -- "export $name=" "$conf_path"; then
+# An unchanged line leaves the file as it is, it is set again at each boot
+if grep -qxF -- "$newline" "$conf_path"; then
+    exit 0
+elif grep -qF -- "export $name=" "$conf_path"; then
     sed -i "/export $name=/c\\$newline" "$conf_path"
 else
     echo "$newline" >>"$conf_path"
