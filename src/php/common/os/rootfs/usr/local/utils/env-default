@@ -15,7 +15,7 @@ if [ ! -f "$conf_path" ]; then
 if [ ! -x "/usr/local/utils/env-path" ]; then return 1; fi
 [ "$TERM" = "dumb" ] && TERM=xterm
 PATH="$(/usr/local/utils/env-path)"
-APP_PATH="$(app-path)"
+APP_PATH="${WEBHOME:-${APP_PATH:-/var/www/html}}"
 APP_ROOT="$(app-root)"
 if command -v composer &>/dev/null; then
     if [ -z "$CACHED_COMPOSER_BIN_DIR" ]; then
