@@ -7,7 +7,7 @@ All notable changes to this project are documented in this file.
 - **Breaking:** `latest` moves to PHP 8.6, which turns `session.use_strict_mode` on. Some apps stay on 8.5 or 8.4.
 - **Breaking:** Apache ignores `X-Forwarded-*` headers until `TRUSTED_PROXIES` is set (#456). RoadRunner serves static files from `DOCUMENT_ROOT` only, never `.env`.
 - **Breaking:** `su-exec` is no longer setuid, `systemd` is gone from the trixie and Ubuntu 26.04 images, `shinsenter/dockerfile-x` has no shell or `git`, and InvoiceShelf needs PHP 8.4.
-- Run any image as non-root with `--user <uid>:0`, on any port with `SERVER_HTTP_PORT` and `SERVER_HTTPS_PORT`.
+- Run any image as non-root with `--user <uid>:0`, without notices about an ignored `user` (#497), on any port with `SERVER_HTTP_PORT` and `SERVER_HTTPS_PORT`.
 - Add `WAIT_FOR`, `WORKER_COMMAND`, the `healthcheck` and `app-info` commands, and the `shinsenter/rector` image.
 - Security: on Alpine, a line break in a setting could run as a shell command after `reset_envvars`. `download` and the build helpers check TLS certificates.
 - Security: images are rebuilt when the distribution fixes a HIGH or CRITICAL CVE, and CVE-2026-109618 and CVE-2026-109619 are fixed on PHP 7.0 to 7.2.
