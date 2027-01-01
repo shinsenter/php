@@ -3,13 +3,15 @@
 All notable changes to this project are documented in this file.
 
 
-## [7.1.0] - 2027-01-03
-- Containers with `ALLOW_RUNTIME_PHP_ENVVARS=1` start about a second faster.
-- Fix values with a quote or a backslash being lost or altered when the PHP settings are rewritten, and a multi-line value being able to run as a shell command.
-- A rate limit or server error from a version lookup is no longer cached, so it cannot cause needless image rebuilds.
-
-
 ## [7.0.0] - 2027-01-01
+- Security: on Alpine images, after `reset_envvars`, the text after a line break in a setting such as `PHP_USER_DIR` ran as a shell command. It is now kept as part of the value.
+- Containers with `ALLOW_RUNTIME_PHP_ENVVARS=1` start about a second faster.
+- Fix Nginx images leaving requests to wait for seconds: idle FastCGI connections held every PHP-FPM child.
+- Fix Composer failing at first boot with `Failed to set memory limit to 0 bytes` when `ALLOW_RUNTIME_PHP_ENVVARS=1`, which left a new project without `vendor/`.
+- Fix `ALLOW_RUNTIME_PHP_ENVVARS=1` setting `error_reporting` to 0, which hid every PHP error, when `PHP_ERROR_REPORTING` uses `E_*` constants as the default does. Such an expression is now fixed at container start; a number can still be changed at runtime. (#495)
+- Fix values with a quote or a backslash being lost or altered when the PHP settings are rewritten.
+- Fix settings with `ALLOW_RUNTIME_PHP_ENVVARS=0`: a value with a character such as `(`, `&`, `;` or `^` is now quoted, so PHP no longer drops the whole generated file or cuts the value. `session.save_path` keeps its `;` part, and the default FPM `access.format` keeps its quotes and spaces, which changes the access log line. Fix `session.cookie_samesite=None` being lost. (#495)
+- A rate limit or server error from a version lookup is no longer cached, so it cannot cause needless image rebuilds.
 - `mail()` without a `From` header and without `SMTP_FROM` sends as `user@hostname` instead of failing.
 - `APP_GROUP` also applies to cron when it names an existing group, such as `daemon`.
 - The default RoadRunner `.rr.yaml` sets `APP_RUNNING_IN_CONSOLE=false` for web workers, so Laravel does not treat a request as a console run.

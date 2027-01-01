@@ -38,6 +38,20 @@ A new project answers `Vite manifest not found`.
 - Cause: the Coolify source has no built front-end assets, and the image has no Node.js.
 - Fix: none yet. Build the assets (`npm run build`) outside the container and mount `public/build`.
 
+### The RoadRunner PHP 8.0 sample app answers 500
+
+`roadrunner:php8.0` and `php8.0-alpine` with the built-in sample: `vendor/` stays empty and workers fail with `WorkerAllocate: EOF`.
+
+- Cause: every `spiral/roadrunner-http` release for PHP 8.0 has advisory GHSA-hfxg-98wf-3h5c, and Composer refuses it.
+- Fix: none, PHP 8.0 is end of life. Set `COMPOSER_NO_BLOCKING=1`, mount your own project, or use PHP 8.1 or newer.
+
+### RoadRunner is never healthy with `DEBUG=1`
+
+`/health?plugin=http` answers 503 while the app answers 200.
+
+- Cause: `DEBUG=1` sets `http.pool.debug`, which keeps no worker ready.
+- Fix: not fixed. Leave `DEBUG` off behind a load balancer.
+
 ### Old Laravel does not install as a new project
 
 `INITIAL_PROJECT=laravel/laravel:^7` (also `^5.6`) stops on Composer security advisories.
@@ -62,6 +76,13 @@ Both build for `linux/amd64` and `linux/arm64` only (`platform=` in `APP_RULES` 
 - Fix: not fixed. Remove the `platform=` rule when `swoole` and `imap` install on arm/v7.
 
 ## 7.0.0
+
+### [#495](https://github.com/shinsenter/php/issues/495) PHP settings are lost, or `error_reporting` is 0
+
+A value with `(`, `&` or `^` is cut and later settings are ignored. With `ALLOW_RUNTIME_PHP_ENVVARS=1`, `error_reporting` is 0.
+
+- Cause: the values were written to the ini file without quotes, and PHP does not evaluate `E_*` constants that come from `${...}`.
+- Fix: `php-envvars` quotes the values and writes `E_*` expressions into the ini file.
 
 ### [#481](https://github.com/shinsenter/php/issues/481) `fpm-apache` stops: "Couldn't start ErrorLog process '/usr/bin/rotatelogs'"
 

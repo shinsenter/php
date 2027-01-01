@@ -26,9 +26,28 @@ Due 2027-01-02 12:00 JST. Run `tests/run.sh` after each step, and `bash -n` on e
 
 ## 3. PHP env file
 
-- [x] `php-envvars`: `export_envvars` writes the file once.
-- [x] Local Docker, no build: mount the old and the new script in turn into `shinsenter/phpfpm-nginx:local-php8.4` (Debian) and `shinsenter/php:local-8.4-fpm-alpine`, with `ALLOW_RUNTIME_PHP_ENVVARS=1` and extra variables holding `'`, `"`, `\`, `$HOME` and a space. Compare the two env files: they match, except that the new one also has the `'` value. Time both runs.
-- [x] Start a container with the new script mounted and `ALLOW_RUNTIME_PHP_ENVVARS=1`: `/healthz` answers, and `php -r 'echo getenv("PHP_MEMORY_LIMIT");'` prints the value set.
+`php-envvars` stays in (coordinator decision, see `design.md`).
+
+- [x] PHP 5.6 syntax, `getenv('ENV')` instead of `shell_exec`.
+- [x] Build guard (`php -l` in `php-extensions.dockerfile`) and lint check in `tests/run.sh`.
+- [x] `error_reporting` with `E_*` constants works with `ALLOW_RUNTIME_PHP_ENVVARS=1`.
+
+## Self-check (show the output of each)
+
+Item 1:
+- [ ] `bash _OUTPUTS/kiss/trim-overhead/golden.sh | diff - _OUTPUTS/kiss/trim-overhead/golden-83ffece6.txt` prints nothing.
+- [ ] `tests/run.sh fingerprint` passes. Times: `time tests/run.sh fingerprint` before (43 s) and after.
+- [ ] `bash -n build/helpers.sh`, and grep shows no `mapfile`, `declare -A` or `${x,,}` in the diff.
+
+Item 2:
+- [ ] `tests/run.sh helpers` passes with stub answers 200, 404, 429, 500 and curl exit 7 (status `000`). Only 200 and 404 are in `/tmp/helper_cache`.
+- [ ] One real lookup on the Mac: `source build/helpers.sh; get_github_latest_release curl/curl` prints a tag.
+
+Item 3:
+- [ ] `php -l` of the extracted heredoc on 5.6 (`--platform linux/amd64`) and 8.6 prints "No syntax errors".
+- [ ] Matrix: `_OUTPUTS/kiss/envmatrix/one.sh <tag> old|new 0|1` for every tag in `tags.txt` (PHP 5.6 to 8.6; `fpm`, `zts`, `fpm-alpine`, `zts-alpine`), plus one Debian and one Alpine tag run with `--user 1000:0`. Mount `probe2.sh` so each probe also prints `php_envvars_rc`, the env file and the generated `.ini` and `.conf`.
+- [ ] `_OUTPUTS/kiss/envmatrix/compare.sh` exits 0: old and new probes match for every tag, before and after a restart, apart from the `'` value.
+- [ ] `grep -il 'parse error\|fatal error\|syntax error' _OUTPUTS/kiss/envmatrix/out/*.log` prints nothing. The state `up` alone does not count.
 
 ## 4. Release
 
