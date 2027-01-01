@@ -4,17 +4,18 @@ All notable changes to this project are documented in this file.
 
 
 ## [7.0.0] - 2027-01-01
-- **Breaking:** `latest` moves to PHP 8.6, which turns `session.use_strict_mode` on. Some apps stay on 8.5 or 8.4.
-- **Breaking:** Apache ignores `X-Forwarded-*` headers until `TRUSTED_PROXIES` is set (#456). RoadRunner serves static files from `DOCUMENT_ROOT` only, never `.env`.
-- **Breaking:** `su-exec` is no longer setuid, `systemd` is gone from the trixie and Ubuntu 26.04 images, `shinsenter/dockerfile-x` has no shell or `git`, and InvoiceShelf needs PHP 8.4.
-- Run any image as non-root with `--user <uid>:0`, without notices about an ignored `user` (#497), on any port with `SERVER_HTTP_PORT` and `SERVER_HTTPS_PORT`.
+- **Breaking:** `latest` is PHP 8.6, which rejects unknown session IDs. Some apps stay on 8.5 or 8.4.
+- **Breaking:** Apache trusts `X-Forwarded-*` only from `TRUSTED_PROXIES` (#456), and RoadRunner serves static files from `DOCUMENT_ROOT` only.
+- **Breaking:** `su-exec` is no longer setuid, the trixie and Ubuntu 26.04 images have no `systemd`, and InvoiceShelf needs PHP 8.4. The full list is in [Upgrading from 6.x](docs/migrating.md#upgrading-from-6x).
+- Run any image as non-root with `--user <uid>:0` (#497) and on any port with `SERVER_HTTP_PORT` and `SERVER_HTTPS_PORT`.
+- Web images answer `/healthz` and `/readyz` on port 2020, behind a load balancer or an orchestrator.
 - Add `WAIT_FOR`, `WORKER_COMMAND`, the `healthcheck` and `app-info` commands, and the `shinsenter/rector` image.
-- Security: on Alpine, a line break in a setting could run as a shell command after `reset_envvars`. `download` and the build helpers check TLS certificates.
-- Security: images are rebuilt when the distribution fixes a HIGH or CRITICAL CVE, and CVE-2026-109618 and CVE-2026-109619 are fixed on PHP 7.0 to 7.2.
-- Fix PHP settings being lost or altered, and `ALLOW_RUNTIME_PHP_ENVVARS=1` hiding every PHP error (#495).
-- Fix Nginx requests waiting for seconds, and PHP-FPM not starting with a second pool or a custom `PHP_POOL_NAME`.
-- Fix cron, `sendmail`, `TRUSTED_PROXIES`, `phpaddmod` and several web app images.
-- Images are about 9% smaller to pull and containers start faster.
+- Security: images are rebuilt when the distribution fixes a HIGH or CRITICAL CVE, and PHP 7.0 to 7.2 get the fixes for CVE-2026-109618 and CVE-2026-109619.
+- Security: RoadRunner no longer serves `.env` files, and on Alpine a line break in a setting can no longer run as a command after `reset_envvars`.
+- Fix PHP settings that were lost or changed, and `error_reporting` at 0 with `ALLOW_RUNTIME_PHP_ENVVARS=1` (#495).
+- Fix Nginx requests that waited for seconds, `fpm-apache` stopping on `rotatelogs` (#481), and WP-CLI on PHP older than 7.2.24.
+- Cron behaves the same on Debian and Alpine, and `CRONTAB_MAILTO` mails job output.
+- Images are about 9% smaller to pull, and containers start faster.
 
 
 ## [6.3.0] - 2026-11-21
