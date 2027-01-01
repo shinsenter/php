@@ -637,15 +637,30 @@ test_defaults() {
 
     check "apache: /readyz is allowed" sh -c 'grep -A1 "<Location \"/readyz\">" "$1" | grep -q "Require all granted"' _ "$apache/rootfs/etc/apache2/sites-enabled/01-health.conf"
 
-    local handler listen
+    # One reading of PHP_LISTEN for the web servers
+    local handler listen upstream
+    for listen in /run/php-fpm.sock=unix:/run/php-fpm.sock 9000=127.0.0.1:9000 127.0.0.1:9001=127.0.0.1:9001 \
+        0.0.0.0:9000=127.0.0.1:9000 '*:9000=127.0.0.1:9000' '[::1]:9000=[::1]:9000' '[::]:9000=127.0.0.1:9000' \
+        fpm:9000=fpm:9000 =127.0.0.1:9000; do
+        check_eq "php-listen: PHP_LISTEN=${listen%%=*}" "${listen#*=}" \
+            "$(PHP_LISTEN="${listen%%=*}" bash "$common/os/rootfs/usr/local/utils/php-listen")"
+    done
     handler="$(sed -n '/^# Apache names a Unix socket/,/^esac$/p' "$apache/rootfs/etc/hooks/server/init-apache")"
     check "apache: the PHP handler code is found" test -n "$handler"
-    for listen in '/run/php-fpm.sock=proxy:unix:${PHP_LISTEN}|fcgi://localhost' 9000=proxy:fcgi://127.0.0.1:9000 \
-        127.0.0.1:9001=proxy:fcgi://127.0.0.1:9001 0.0.0.0:9000=proxy:fcgi://127.0.0.1:9000 \
-        '[::1]:9000=proxy:fcgi://[::1]:9000' '[::]:9000=proxy:fcgi://127.0.0.1:9000' fpm:9000=proxy:fcgi://fpm:9000; do
+    for listen in '/run/php-fpm.sock=proxy:unix:/run/php-fpm.sock|fcgi://localhost' 9000=proxy:fcgi://127.0.0.1:9000 \
+        '[::]:9000=proxy:fcgi://127.0.0.1:9000' fpm:9000=proxy:fcgi://fpm:9000; do
         check_eq "apache: PHP_LISTEN=${listen%%=*} reaches PHP-FPM" "${listen#*=}" \
-            "$(PHP_LISTEN="${listen%%=*}" bash -c "$handler"'; echo "$php_handler"')"
+            "$(PHP_LISTEN="${listen%%=*}" PATH="$common/os/rootfs/usr/local/utils:$PATH" bash -c "$handler"'; echo "$php_handler"')"
     done
+    upstream="$(sed -n '/^# PHP-FPM at PHP_LISTEN/,/php-upstream.conf$/p' "$nginx/rootfs/etc/hooks/server/init-nginx" | sed 's#/etc/nginx/php-upstream.conf#/dev/stdout#')"
+    for listen in '127.0.0.1:9001=server "127.0.0.1:9001";' '/run/my php.sock=server "unix:/run/my php.sock";'; do
+        check_eq "nginx: the upstream follows PHP_LISTEN=${listen%%=*}" "${listen#*=}" \
+            "$(PHP_LISTEN="${listen%%=*}" PATH="$common/os/rootfs/usr/local/utils:$PATH" bash -c "$upstream")"
+    done
+    check "nginx: the upstream reads the file that the start hook writes" \
+        grep -q 'include /etc/nginx/php-upstream.conf;' "$nginx/rootfs/etc/nginx/nginx.conf"
+    check_eq "nginx: without the start hook it uses the default socket" "server unix:/run/php-fpm.sock;" \
+        "$(grep -v '^#' "$nginx/rootfs/etc/nginx/php-upstream.conf")"
     for hook in apache2.conf sites-enabled/01-health.conf; do
         check "apache: $hook has the handler the start hook rewrites" grep -q 'SetHandler "proxy:unix:' "$apache/rootfs/etc/apache2/$hook"
     done

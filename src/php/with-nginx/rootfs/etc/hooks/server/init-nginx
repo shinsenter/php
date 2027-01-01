@@ -14,6 +14,9 @@ set \$APP_PATH '$APP_PATH';
 set \$APP_ROOT '$APP_ROOT';
 " >/etc/nginx/custom.d/00-set-variables.conf
 
+# PHP-FPM at PHP_LISTEN, the upstream in nginx.conf reads this file
+echo "server \"$(php-listen)\";" >/etc/nginx/php-upstream.conf
+
 HEALTH_PORT="${HEALTH_PORT:-2020}"
 PING_PATH="${PHP_PING_PATH:-/ping}"
 cat >/etc/nginx/sites-enabled/01-health.conf <<HEALTHCONF

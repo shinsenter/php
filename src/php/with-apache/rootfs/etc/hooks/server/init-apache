@@ -34,14 +34,10 @@ if [ -n "$TRUSTED_PROXIES" ]; then
 fi
 
 # Apache names a Unix socket and a TCP address of PHP-FPM differently
-case "$PHP_LISTEN" in
-/*) php_handler='proxy:unix:${PHP_LISTEN}|fcgi://localhost' ;;
-*:*)
-    php_host="${PHP_LISTEN%:*}"
-    case "$php_host" in ""|"*"|0.0.0.0|"[::]") php_host=127.0.0.1 ;; esac
-    php_handler="proxy:fcgi://$php_host:${PHP_LISTEN##*:}"
-    ;;
-*) php_handler="proxy:fcgi://127.0.0.1:${PHP_LISTEN:-9000}" ;;
+php_address="$(php-listen)"
+case "$php_address" in
+unix:*) php_handler="proxy:$php_address|fcgi://localhost" ;;
+*) php_handler="proxy:fcgi://$php_address" ;;
 esac
 for conf in /etc/apache2/apache2.conf /etc/apache2/httpd.conf /etc/apache2/sites-enabled/01-health.conf; do
     if [ -f "$conf" ]; then sed -i "s#SetHandler \"proxy:[^\"]*\"#SetHandler \"$php_handler\"#" "$conf" || true; fi

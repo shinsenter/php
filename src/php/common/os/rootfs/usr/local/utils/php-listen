@@ -1,0 +1,20 @@
+#!/bin/bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# Prints where a web server reaches PHP-FPM: unix:<socket> or <host>:<port>.
+# FPM on *, 0.0.0.0 or [::] listens on every address, so connect locally.
+listen="${PHP_LISTEN:-9000}"
+case "$listen" in
+/*) echo "unix:$listen" ;;
+*:*)
+    host="${listen%:*}"
+    case "$host" in ""|"*"|0.0.0.0|"[::]") host=127.0.0.1 ;; esac
+    echo "$host:${listen##*:}"
+    ;;
+*) echo "127.0.0.1:$listen" ;;
+esac
