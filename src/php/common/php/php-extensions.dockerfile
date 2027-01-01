@@ -35,7 +35,7 @@ fi
 has-cmd pecl && pecl upgrade-all || true
 
 env-default '# Environment variables for Composer'
-env-default COMPOSER_ALLOW_XDEBUG        '$(is-debug && echo 1 || echo 0)'
+env-default COMPOSER_ALLOW_XDEBUG        '$_debug'
 env-default COMPOSER_FUND                '0'
 env-default COMPOSER_HTACCESS_PROTECT    '1'
 env-default COMPOSER_MEMORY_LIMIT        '-1'

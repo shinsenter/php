@@ -95,7 +95,7 @@ if [ -n "$S6_VERSION" ] && ! has-s6; then
         env-default S6_READ_ONLY_ROOT 0
         env-default S6_SERVICES_GRACETIME 25000
         env-default S6_STAGE2_HOOK 'hook s6-boot'
-        env-default S6_VERBOSITY '$(is-debug && echo 2 || echo 0)'
+        env-default S6_VERBOSITY '$((_debug * 2))'
         env-default S6_VERSION "$S6_VERSION"
 
         env-default '# Keep s6 services alive when $SUPERVISOR_PHP_COMMAND is set'

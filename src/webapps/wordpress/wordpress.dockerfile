@@ -54,9 +54,9 @@ env-default WP_CLI_DIR          '/.wp-cli'
 env-default WP_CLI_CACHE_DIR    '$WP_CLI_DIR/cache/'
 env-default WP_CLI_PACKAGES_DIR '$WP_CLI_DIR/packages/'
 env-default WP_CLI_CONFIG_PATH  '$WP_CLI_DIR/config.yml'
-env-default WP_DEBUG            '$(is-debug && echo 1 || echo 0)'
-env-default WP_DEBUG_LOG        '$(log-path stdout)'
-env-default WORDPRESS_DEBUG     '$(is-debug && echo 1 || echo 0)'
+env-default WP_DEBUG            '$_debug'
+env-default WP_DEBUG_LOG        '$_stdout'
+env-default WORDPRESS_DEBUG     '$_debug'
 
 # WP-CLI 2.10+ needs PHP 7.2.24+
 if php -r 'exit(version_compare(PHP_VERSION, "7.2.24", "<") ? 0 : 1);'; then
