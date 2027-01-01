@@ -6,9 +6,6 @@ rpc:
 server:
   command: "php index.php"
   relay: pipes
-  env:
-    # Workers run on the PHP CLI. This tells the app that it serves the web
-    - APP_RUNNING_IN_CONSOLE: "false"
 
 status:
   address: 0.0.0.0:2020
