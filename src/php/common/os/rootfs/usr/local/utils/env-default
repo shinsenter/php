@@ -50,8 +50,8 @@ export TERM PATH APP_PATH APP_ROOT
 
 # Asked once here instead of in each default below
 if is-debug; then _debug=1; else _debug=0; fi
-_stdout="$(log-path stdout)"
-_stderr="$(log-path stderr)"
+_stdout="${DEFAULT_LOG_PATH:-/dev/stdout}"
+_stderr="${DEFAULT_LOG_PATH:-/dev/stderr}"
 ENVVARS
     chmod +x "$conf_path"
 fi
