@@ -613,6 +613,19 @@ test_defaults() {
 
     check "apache: /readyz is allowed" sh -c 'grep -A1 "<Location \"/readyz\">" "$1" | grep -q "Require all granted"' _ "$apache/rootfs/etc/apache2/sites-enabled/01-health.conf"
 
+    local handler listen
+    handler="$(sed -n '/^# Apache names a Unix socket/,/^esac$/p' "$apache/rootfs/etc/hooks/server/init-apache")"
+    check "apache: the PHP handler code is found" test -n "$handler"
+    for listen in '/run/php-fpm.sock=proxy:unix:${PHP_LISTEN}|fcgi://localhost' 9000=proxy:fcgi://127.0.0.1:9000 \
+        127.0.0.1:9001=proxy:fcgi://127.0.0.1:9001 0.0.0.0:9000=proxy:fcgi://127.0.0.1:9000 \
+        '[::1]:9000=proxy:fcgi://[::1]:9000' '[::]:9000=proxy:fcgi://127.0.0.1:9000' fpm:9000=proxy:fcgi://fpm:9000; do
+        check_eq "apache: PHP_LISTEN=${listen%%=*} reaches PHP-FPM" "${listen#*=}" \
+            "$(PHP_LISTEN="${listen%%=*}" bash -c "$handler"'; echo "$php_handler"')"
+    done
+    for hook in apache2.conf sites-enabled/01-health.conf; do
+        check "apache: $hook has the handler the start hook rewrites" grep -q 'SetHandler "proxy:unix:' "$apache/rootfs/etc/apache2/$hook"
+    done
+
     static_dir() { # <static.dir in .rr.yaml> [root] [options]
         (
             has-cmd() { return 0; }
