@@ -103,8 +103,10 @@ seconds_since() {
     echo $(( $(date +%s) - then ))
 }
 
-security_keys() {
-    printf '%s\n' $1 | sed -n 's/.*=//p' | LC_ALL=C sort -u | xargs
+# GitHub cuts the run name at 512 characters, so the first target of each key
+# comes first
+security_order() {
+    printf '%s\n' $1 | awk -F= '!seen[$2]++ { printf "%s ", $0; next } { rest = rest " " $0 } END { print rest }' | xargs
 }
 
 start_build() {
@@ -140,8 +142,7 @@ start_build() {
     if [ -n "$security" ]; then
         # Empty would mean every version
         versions="${versions:-${MAINTAINED_PHP_VERSIONS[0]}}"
-        # The run name keeps the keys only, GitHub cuts it at 512 characters
-        extra=(-f security="$security" -f security_keys="$(security_keys "$security")")
+        extra=(-f apps="$(security_order "$security")")
     fi
 
     gh workflow run build-all.yml --ref main -f php_versions="$versions" \
@@ -201,7 +202,7 @@ cve_installable() {
 # Keys of the security builds of the last 7 days that are running or passed,
 # from their run names
 recent_security_runs() {
-    local list created result title age keys=" "
+    local list created result title age target keys=" "
     list="$(gh run list --workflow build-all.yml --branch main --limit 100 \
         --json displayTitle,createdAt,conclusion \
         --jq '.[] | "\(.createdAt) \(.conclusion | if . == "" or . == null then "running" else . end) \(.displayTitle)"')" || return 1
@@ -213,7 +214,7 @@ recent_security_runs() {
         age="$(seconds_since "$created")" || continue
         [ "$age" -lt "$CVE_BLOCK_WAIT" ] || continue
         title="${title#Build all (security }"
-        keys="$keys${title%)} "
+        for target in ${title%)}; do keys="$keys${target##*=} "; done
     done <<<"$list"
     echo "$keys"
 }
