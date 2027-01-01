@@ -31,6 +31,7 @@ This file wins on a conflict.
 - Change surgically: touch only what the request needs, match the existing style. Mention unrelated dead code, do not delete it.
 - Work toward a goal: define a check for each step and run it.
 - Every time you write Markdown (changelog, PR, README, docs, issue reply), write short, like a person. Say what changed and why it matters. Do not list minor details: nobody writes that way.
+- When a version's `CHANGELOG.md` entry changes, rewrite the whole entry, short and grouped. Do not append lines to it.
 - Save tokens and keep replies short: do what was asked, call the repo's own commands instead of new wrappers, group repeated status reports into one, and ask before widening the scope.
 
 ## Specs (OpenSpec)
