@@ -363,6 +363,45 @@ build_guard() {
     rm -r "$tmp"
 }
 
+fpm_pools() {
+    if ! command -v php >/dev/null 2>&1; then
+        echo "skip: FPM pools (no php)"
+        return
+    fi
+    local tmp conf pool pass
+    tmp="$(mktemp -d)"
+    mkdir "$tmp/php-fpm.d"
+    cat >"$tmp/php-fpm" <<'STUB'
+#!/bin/sh
+printf '[%s]\n' global
+echo 'daemonize = no'
+echo '[www]'
+echo 'listen = 9000'
+echo 'pm.max_children = 5'
+echo '[two]'
+echo 'listen = 9001'
+echo 'pm.max_children = 2'
+echo 'request_slowlog_trace_depth = 20'
+echo 'clear_env = yes'
+echo 'env[MODE] = off'
+STUB
+    chmod +x "$tmp/php-fpm"
+    for pool in www app; do
+        for pass in 1 2; do
+            env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" PHP_POOL_NAME="$pool" PHP_PM_MAX_CHILDREN=7 \
+                bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config >/dev/null 2>&1
+        done
+        conf="$(cat "$tmp"/php-fpm.d/*.conf)"
+        check_eq "FPM pools: PHP_* reaches only the main pool $pool" "[$pool] 7 [two] \"2\"" \
+            "$(echo "$conf" | awk '/^\[(www|app|two)\]/{s=$0} /^pm.max_children/{printf "%s%s %s", sep, s, $3; sep=" "}')"
+        check_eq "FPM pools: another pool keeps its values ($pool)" '"yes" "off"' \
+            "$(echo "$conf" | sed -n '/^\[two\]/,$p' | awk -F' = ' '$1=="clear_env"||$1=="env[MODE]"{printf "%s%s", sep, $2; sep=" "}')"
+        check_not "FPM pools: no slowlog depth without a slowlog ($pool)" grep -q trace_depth "$tmp"/php-fpm.d/*.conf
+        rm "$tmp"/php-fpm.d/*.conf
+    done
+    rm -rf "$tmp"
+}
+
 # Needs PHP, which the host may not have
 envfile_multiline() {
     if ! command -v php >/dev/null 2>&1; then
@@ -566,6 +605,7 @@ test_defaults() {
     rm -rf "$stub"
 
     envfile_multiline
+    fpm_pools
     ini_quoting
     ini_expression
     build_guard

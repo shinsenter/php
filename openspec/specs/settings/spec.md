@@ -34,6 +34,10 @@ A value SHALL never run as a shell command.
 - **WHEN** `PHP_USER_AGENT` holds `(`
 - **THEN** `ini_get` returns it and later settings still apply
 
+### Requirement: Pool settings stay in their pool
+
+`PHP_*` FPM variables SHALL apply only to the pool `PHP_POOL_NAME` (default `www`). Other pools SHALL keep what FPM read from their files, container defaults not forced. Writing the files again SHALL give a config FPM accepts.
+
 ### Requirement: Boot hooks load the environment
 
 A hook that runs `composer` SHALL run it through `with-env`. Hooks do not have the wrappers of `/usr/local/aliases` on `PATH`, and with runtime variables on, PHP without the environment reads `memory_limit` 0: Composer crashes.

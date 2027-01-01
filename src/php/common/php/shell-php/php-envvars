@@ -223,6 +223,7 @@ final class DockerPHP
 
         $fpm_conf = [];
         foreach ($this->fpm_settings as $scope => $settings) {
+            $main = $this->is_main_scope($scope);
             if ($scope == 'www') {
                 if ($dynamic) {
                     $scope = '${PHP_POOL_NAME}';
@@ -232,7 +233,11 @@ final class DockerPHP
             }
 
             $fpm_conf[] = "[$scope]";
-            $fpm_conf   = array_merge($fpm_conf, $this->build_conf($settings, $defaults, $dynamic), ['']);
+            $fpm_conf   = array_merge(
+                $fpm_conf,
+                $main ? $this->build_conf($settings, $defaults, $dynamic) : $this->copy_conf($settings),
+                ['']
+            );
         }
 
         save($this->fpm_conf_path, $fpm_conf);
@@ -279,12 +284,30 @@ final class DockerPHP
         ]);
     }
 
+    private function pool_name()
+    {
+        return empty($_ENV['PHP_POOL_NAME']) ? 'www' : $_ENV['PHP_POOL_NAME'];
+    }
+
     private function get_fpm_ini()
     {
+        // The last run may have renamed the main pool. Next to [www] that is
+        // two pools on one address, and FPM then dumps nothing
+        $written = null;
+        if ('www' !== $this->pool_name() && is_writable($this->fpm_conf_path)) {
+            $written = file_get_contents($this->fpm_conf_path);
+            $headers = ["\n[{$this->pool_name()}]\n", "\n[\${PHP_POOL_NAME}]\n"];
+            file_put_contents($this->fpm_conf_path, str_replace($headers, "\n[www]\n", $written));
+        }
+
         exec(
             "php-fpm -n -d log_level=notice -tt 2>&1 | sed -e 's#^.*\?NOTICE:[ \t]*##' | uniq | grep '[=\[]'",
             $lines
         );
+
+        if (null !== $written) {
+            file_put_contents($this->fpm_conf_path, $written);
+        }
 
         $outputs = [];
         $scope   = 'global';
@@ -307,7 +330,12 @@ final class DockerPHP
                     $outputs[$scope] = [];
                 }
 
-                $outputs[$scope][$key] = $this->clean_val($parts[1], $key);
+                // Other pools keep what FPM read, not the container defaults
+                if ($this->is_main_scope($scope)) {
+                    $outputs[$scope][$key] = $this->clean_val($parts[1], $key);
+                } else {
+                    $outputs[$scope][$key] = 'undefined' === $parts[1] ? null : $parts[1];
+                }
             }
         }
 
@@ -398,12 +426,42 @@ final class DockerPHP
         return '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $val) . '"';
     }
 
+    // PHP_* variables belong to these scopes, not to the pools a user adds
+    private function is_main_scope($scope)
+    {
+        return 'global' === $scope || 'www' === $scope;
+    }
+
+    private function copy_conf($settings)
+    {
+        // Without root, FPM cannot change the socket owner
+        if (trim((string) shell_exec('id -u')) !== '0') {
+            unset($settings['listen.owner'], $settings['listen.group']);
+        }
+
+        // The dump has a depth even without a slowlog, and FPM refuses it
+        if (empty($settings['slowlog'])) {
+            unset($settings['request_slowlog_trace_depth']);
+        }
+
+        // Quoted, or FPM reads a word such as "off" as empty
+        $conf = [];
+        foreach ($settings as $key => $val) {
+            if (null !== $val && '' !== $val) {
+                $conf[] = "{$key} = \"" . str_replace(['\\', '"'], ['\\\\', '\\"'], $val) . '"';
+            }
+        }
+
+        return $conf;
+    }
+
     // Reads every setting, so only the commands that use them call it
     private function build_env_vars()
     {
         if ($this->loaded) {
             return;
         }
+        
         $this->loaded       = true;
         $this->php_settings = $this->get_php_ini();
         $this->fpm_settings = $this->get_fpm_ini();
@@ -413,9 +471,19 @@ final class DockerPHP
             $this->$key = $val;
         }
 
+        // The main pool stays under "www" until it is written
+        $name = $this->pool_name();
+        if ('www' !== $name && isset($this->fpm_settings[$name])) {
+            $www = isset($this->fpm_settings['www']) ? $this->fpm_settings['www'] : [];
+            $this->fpm_settings['www'] = array_merge($www, $this->fpm_settings[$name]);
+            unset($this->fpm_settings[$name]);
+        }
+
         foreach ($this->fpm_settings as $scope => $settings) {
-            foreach ($settings as $key => $val) {
-                $this->$key = $val;
+            if ($this->is_main_scope($scope)) {
+                foreach ($settings as $key => $val) {
+                    $this->$key = $val;
+                }
             }
         }
 
