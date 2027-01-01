@@ -111,6 +111,13 @@ test_lint() {
     check_eq "files with a tab character" "" \
         "$(grep -l "$(printf '\t')" tests/*.sh tests/tools/*.sh build/*.sh)"
 
+    # Deploy labels are a contract: every key is in the docs table
+    local key missing=""
+    for key in $(git ls-files '*.dockerfile' | xargs grep -ho 'org\.shinsenter\.deploy\.[a-z-]*' | sort -u); do
+        grep -qF "| \`$key\`" docs/settings.md || missing="$missing $key"
+    done
+    check_eq "deploy labels missing from docs/settings.md" "" "${missing# }"
+
     # Docker Hub cuts a longer description
     check_eq "READMEs over the Docker Hub limit of 25000 bytes" "" \
         "$(find README.md src -name README.md -size +25000c)"
@@ -493,6 +500,11 @@ test_defaults() {
     lacks "nginx: no open_file_cache" src/php/with-nginx/rootfs/etc/nginx/nginx.conf 'open_file_cache'
     has "apache: request read timeout is off by default" src/php/with-apache/apache-config.dockerfile "APACHE_REQUEST_READ_TIMEOUT 'header=0 body=0'"
     lacks "php: session strict mode is not forced" src/php/common/php/php-ini-directives.dockerfile 'PHP_SESSION_USE_STRICT_MODE'
+    # /readyz asks PHP-FPM, so an app that turns it off is healthy at /healthz
+    local app
+    for app in $(grep -l 's6-service php-fpm disable' src/webapps/*/*.dockerfile); do
+        has "labels: $app runs without PHP-FPM, its health path is /healthz" "$app" 'deploy.health-path="/healthz"'
+    done
 
     # su-exec is not setuid, and web-do switches users only as root
     local web_do=src/php/common/os/rootfs/usr/local/utils/web-do bin

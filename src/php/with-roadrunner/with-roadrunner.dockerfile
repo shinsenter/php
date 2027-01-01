@@ -43,3 +43,6 @@ ONBUILD RUN hook onbuild
 
 ################################################################################
 LABEL traefik.enable=true
+LABEL org.shinsenter.deploy.http-port="80"
+LABEL org.shinsenter.deploy.health-port="2020"
+LABEL org.shinsenter.deploy.health-path="/healthz"

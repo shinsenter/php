@@ -30,6 +30,9 @@ ENV DISABLE_AUTORUN_GENERATING_INDEX=1
 RUN env-default INITIAL_PROJECT "hyperf/hyperf-skeleton"
 RUN env-default APP_INDEX "bin/hyperf.php"
 
+# PHP-FPM is off here, so /readyz has nothing to ask
+LABEL org.shinsenter.deploy.health-path="/healthz"
+
 ################################################################################
 RUN <<'EOF'
 echo 'Install PHP extensions'

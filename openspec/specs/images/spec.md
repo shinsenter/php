@@ -27,6 +27,10 @@ A project binary SHALL NOT be setuid, `su-exec` included.
 - **WHEN** a web image starts with `--user 123456:0`
 - **THEN** it serves HTTP, HTTPS and the health port
 
+### Requirement: Deploy labels
+
+Images SHALL describe themselves to deploy tools with `org.shinsenter.deploy.<key>` labels, one `LABEL` per key, listed in `docs/settings.md`. Keys SHALL only be added, never renamed. The values are image defaults, and no script reads them. `tests/run.sh lint` fails on a key missing from the table.
+
 ### Requirement: Debian without systemd
 
 Debian images SHALL NOT install `systemd` for the `sysusers` dependency of `cron` (about 20 MB).

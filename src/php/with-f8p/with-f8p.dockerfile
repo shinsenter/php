@@ -48,3 +48,6 @@ LABEL build_from="$BUILD_SOURCE_IMAGE"
 
 ################################################################################
 LABEL traefik.enable=true
+LABEL org.shinsenter.deploy.http-port="80"
+LABEL org.shinsenter.deploy.health-port="2020"
+LABEL org.shinsenter.deploy.health-path="/readyz"

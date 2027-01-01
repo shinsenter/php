@@ -106,4 +106,8 @@ EXPOSE 8080
 INCLUDE ./meta
 ONBUILD RUN hook onbuild
 
+LABEL org.shinsenter.deploy.migrate="artisan migrate --force"
+LABEL org.shinsenter.deploy.worker="artisan queue:work"
+LABEL org.shinsenter.deploy.scheduler="artisan schedule:work"
+
 ################################################################################

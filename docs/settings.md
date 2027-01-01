@@ -94,3 +94,22 @@ See [Health checks](https://code.shin.company/php#health-checks) for the `health
 | `APACHE_MPM_PROFILE`               | `balanced`       | Profile used by `ENABLE_TUNING_MPM`: `low`, `balanced` or `high` |
 | `APACHE_REFERRER_POLICY`           | `strict-origin-when-cross-origin` | Value of the `Referrer-Policy` response header |
 | `APACHE_REQUEST_READ_TIMEOUT`      | `header=0 body=0` (no limit) | Value of `RequestReadTimeout`. Set a limit to close connections that send the request too slowly. |
+
+## Deploy labels
+
+Deploy tools can read these image labels instead of keeping presets per image. They hold the image defaults, so read the container environment first. Keys are only added, never renamed, and a missing key means unknown.
+
+| Label | Value | Images |
+|---|---|---|
+| `org.shinsenter.deploy.http-port` | `80` | Web images |
+| `org.shinsenter.deploy.health-port` | `2020` | Web images |
+| `org.shinsenter.deploy.health-path` | `/readyz`, RoadRunner and Hyperf `/healthz` | Web images |
+| `org.shinsenter.deploy.app-user` | `www-data` | All images |
+| `org.shinsenter.deploy.app-path` | `/var/www/html` | All images |
+| `org.shinsenter.deploy.migrate` | `artisan migrate --force` | `laravel` and the apps built on it |
+| `org.shinsenter.deploy.worker` | `artisan queue:work` | `laravel` and the apps built on it |
+| `org.shinsenter.deploy.scheduler` | `artisan schedule:work` | `laravel` and the apps built on it |
+
+```shell
+docker inspect -f '{{ index .Config.Labels "org.shinsenter.deploy.health-path" }}' shinsenter/laravel
+```
