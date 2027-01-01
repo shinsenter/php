@@ -222,6 +222,12 @@ test_config() {
     check_eq "s6 arch arm64" aarch64 "$(s6_arch arm64 '' x86_64)"
     check_eq "s6 arch without platform args" arm "$(s6_arch '' '' armv7l)"
 
+    # s6 waits the whole kill grace on every stop, after the servers have stopped:
+    # it must stay well below the 10 s after which Docker kills the container
+    local kill_grace
+    kill_grace="$(sed -n 's/.*env-default S6_KILL_GRACETIME \([0-9]*\).*/\1/p' "$BASE_DIR/src/php/common/os/os-s6-overlay.dockerfile")"
+    check "s6 kill grace leaves docker stop its 10 s" test "${kill_grace:-99999}" -le 5000
+
     finish
 }
 

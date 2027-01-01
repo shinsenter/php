@@ -90,7 +90,7 @@ if [ -n "$S6_VERSION" ] && ! has-s6; then
         env-default S6_CMD_WAIT_FOR_SERVICES_MAXTIME 0
         env-default S6_KEEP_ENV 1
         env-default S6_KILL_FINISH_MAXTIME 3000
-        env-default S6_KILL_GRACETIME 25000
+        env-default S6_KILL_GRACETIME 3000
         env-default S6_LOGGING 0
         env-default S6_READ_ONLY_ROOT 0
         env-default S6_SERVICES_GRACETIME 25000
