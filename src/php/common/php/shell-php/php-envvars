@@ -7,9 +7,26 @@
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
 if ! has-cmd php; then exit 0; fi
+
+# The files this script writes, PHP below gets them as its first arguments
+if [ -n "$PHP_INI_DIR" ]; then
+    php_conf="$PHP_INI_DIR/conf.d/zz-docker-shinsenter-php.ini"
+    fpm_conf="$PHP_INI_DIR-fpm.d/zz-docker-shinsenter-php.conf"
+else
+    php_conf=/etc/php/conf.d/zz-docker-shinsenter-php.ini
+    fpm_conf=/etc/php/php-fpm.d/zz-docker-shinsenter-php.conf
+fi
+
+# The services ask for a path at each start, it needs no PHP
+case "$*" in
+php_conf) printf '%s' "$php_conf"; exit 0 ;;
+fpm_conf) printf '%s' "$fpm_conf"; exit 0 ;;
+esac
+
+# Files of old releases
 if [ -d "$PHP_INI_DIR" ]; then find "$PHP_INI_DIR"* -type f -name '*generated-settings*' -delete; fi
 
-exec with-env php -d variables_order=EGPCS -- "$@" <<'DockerPHP'
+exec with-env php -d variables_order=EGPCS -- "$php_conf" "$fpm_conf" "$@" <<'DockerPHP'
 <?php
 
 define('DEBUG_MODE', (bool) trim((string) shell_exec('is-debug && echo 1 || echo 0')));
@@ -86,20 +103,14 @@ final class DockerPHP
     private $loaded = false;
 
     public function __construct(
-        $php_env_file  = '',
-        $php_conf_file = 'custom.ini',
-        $fpm_conf_file = 'custom.conf',
+        $php_env_file,
+        $php_conf_path,
+        $fpm_conf_path,
         $prefix = null
     ) {
-        $this->php_env_file = $php_env_file;
-
-        if (!empty($_ENV['PHP_INI_DIR'])) {
-            $this->php_conf_path = "{$_ENV['PHP_INI_DIR']}/conf.d/$php_conf_file";
-            $this->fpm_conf_path = "{$_ENV['PHP_INI_DIR']}-fpm.d/$fpm_conf_file";
-        } else {
-            $this->php_conf_path = "/etc/php/conf.d/$php_conf_file";
-            $this->fpm_conf_path = "/etc/php/php-fpm.d/$fpm_conf_file";
-        }
+        $this->php_env_file  = $php_env_file;
+        $this->php_conf_path = $php_conf_path;
+        $this->fpm_conf_path = $fpm_conf_path;
     }
 
     public function __set($key, $val)
@@ -548,13 +559,16 @@ final class DockerPHP
 ################################################################################
 date_default_timezone_set(empty($_ENV['TZ']) ? 'UTC' : $_ENV['TZ']);
 
+// The shell part above passes the two config paths first
 $arguments = $argv;
 array_shift($arguments);
+$php_conf_path = array_shift($arguments);
+$fpm_conf_path = array_shift($arguments);
 
 $instance = new DockerPHP(
     '',
-    'zz-docker-shinsenter-php.ini',
-    'zz-docker-shinsenter-php.conf',
+    $php_conf_path,
+    $fpm_conf_path,
     'PHP'
 );
 

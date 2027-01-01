@@ -367,6 +367,14 @@ build_guard() {
     check_not "build guard fails on a renamed marker" run_guard "$tmp/renamed"
     printf "exec php <<'DockerPHP'\nDockerPHP\n" >"$tmp/empty"
     check_not "build guard fails on an empty script" run_guard "$tmp/empty"
+
+    # The services ask for the paths at each start, without PHP
+    printf '#!/bin/sh\nexit 1\n' >"$tmp/php"
+    chmod +x "$tmp/php"
+    check_eq "php-envvars: php_conf without PHP" "/x/conf.d/zz-docker-shinsenter-php.ini" "$(PHP_INI_DIR=/x PATH="$tmp:$PATH" bash "$script" php_conf)"
+    check_eq "php-envvars: fpm_conf without PHP" "/x-fpm.d/zz-docker-shinsenter-php.conf" "$(PHP_INI_DIR=/x PATH="$tmp:$PATH" bash "$script" fpm_conf)"
+    check_eq "php-envvars: the /etc/php paths without PHP_INI_DIR" "/etc/php/conf.d/zz-docker-shinsenter-php.ini /etc/php/php-fpm.d/zz-docker-shinsenter-php.conf" \
+        "$(PHP_INI_DIR='' PATH="$tmp:$PATH" bash "$script" php_conf; echo -n ' '; PHP_INI_DIR='' PATH="$tmp:$PATH" bash "$script" fpm_conf)"
     rm -r "$tmp"
 }
 
