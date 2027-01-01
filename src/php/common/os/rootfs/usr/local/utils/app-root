@@ -4,11 +4,16 @@ target="$DOCUMENT_ROOT"
 case "$target" in
     /*) [ -d "$target" ] && { realpath -mqs "$target"; exit 0; } ;;
 esac
-base="$(app-path)"
+base="${WEBHOME:-${APP_PATH:-/var/www/html}}"
 fallback="$base/$DOCUMENT_ROOT_FALLBACK"
 if [ -n "$DOCUMENT_ROOT_FALLBACK" ] && [ ! -d "$base/$target" ] &&
     { [ -f "$fallback/app.php" ] || [ -f "$fallback/index.php" ]; }; then
     target="$DOCUMENT_ROOT_FALLBACK"
 fi
 
-realpath -mqs "$base/$target"
+# realpath only for a path that needs it, it runs with every env load
+path="$base/$target"
+case "$path" in
+    */./*|*/../*|*//*|*/.|*/..|[!/]*) realpath -mqs "$path" ;;
+    *) path="${path%/}"; echo "${path:-/}" ;;
+esac
