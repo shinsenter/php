@@ -6,45 +6,55 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-if [ "$#" -eq 0 ]; then exit 0; fi
+# Runs scripts, and the files of folders in name order, each in a session of
+# its own. A failing script is reported and the next one runs.
+# The caller loads the env (in-app or with-env).
+shopt -s dotglob nullglob
 
-run_cmd() {
-    local script="$1"
+# When the env was loaded: a file that is not older than this has changed
+loaded="${TMPDIR:-/tmp}/.autorun.$$"
+: 2>/dev/null >"$loaded"
+trap 'rm -f "$loaded"' EXIT
+
+# A script may add defaults with env-default, the next ones must load them
+env_changed() {
+    local file
+    for file in /etc/environment /usr/local/etc/.env "$ENV"; do
+        if [ -f "$file" ] && [ ! "$file" -ot "$loaded" ]; then return 0; fi
+    done
+    return 1
+}
+
+run_script() {
+    local script="$1" status
+    # Root may see -x on a bind mount while exec still fails, so chmod anyway
+    case "$script" in *.sh) chmod +x "$script" 2>/dev/null ;; esac
+    [ -f "$script" ] && [ -x "$script" ] || return 0
     eval "set -- ${AUTORUN_ARGS:-}"
-    if [ -x "$script" ]; then
-        with-env "$script" "$@"
+
+    if env_changed; then
+        with-env setsid "$script" "$@"
+    else
+        setsid "$script" "$@"
     fi
+
+    status=$?
+    [ "$status" -eq 0 ] && return 0
+
+    echo "${0##*/}: $script exited with return code $status" >&2
+    failed="$status"
 }
 
-make_executable() {
-    [ ! -e "$1" ] || chmod +x "$@" >/dev/null 2>&1
-}
-
-run_parts_args=""
-if [ -n "$AUTORUN_ARGS" ]; then
-    run_parts_args=$(
-        eval "set -- ${AUTORUN_ARGS:-}"
-        [ "$#" -gt 0 ] && printf ' --arg=%s' "$@"
-    )
-fi
-
+# As with run-parts, the status is the last failure in the last path
 for path; do
-    if [ -n "$path" ] && [ -e "$path" ]; then
-        case "$path" in
-            /*/./*|/*/../*|/*//*|*/.|*/..|[!/]*) path="$(realpath -mqs $path)" ;;
-        esac
-        if [ -d "$path" ]; then
-            if command -v run-parts >/dev/null 2>&1; then
-                make_executable "$path"/*.sh
-                with-env run-parts --regex '.*' --new-session $run_parts_args -- "$path"
-            else
-                find $path -type f -name '*.sh' | xargs -r chmod +x >/dev/null 2>&1
-                for script in $(find $path -type f -perm -111 | sort -dbfi); do
-                    run_cmd "$script"
-                done
-            fi
-        else
-            run_cmd "$path"
-        fi
+    failed=0
+    # Keep the path absolute, with-env changes to the app folder
+    case "$path" in /*) ;; *) path="$PWD/$path" ;; esac
+
+    if [ -d "$path" ]; then
+        for script in "$path"/*; do run_script "$script"; done
+    else
+        run_script "$path"
     fi
 done
+exit "$failed"

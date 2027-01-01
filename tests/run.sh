@@ -593,7 +593,7 @@ test_defaults() {
     check_eq "frankenphp: both sites pass the client to PHP" "2" "$(grep -c 'import php-client' "$f8p/rootfs/etc/caddy/Caddyfile")"
     has "apache: a listed proxy may report a private client" "$apache/rootfs/etc/hooks/server/init-apache" 'RemoteIPInternalProxy $cidr'
     check_not "roadrunner: the forgeable proxy_ip_parser stays off" grep -rq 'proxy_ip_parser' "$rr/rootfs"
-    check_eq "hook: a marker that cannot be written is silent" "" "$(bash "$common/os/rootfs/usr/local/utils/hook" no-such-dir/marker 2>&1)"
+    check_eq "hook: a marker that cannot be written is silent" "" "$(PATH="$common/os/rootfs/usr/local/utils:$PATH" bash "$common/os/rootfs/usr/local/utils/hook" no-such-dir/marker 2>&1)"
     has "apache: the OS package is removed after the source build (#479)" "$apache/apache-install.dockerfile" 'keep-libs'
     lacks "apache: no fallback to the OS package" "$apache/apache-install.dockerfile" 'APACHE_VERSION=os'
 
@@ -670,6 +670,41 @@ test_defaults() {
     mkdir "$space"
     check "roadrunner: a DOCUMENT_ROOT with a space stays one argument" \
         grep -qF "[-o][http.static.dir=$space]" <<<"$(rr_args "$space")"
+
+    # autorun runs the files of a folder like run-parts did, and loads the env
+    # again only after a script changed an env file
+    local ar="$common/os/rootfs/usr/local/utils/autorun" name
+    stub="$(mktemp -d)"
+    mkdir -p "$stub/d/sub" "$stub/f" "$stub/ok" "$stub/r" "$stub/bin"
+    for name in b C a _x 10-x 2-x .dot x.sh 'z y'; do printf '#!/bin/sh\necho "%s $*"\n' "$name" >"$stub/d/$name"; done
+    printf '#!/bin/sh\necho sub\n' >"$stub/d/sub/s"
+    printf '#!/bin/sh\necho f1; exit 4\n' >"$stub/f/1"
+    printf '#!/bin/sh\necho f2; exit 5\n' >"$stub/f/2"
+    printf '#!/bin/sh\necho f3\n' >"$stub/f/3"
+    printf '#!/bin/sh\necho ok\n' >"$stub/ok/1"
+    printf '#!/bin/sh\n[ -z "$WRITE" ] || echo "export NEW=1" >>"$ENV"\n' >"$stub/r/1"
+    printf '#!/bin/sh\necho "NEW=${NEW:-unset}"\n' >"$stub/r/2"
+    printf '#!/bin/sh\n. "$ENV"\nexec "$@"\n' >"$stub/bin/with-env"
+    printf '#!/bin/sh\necho "session $1" >&2\nexec "$@"\n' >"$stub/bin/setsid"
+    chmod +x "$stub"/*/* "$stub/d/.dot"
+    chmod -x "$stub/d/x.sh"
+    printf '#!/bin/sh\necho noexec\n' >"$stub/d/noexec"
+    # An env file written before autorun starts
+    : >"$stub/env"
+    touch -t 202001010000 "$stub/env"
+    autorun() { ENV="$stub/env" PATH="$stub/bin:$PATH" bash "$ar" "$@" 2>/dev/null; }
+    check_eq "autorun: byte order, dot files and .sh files, no subfolder, AUTORUN_ARGS" \
+        ".dot 1 two words|10-x 1 two words|2-x 1 two words|C 1 two words|_x 1 two words|a 1 two words|b 1 two words|x.sh 1 two words|z y 1 two words" \
+        "$(AUTORUN_ARGS="1 'two words'" LC_ALL=C autorun "$stub/d" | paste -sd'|' -)"
+    check_eq "autorun: each script runs in its own session" "session $stub/ok/1" \
+        "$(ENV="$stub/env" PATH="$stub/bin:$PATH" bash "$ar" "$stub/ok" 2>&1 >/dev/null)"
+    check_eq "autorun: a failing script is reported and the next one runs" "f1|autorun: $stub/f/1 exited with return code 4|f2|autorun: $stub/f/2 exited with return code 5|f3" \
+        "$(ENV="$stub/env" PATH="$stub/bin:$PATH" bash "$ar" "$stub/f" 2>&1 | grep -v '^session ' | paste -sd'|' -)"
+    check_eq "autorun: no env file changed, no reload" "NEW=unset" "$(autorun "$stub/r")"
+    check_eq "autorun: a script changes the env file, the next one sees it" "NEW=1" "$(WRITE=1 autorun "$stub/r")"
+    check_eq "autorun: a later passing script does not hide a failure" "5" "$(autorun "$stub/f" >/dev/null; echo $?)"
+    check "autorun: as with run-parts, only the last path gives the status" autorun "$stub/f" "$stub/ok"
+    rm -rf "$stub"
 
     local health="$rr/rootfs/usr/local/bin/roadrunner-health"
     stub="$(mktemp -d)"

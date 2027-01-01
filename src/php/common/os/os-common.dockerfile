@@ -44,7 +44,7 @@ RUN <<'EOF'
 echo 'Configure OS middlewares'
 [ -z "$DEBUG" ] || set -x; set -e
 
-APK_PACKAGES='findutils ncurses run-parts shadow tar tzdata unzip xz' \
+APK_PACKAGES='findutils ncurses shadow tar tzdata unzip xz' \
 APT_PACKAGES='busybox ncurses-base ncurses-bin xz-utils' \
 pkg-add bash ca-certificates coreutils curl htop less openssl procps msmtp upgrade
 
