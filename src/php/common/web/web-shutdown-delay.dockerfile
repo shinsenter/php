@@ -14,7 +14,7 @@ env-default SHUTDOWN_DELAY '0'
 
 # A service stops before the ones it depends on, so each web server adds itself
 if has-cmd s6-service; then
-    s6-service shutdown-delay oneshot '#!/usr/bin/env sh
+    s6-service shutdown-delay oneshot '#!/bin/bash
 exit 0
 '
 fi

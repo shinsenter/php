@@ -113,7 +113,7 @@ if [ -n "$S6_VERSION" ] && ! has-s6; then
     fi
 
     if has-cmd s6-service; then
-        s6-service \~verify-server oneshot '#!/usr/bin/env bash
+        s6-service \~verify-server oneshot '#!/bin/bash
 is-true "$DISABLE_ONLIVE_HOOK" && exit 0
 # ONLIVE_WAIT_CODES is for a server that cannot be healthy yet
 if [ -n "$ONLIVE_WAIT_CODES" ]; then
@@ -130,7 +130,7 @@ until healthcheck >/dev/null 2>&1; do
 done
 in-app hook onlive || true
 '
-        s6-service worker longrun '#!/usr/bin/env bash
+        s6-service worker longrun '#!/bin/bash
 [ -n "$WORKER_COMMAND" ] || exec s6-svc -Od .
 cd "$(app-path)" && exec web-do bash -c "$WORKER_COMMAND" 2>&1
 '

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 debug-echo "Remove unneeded files."
 
 find /etc \( -name '*.dpkg-*' -o -name '*-' \) -delete &>/dev/null || true

@@ -20,7 +20,7 @@ env-default HEALTH_CHECK_URL 'http://127.0.0.1:${HEALTH_PORT}/healthz'
 env-default ONLIVE_WAIT_CODES "\$(is-debug && echo '^[1-5][0-9]{2}\$')"
 
 if has-cmd s6-service; then
-    s6-service roadrunner longrun '#!/usr/bin/env bash
+    s6-service roadrunner longrun '#!/bin/bash
 static="$(roadrunner-static)"
 exec in-app /usr/local/bin/rr \
     -w "$APP_PATH" \
@@ -42,7 +42,7 @@ exec in-app /usr/local/bin/rr \
 '
     s6-service shutdown-delay requires roadrunner
 
-    s6-service roadrunner-health longrun '#!/usr/bin/env bash
+    s6-service roadrunner-health longrun '#!/bin/bash
 exec in-app roadrunner-health serve
 '
     s6-service shutdown-delay requires roadrunner-health

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 
 [ -f "$APP_PATH/bin/console" ] || [ -f "$APP_PATH/app/console" ] || exit 0
 

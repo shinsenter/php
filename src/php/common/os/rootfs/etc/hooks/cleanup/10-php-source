@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 debug-echo "Remove PHP source."
 \rm -rf /usr/src/php* || true
 

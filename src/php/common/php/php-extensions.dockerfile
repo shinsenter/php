@@ -290,7 +290,7 @@ exec "$@"' /init
 fi
 
 if has-cmd php-fpm && has-cmd s6-service; then
-    s6-service php-fpm longrun '#!/usr/bin/env bash
+    s6-service php-fpm longrun '#!/bin/bash
 exec in-app php-fpm --nodaemonize \
     --allow-to-run-as-root \
     -c "$(php-envvars php_conf)" \

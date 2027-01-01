@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -11,7 +11,7 @@ conf_path="$(env-path @)"
 if [ ! -f "$conf_path" ]; then
     mkdir -p "$(dirname $conf_path)"
     cat <<'ENVVARS' > "$conf_path"
-#!/usr/bin/env bash
+#!/bin/bash
 if [ ! -x "/usr/local/utils/env-path" ]; then return 1; fi
 [ "$TERM" = "dumb" ] && TERM=xterm
 PATH="$(/usr/local/utils/env-path)"

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 if [[ "$DOCKER_NAME" != 'shinsenter/'* ]]; then
 echo "
 

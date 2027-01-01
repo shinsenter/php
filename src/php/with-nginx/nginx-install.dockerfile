@@ -24,7 +24,7 @@ pkg-add
 
 APK_PACKAGES='--virtual .nginx-brotli brotli-dev' APT_PACKAGES='libbrotli-dev' pkg-add
 
-if sh /tmp/nginx-build; then
+if bash /tmp/nginx-build; then
     nginx_bin="$(command -v nginx)"
     stage=/usr/src/nginx-stage
 

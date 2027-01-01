@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 target="$DOCUMENT_ROOT"
 
 case "$target" in

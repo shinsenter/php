@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -17,7 +17,7 @@ has-cmd sshd || pkg-add openssh-server
 
 s6_dir="${S6_RUNTIME_BUNDLEDIR:-/etc/s6-overlay/user-bundles.d}"
 if [ ! -d "$s6_dir/sshd" ] && [ ! -d "$s6_dir.disabled/sshd" ]; then
-    s6-service sshd longrun '#!/usr/bin/env bash
+    s6-service sshd longrun '#!/bin/bash
 if is-true "$ENABLE_SSHD"; then
     exec 2>&1
     exec /usr/sbin/sshd -D $(is-debug && echo -d) -f "/run/sshd_env.conf" $SSHD_EXTRA_OPTIONS

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -93,11 +93,9 @@ test_lint() {
         "$(grep -nE "$newer" src/php/common/php/shell-php/* || true)"
 
     # Scripts are bash. These run with sh: before bash is installed on Alpine
-    # (pkg-add and what it calls), as `sh <file>` from a Dockerfile,
-    # or in the dockerfile-x build stage
+    # (distro-patch, pkg-add and what it calls), or in the dockerfile-x build stage
     local sh_allowed=" .dockerfile-x/patches/bump-go-deps.sh .dockerfile-x/patches/bump-yarn-deps.sh
-        src/php/common/os/patches/distro-patch src/php/common/os/patches/middleware-patch
-        src/php/with-apache/apache-build src/php/with-nginx/nginx-build
+        src/php/common/os/patches/distro-patch
         src/php/common/os/rootfs/usr/local/utils/pkg-add src/php/common/os/rootfs/usr/local/utils/has-cmd
         src/php/common/os/rootfs/usr/local/utils/debug-echo src/php/common/os/rootfs/usr/local/utils/is-debug
         src/php/common/os/rootfs/usr/local/utils/is-true "
