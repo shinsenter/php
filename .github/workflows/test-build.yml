@@ -81,6 +81,6 @@ jobs:
           images="$(docker images --filter 'reference=*/*:local-*' --format '{{.Repository}}:{{.Tag}}')"
           [ -n "$images" ] || { echo "::error::No image was built"; exit 1; }
           for image in $images; do
-              echo "== $image"
+              echo "== $image ($(docker image inspect --format '{{len .RootFS.Layers}}' "$image") layers)"
               docker run --rm "$image" sh -c '! command -v php >/dev/null || php -v'
           done

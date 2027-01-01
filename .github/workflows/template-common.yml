@@ -302,6 +302,13 @@ jobs:
         run: |
           docker pull --platform "$MATRIX_PLATFORM" "$BUILD_TMP_NAME"
           DEBUG= $SQUASH_CMD "$BUILD_TMP_NAME" -p >"$BUILD_DOCKERFILE_SQUASHED"
+          if [ -n "$BUILD_PARENT" ]; then
+            source build/helpers.sh
+            docker pull --platform "$MATRIX_PLATFORM" "$BUILD_PARENT"
+            check_parent_layers "$BUILD_PARENT" "$BUILD_TMP_NAME" "$MATRIX_PLATFORM"
+            squash_onto_parent "$BUILD_PARENT" <"$BUILD_DOCKERFILE_SQUASHED" >"$BUILD_DOCKERFILE_SQUASHED.tmp"
+            mv "$BUILD_DOCKERFILE_SQUASHED.tmp" "$BUILD_DOCKERFILE_SQUASHED"
+          fi
           cat "$BUILD_DOCKERFILE_SQUASHED"
 
       - # Only the pushed image uses zstd layers (smaller, faster pull), the temporary image above stays gzip

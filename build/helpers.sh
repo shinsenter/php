@@ -373,6 +373,41 @@ get_image_size() {
 }
 
 ################################################################################
+# Squash onto the parent
+################################################################################
+
+# Reads the Dockerfile of "docker-squash.sh -p" and builds its last stage on
+# <parent>, so an app shares the layers of its server and adds one layer
+squash_onto_parent() {
+    awk -v parent="$1" -v sync="${BASH_SOURCE[0]%/*}/squash-sync.sh" '
+        /^FROM scratch AS squashed-/ { $2 = parent; squashed = 1 }
+        squashed && /^COPY --link --from=/ {
+            sub(/^COPY --link --from=/, "")
+            print "RUN --mount=type=bind,from=" $1 ",target=/.squash <<'\''SYNC'\''"
+            while ((getline line < sync) > 0) print line
+            print "SYNC"
+            squashed = 0
+            next
+        }
+        { print }'
+}
+
+# Without --platform, Docker 29.4 reads the host variant and gets null
+# when only another platform was pulled
+image_layers() {
+    docker image inspect --platform "$2" --format '{{json .RootFS.Layers}}' "$1"
+}
+
+# The squash must start from the exact parent the image was built on.
+# Usage: check_parent_layers <parent> <image> <platform>
+check_parent_layers() {
+    jq -en --argjson p "$(image_layers "$1" "$3")" --argjson i "$(image_layers "$2" "$3")" \
+        '($p | length) > 0 and $p == $i[:($p | length)]' >/dev/null && return 0
+    echo "$2 is not built on $1" >&2
+    return 1
+}
+
+################################################################################
 # Targets of the security rebuild
 ################################################################################
 

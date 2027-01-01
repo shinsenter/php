@@ -67,7 +67,8 @@ if [ -n "${RECURSIVE:-1}" ] && [ -n "$BUILD_FROM_IMAGE" ] && [ -n "$PHP_VERSION"
     fi
 fi
 
-if [ "$SKIP_SQUASH" = "1" ]; then
+# An app is built first, then squashed onto its local parent tag below
+if [ "$SKIP_SQUASH" = "1" ] || [ -n "$BUILD_PARENT" ]; then
     command="docker buildx build -f $BUILD_DOCKERFILE $BUILD_CONTEXT"
 else
     dockerfile="$BUILD_DOCKERFILE"
@@ -107,6 +108,18 @@ status_file="$(mktemp)"
         --build-arg PHP_VERSION=$PHP_VERSION \
         --build-arg S6_PATH=$S6_PATH \
         --build-arg S6_VERSION=$S6_VERSION || status=$?
+    if [ "$status" -eq 0 ] && [ "$SKIP_SQUASH" != "1" ] && [ -n "$BUILD_PARENT" ]; then
+        source "$BASE_DIR/build/helpers.sh"
+        parent="${BUILD_PARENT%@*}"
+        platform="linux/${PLATFORM:-$(uname -m)}"
+        squashed="$(mktemp)"
+        { check_parent_layers "$parent" "$BUILD_TAG" "$platform" \
+            && DEBUG= "$SQUASH_SCRIPT" "$BUILD_TAG" -p | squash_onto_parent "$parent" >"$squashed" \
+            && docker buildx build -f "$squashed" "$BUILD_CONTEXT" --tag "$BUILD_TAG" \
+                --provenance=true --sbom=true --platform "$platform" \
+            && check_parent_layers "$parent" "$BUILD_TAG" "$platform"; } || status=$?
+        rm -f "$squashed"
+    fi
     echo "$status" >"$status_file"
 } 2>&1 | tee "$LOG_DIR/$(date +%Y%m%d)-build-$(slugify "${BUILD_TAG/shinsenter\//}").txt"
 

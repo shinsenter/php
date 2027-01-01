@@ -226,6 +226,15 @@ test_config() {
     kill_grace="$(sed -n 's/.*env-default S6_KILL_GRACETIME \([0-9]*\).*/\1/p' "$BASE_DIR/src/php/common/os/os-s6-overlay.dockerfile")"
     check "s6 kill grace leaves docker stop its 10 s" test "${kill_grace:-99999}" -le 5000
 
+    check_eq "an app keeps the layers of its parent" "BUILD_PARENT='shinsenter/phpfpm-apache:local-php8.5'" \
+        "$(config_value '' app-wordpress 8.5 | grep '^BUILD_PARENT=')"
+    check_eq "a mirrored app keeps the mirrored parent" "BUILD_PARENT='example/phpfpm-nginx:local-php8.5-alpine'" \
+        "$(MIRROR_REPO=example config_value alpine app-laravel 8.5 | grep '^BUILD_PARENT=')"
+    check_eq "a server is squashed into one layer" "BUILD_PARENT=''" \
+        "$(config_value '' with-nginx 8.5 | grep '^BUILD_PARENT=')"
+    check "the squash mode is in the app fingerprint" grep -qF '(layers:parent)' \
+        <<<"$(config_value '' app-wordpress 8.5 | grep '^BUILD_CACHE_KEY=')"
+
     finish
 }
 
@@ -918,6 +927,27 @@ test_helpers() {
     check_not "dockerhub_tag_missing: a tag with a digest is not missing" tag_missing '{"name":"8.5-zts","digest":"sha256:abc"}'
     check_not "dockerhub_tag_missing: a rate limit is not missing" tag_missing '{"message":"httperror 429: too many requests"}'
     check_not "dockerhub_tag_missing: no answer is not missing" tag_missing ''
+
+    local squashed
+    squashed="$(printf '%s\n' '# syntax=docker/dockerfile:1' 'FROM scratch AS temp-abc' 'COPY --link --from=app:tmp / /' \
+        'FROM temp-abc AS temp-abc-final' 'FROM scratch AS squashed-abc' 'COPY --link --from=temp-abc-final / /' \
+        'LABEL "a"="b"' 'ENV PATH="/usr/bin"' 'CMD ["/init"]' | squash_onto_parent 'srv:php8.5@sha256:f00')"
+    check "squash_onto_parent: the last stage starts from the parent" grep -qx 'FROM srv:php8.5@sha256:f00 AS squashed-abc' <<<"$squashed"
+    check "squash_onto_parent: the first stage still copies the image" grep -qx 'COPY --link --from=app:tmp / /' <<<"$squashed"
+    check "squash_onto_parent: the squashed tree is mounted" grep -qx "RUN --mount=type=bind,from=temp-abc-final,target=/.squash <<'SYNC'" <<<"$squashed"
+    check_not "squash_onto_parent: nothing is copied over the parent" grep -q 'from=temp-abc-final / /' <<<"$squashed"
+    check_eq "squash_onto_parent: the metadata follows the sync" 'SYNC LABEL "a"="b" ENV PATH="/usr/bin" CMD ["/init"]' \
+        "$(sed -n '/^SYNC$/,$p' <<<"$squashed" | join_lines)"
+
+    # Like Docker 29.4: a platform that was not pulled has no layers
+    parent_of() {
+        bash -c 'source "$1/build/helpers.sh"
+            docker() { case "$4:$7" in linux/arm/v7:srv) echo "[1]" ;; linux/arm/v7:app) echo "[1,2]" ;; *) echo null ;; esac; }
+            check_parent_layers srv "$2" "$3"' _ "$BASE_DIR" "$@" 2>/dev/null
+    }
+    check "check_parent_layers: reads the layers of the job platform" parent_of app linux/arm/v7
+    check_not "check_parent_layers: another image fails" parent_of srv2 linux/arm/v7
+    check_not "check_parent_layers: a platform that was not pulled fails" parent_of app linux/arm64
 
     plan() { plan_matrix "$1" | jq -r "$2"; }
     check_eq "plan_matrix: amd64 on x64" "ubuntu-26.04||linux-amd64" "$(plan linux/amd64 '.[0] | "\(.runner)|\(.qemu)|\(.slug)"')"
