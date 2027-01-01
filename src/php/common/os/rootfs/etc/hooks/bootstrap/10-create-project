@@ -135,8 +135,11 @@ if [ -z "$(ls -A "$APP_PATH")" ]; then
     if [ -d /source/ ] && ! is-true "$DISABLE_AUTORUN_COPYING_SOURCE"; then
         debug-echo -i "Copying files from /source/ to $APP_PATH."
         # Without root, -p fails on the times of $APP_PATH, a folder owned by root
-        cp -rn $([ "$(id -u)" != 0 ] || echo -p) /source/. "$APP_PATH"/
-        debug-echo -s "Copied files from /source/ to $APP_PATH"
+        if cp -rn $([ "$(id -u)" != 0 ] || echo -p) /source/. "$APP_PATH"/; then
+            debug-echo -s "Copied files from /source/ to $APP_PATH"
+        else
+            debug-echo -e "Some files from /source/ were not copied to $APP_PATH, see above." >&2
+        fi
     fi
 
     if [ -f "$CONF_PATH" ]; then
