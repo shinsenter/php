@@ -71,6 +71,14 @@ The Apache images of 6.3.0 have no `/usr/bin/rotatelogs`, so an `ErrorLog` that 
 - Fix: `apache-install.dockerfile` also copies `rotatelogs`, `htpasswd` and `htdigest` with their libraries.
 - Tested: `with-apache` 8.2 on arm64, Debian and Alpine. The tools run, and Apache answers 200 with the piped `ErrorLog`. amd64 and arm/v7 not run.
 
+### [#497](https://github.com/shinsenter/php/issues/497) Non-root containers log five lines about an ignored `user` at every start
+
+With `--user <uid>:0`, PHP-FPM logs "'user' directive is ignored when FPM is not running as root" for `user` and `group` of both pools, and Nginx warns that its `user` directive is ignored.
+
+- Cause: `php-envvars` wrote `user` and `group` into the pool file, and the Nginx start script passed `user` on the command line, whoever the container ran as.
+- Fix: without root, `php-envvars` leaves both out and the Nginx start script passes no `user`. Root containers are not changed.
+- Tested: the changed files on the published 8.4, 8.6 and 5.6 images, Debian and Alpine, root and non-root. arm64, 5.6 as emulated amd64. No full build.
+
 ## 6.3.0
 
 ### [#478](https://github.com/shinsenter/php/issues/478) arm/v7 images contain an aarch64 `s6-overlay-suexec`

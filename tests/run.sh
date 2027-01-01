@@ -313,6 +313,18 @@ test_defaults() {
     check_eq "web-do: root switches to APP_USER" "su-exec app:grp echo ok" "$(run_web_do 0)"
     check_eq "web-do: others run the command directly" "ok" "$(run_web_do 33)"
 
+    # Only root can set the user of the Nginx workers
+    local stubs="$bin/nginx" nginx_run
+    nginx_run="$(sed -n "/s6-service nginx longrun '/,/^'\$/{s/.*longrun '//;/^'\$/d;p;}" src/php/with-nginx/nginx-config.dockerfile)"
+    mkdir -p "$stubs"
+    printf '#!/bin/sh\nexit 0\n' >"$stubs/s6-service"
+    printf '#!/bin/sh\nshift; exec "$@"\n' >"$stubs/wait-for"
+    printf '#!/bin/sh\necho "$2"\n' >"$stubs/nginx"
+    chmod +x "$stubs"/*
+    run_nginx() { FAKE_UID="$1" APP_USER=app APP_GROUP=grp NGINX_PID="$bin/nginx.pid" PATH="$stubs:$bin:$PATH" bash -c "$nginx_run"; }
+    check_eq "nginx: root sets the user of the workers" "daemon off;user app grp;pid $bin/nginx.pid;" "$(run_nginx 0)"
+    check_eq "nginx: others start without a user directive" "daemon off;pid $bin/nginx.pid;" "$(run_nginx 33)"
+
     local utils="${web_do%/*}" dir="$bin/made"
     printf '#!/bin/sh\necho "$*" >&2\n' >"$bin/debug-echo"
     printf '#!/bin/sh\nexit 1\n' >"$bin/keep-owner"
