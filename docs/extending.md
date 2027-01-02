@@ -68,6 +68,8 @@ Example: To install PHP modules on first run, add `hooks/first-run` or `hooks/fi
 
 Enable `DEBUG=1` to see which hooks run.
 
+A script that fails is logged with its name and exit code, and the next one runs. A failing `migration` or `onready` script does not stop the container. A failing `config-test` script does.
+
 ### When `onlive` runs
 
 By default, `onlive` waits up to 60 seconds for `healthcheck` to pass, and is skipped if it never does.

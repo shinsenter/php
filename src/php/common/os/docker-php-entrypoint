@@ -120,7 +120,9 @@ if [ "$services" = 1 ] && ! hook --strict config-test; then
     exit 1
 fi
 
-hook migration onready
+# A failing script is logged with its name, and the container keeps running
+hook migration onready ||
+    debug-echo -w "A migration or onready script failed (see above), the container keeps running." >&2
 
 echo "$(date) root@${HOSTNAME:-$(hostname)}:$PWD\$ ${0##*/} $*" >>/var/log/startup.log
 
