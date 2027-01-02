@@ -8,6 +8,9 @@
 ################################################################################
 set -e
 
+# The config test shows a missing or broken file
+if has-cmd yq && ! yq . "$APP_PATH/.rr.yaml" >/dev/null 2>&1; then exit 0; fi
+
 if [ "$(id -u)" = 0 ]; then
     roadrunner-conf 'server.user'  "$APP_USER"
     roadrunner-conf 'server.group' "$APP_GROUP"

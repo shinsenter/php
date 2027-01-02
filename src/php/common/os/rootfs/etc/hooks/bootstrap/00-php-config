@@ -8,13 +8,15 @@
 ################################################################################
 # Generate PHP config
 if has-cmd php && has-cmd php-envvars; then
+    # The config test shows an ini file that PHP cannot parse
+    envvars() { php-envvars "$@" 2>&1 | grep -vE '^PHP: +syntax error' || true; }
     debug-echo "Generate PHP config."
     if is-true "$ALLOW_RUNTIME_PHP_ENVVARS"; then
         debug-echo "Export all env variables for PHP."
-        php-envvars export_envvars 2>&1
-        php-envvars write_dynamic_config 2>&1
+        envvars export_envvars
+        envvars write_dynamic_config
     else
-        php-envvars write_static_config 2>&1
+        envvars write_static_config
     fi
 fi
 

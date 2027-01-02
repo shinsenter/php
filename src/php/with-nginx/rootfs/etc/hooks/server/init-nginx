@@ -115,5 +115,3 @@ fi
 if ! is-true "$DISABLE_GREETING" && has-cmd nginx; then
     nginx -v 2>&1
 fi
-
-exec with-env nginx -t

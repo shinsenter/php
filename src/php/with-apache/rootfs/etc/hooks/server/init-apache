@@ -78,5 +78,3 @@ fi
 if ! is-true "$DISABLE_GREETING"; then
     apache2 -v 2>&1
 fi
-
-exec with-env apache2 -t
