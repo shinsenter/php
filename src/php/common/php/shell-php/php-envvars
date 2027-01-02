@@ -202,7 +202,7 @@ final class DockerPHP
         }, $content);
 
         if (null === $content) {
-            fwrite(STDERR, "Cannot update $file\n");
+            file_put_contents('php://stderr', "Cannot update $file\n");
             return;
         }
 

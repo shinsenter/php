@@ -91,6 +91,9 @@ test_lint() {
     local newer='\?\?|\?->|<=>|(^|[^_[:alnum:]>$])(fn|match)[[:space:]]*\(|\)[[:space:]]*:[[:space:]]*\??[a-z]+[[:space:]]*\{'
     check_eq "PHP heredocs keep to PHP 5.6 syntax" "" \
         "$(grep -nE "$newer" src/php/common/php/shell-php/* || true)"
+    # PHP reads them from stdin, where STDIN, STDOUT and STDERR exist only from 8.3
+    check_eq "PHP heredocs use no STDIN, STDOUT or STDERR" "" \
+        "$(grep -nwE 'STD(IN|OUT|ERR)' src/php/common/php/shell-php/* || true)"
 
     # Scripts are bash. These run with sh: before bash is installed on Alpine
     # (distro-patch, pkg-add and what it calls), or in the dockerfile-x build stage
