@@ -44,7 +44,7 @@ RUN <<'EOF'
 echo 'Configure OS middlewares'
 [ -z "$DEBUG" ] || set -x; set -e
 
-APK_PACKAGES='findutils ncurses run-parts shadow tar tzdata unzip xz' \
+APK_PACKAGES='findutils ncurses shadow tar tzdata unzip xz' \
 APT_PACKAGES='busybox ncurses-base ncurses-bin xz-utils' \
 pkg-add bash ca-certificates coreutils curl htop less openssl procps msmtp upgrade
 
@@ -55,7 +55,7 @@ has-cmd vi || { [ ! -x /bin/busybox ] || ln -s /bin/busybox /usr/local/bin/vi; }
 BASH_PATH="$(command -v bash)"
 SH_PATH="$(command -v sh 2>/dev/null || echo '/bin/sh')"
 if [ -x "$BASH_PATH" ]; then
-    sed -i '1s|^#!.*|#!/usr/bin/env bash|' /usr/local/utils/*
+    sed -i '1s|^#!.*|#!/bin/bash|' /usr/local/utils/*
     ln -nsf "$BASH_PATH" "$SH_PATH"
 fi
 
@@ -68,7 +68,7 @@ EOF
 # After the package upgrade, which would overwrite the libraries
 RUN --mount=type=bind,source=./common/os/patches/middleware-patch,target=/tmp/middleware-patch \
     --mount=type=bind,source=./helper_cache,target=/tmp/helper_cache \
-    sh /tmp/middleware-patch
+    bash /tmp/middleware-patch
 
 ################################################################################
 RUN <<'EOF'
@@ -91,8 +91,8 @@ web-mkdir "$APP_PATH"
 EOF
 
 ################################################################################
-ONBUILD RUN hook onbuild
-RUN DOCKER_NAME="shinsenter/***" hook onbuild
+ONBUILD RUN hook --strict onbuild
+RUN DOCKER_NAME="shinsenter/***" hook --strict onbuild
 
 ################################################################################
 RUN <<'EOF'
@@ -128,7 +128,7 @@ env-default CLEANUP_PHPDBG '$(has-cmd php-fpm && echo 1 || echo 0)'
 env-default '# Environment variables for sendmail'
 env-default SMTP_HOST 'mailpit'
 env-default SMTP_PORT '1025'
-env-default SMTP_LOG '$(log-path stdout)'
+env-default SMTP_LOG '$_stdout'
 env-default SMTP_FROM ''
 env-default SMTP_USER ''
 env-default SMTP_PASSWORD ''
@@ -155,6 +155,9 @@ mkcert --days 3652 \
     --cert-file /etc/ssl/site/server.crt \
     --key-file  /etc/ssl/site/server.key \
     localhost 127.0.0.1 ::1
+# site-cert replaces this pair in each container
+mkdir -p /usr/local/share
+sha256sum /etc/ssl/site/server.crt >/usr/local/share/site-cert.sha256
 
 if [ -f "$DOCKER_ENTRYPOINT" ]; then mv -f "$DOCKER_ENTRYPOINT" /init; fi
 

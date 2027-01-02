@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -6,6 +6,7 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
+site-cert
 web-chown fix /config/caddy /data/caddy /etc/caddy /etc/ssl/site
 
 if is-debug; then
@@ -27,6 +28,13 @@ http_port="$(listen-port "$SERVER_HTTP_PORT" 80)"
 https_port="$(listen-port "$SERVER_HTTPS_PORT" 443)"
 if [ "$http_port:$https_port" != 80:443 ]; then
     echo "export CADDY_HTTP_PORT=$http_port CADDY_HTTPS_PORT=$https_port" >>/etc/caddy/envvars || true
+fi
+
+sni="${SERVER_NAME%%[ ,]*}"
+sni="${sni#*://}"
+sni="${sni%:*}"
+if [ -n "$sni" ]; then
+    echo "export CADDY_DEFAULT_SNI=\"$sni\"" >>/etc/caddy/envvars || true
 fi
 
 mkdir -p /etc/caddy/Caddyfile.server.d

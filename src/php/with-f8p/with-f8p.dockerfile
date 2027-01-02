@@ -32,7 +32,6 @@ RUN env-default DISABLE_ONLIVE_HOOK '0'
 RUN env-default '# Other user-defined environment variables are from here'
 
 ################################################################################
-EXPOSE 2019
 EXPOSE 80
 EXPOSE 443
 EXPOSE 443/udp
@@ -41,10 +40,13 @@ CMD []
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ARG   BUILD_SOURCE_IMAGE
 LABEL build_from="$BUILD_SOURCE_IMAGE"
 
 ################################################################################
 LABEL traefik.enable=true
+LABEL org.shinsenter.deploy.http-port="80"
+LABEL org.shinsenter.deploy.health-port="2020"
+LABEL org.shinsenter.deploy.health-path="/readyz"
