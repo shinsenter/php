@@ -71,6 +71,8 @@ Enable `DEBUG=1` to see which hooks run.
 
 A script that fails is logged with its name and exit code, and the next one runs. A failing `migration` or `onready` script does not stop the container. A failing `config-test` script does.
 
+A failing `first-run`, `onboot` or `rebooted` script in `$APP_PATH/hooks/` stops the container with the exit code of the script, and so does a failing `bootstrap` script there in the server images. The same script in `/etc/hooks/` is only logged, and the container starts.
+
 ### When `onlive` runs
 
 By default, `onlive` waits up to 60 seconds for `healthcheck` to pass, and is skipped if it never does.
