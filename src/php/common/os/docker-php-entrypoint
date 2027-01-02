@@ -46,7 +46,10 @@ fi
 set -e
 
 export TZ="${TZ:=UTC}"
-if [ "$uid" = 0 ] && [ -n "$TZ" ] && [ -f "/usr/share/zoneinfo/$TZ" ]; then
+# Debian 13 keeps old names such as Asia/Saigon in tzdata-legacy, not installed
+if [ ! -f "/usr/share/zoneinfo/$TZ" ]; then
+    debug-echo -w "TZ=$TZ has no file in /usr/share/zoneinfo, so the system and cron stay on UTC." >&2
+elif [ "$uid" = 0 ]; then
     ln -nsf "/usr/share/zoneinfo/$TZ" /etc/localtime
     echo "$TZ" >/etc/timezone
 fi
