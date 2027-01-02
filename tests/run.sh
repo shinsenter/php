@@ -427,6 +427,16 @@ ini_expression() {
         foreach ($bad as $v) {
             if (preg_match($re, $v) !== 0) echo json_encode($v), " ";
         }' 2>&1)"
+    # The config test stops on an expression PHP would read as 0
+    local v check10="$BASE_DIR/src/php/common/os/rootfs/etc/hooks/config-test/10-php"
+    for v in "E_ALL & ~E_STRICT & ~E_DEPRECATED & ~E_USER_DEPRECATED" E_ALL 32767 -1 "~0" "E_ALL & ~(E_NOTICE | E_WARNING)"; do
+        check "config-test: PHP_ERROR_REPORTING=$v passes" env PHP_ERROR_REPORTING="$v" bash "$check10"
+    done
+    for v in "E_ALL & ~E_FOO" "E_ALL & ~" abc; do
+        check_eq "config-test: PHP_ERROR_REPORTING=$v stops" \
+            "PHP_ERROR_REPORTING=$v: use a number, or E_ names PHP knows joined with & | ^ ~ and parentheses." \
+            "$(PHP_ERROR_REPORTING="$v" bash "$check10" 2>&1)"
+    done
 }
 
 # The build guard must not pass on a script it could not extract
@@ -978,6 +988,22 @@ test_defaults() {
         "PHP_LISTEN=$stub/none/php.sock: the folder $stub/none does not exist." "$(PHP_LISTEN="$stub/none/php.sock" config_error '' '')"
     PHP_LISTEN="$stub/php.sock" config_test '' '' >/dev/null
     check_eq "config-test: a socket in a folder that exists passes" "0" "$?"
+    # Values PHP or FPM would read as 0
+    local v
+    for v in 512M 1g -1 1024; do
+        PHP_MEMORY_LIMIT="$v" config_test "" "" >/dev/null
+        check_eq "config-test: PHP_MEMORY_LIMIT=$v passes" "0" "$?"
+    done
+    for v in abc 256MB 1.5G; do
+        check_eq "config-test: PHP_MEMORY_LIMIT=$v stops" "PHP_MEMORY_LIMIT=$v: use a number of bytes, with K, M or G, or -1." "$(PHP_MEMORY_LIMIT="$v" config_error '' '')"
+    done
+    for v in 0660 660 0777; do
+        PHP_LISTEN_MODE="$v" config_test '' '' >/dev/null
+        check_eq "config-test: PHP_LISTEN_MODE=$v passes" "0" "$?"
+    done
+    for v in abc 0999 u+rw; do
+        check_eq "config-test: PHP_LISTEN_MODE=$v stops" "PHP_LISTEN_MODE=$v: use an octal mode such as 0660." "$(PHP_LISTEN_MODE="$v" config_error '' '')"
+    done
     # The service loads only the generated files, with a renamed pool among them
     printf '#!/bin/sh\necho "$*"; exit 1\n' >"$stub/php-fpm"
     check_eq "config-test: PHP-FPM tests the files the service starts with" \
