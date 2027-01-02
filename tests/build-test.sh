@@ -43,8 +43,9 @@ if [ "$SKIP_BUILD" = "1" ]; then
     exit 0
 fi
 
-# base-os and base-s6 have no PHP version, so no PHP image to build first
-if [ -n "${RECURSIVE:-1}" ] && [ -n "$BUILD_FROM_IMAGE" ] && [ -n "$PHP_VERSION" ]; then
+# base-os and base-s6 have no PHP version, so no PHP image to build first;
+# RECURSIVE=0 reuses the parent images already built
+if [ "${RECURSIVE:-1}" != 0 ] && [ -n "$BUILD_FROM_IMAGE" ] && [ -n "$PHP_VERSION" ]; then
     deps=""
     case "$BUILD_FROM_IMAGE" in
         */php)              deps="${PHP_VARIANT/-$1/}"; deps="${deps:-cli}" ;;
@@ -67,7 +68,8 @@ if [ -n "${RECURSIVE:-1}" ] && [ -n "$BUILD_FROM_IMAGE" ] && [ -n "$PHP_VERSION"
     fi
 fi
 
-if [ "$SKIP_SQUASH" = "1" ]; then
+# A server or app is built first, then squashed onto its local parent tag below
+if [ "$SKIP_SQUASH" = "1" ] || [ -n "$BUILD_PARENT" ]; then
     command="docker buildx build -f $BUILD_DOCKERFILE $BUILD_CONTEXT"
 else
     dockerfile="$BUILD_DOCKERFILE"
@@ -107,6 +109,19 @@ status_file="$(mktemp)"
         --build-arg PHP_VERSION=$PHP_VERSION \
         --build-arg S6_PATH=$S6_PATH \
         --build-arg S6_VERSION=$S6_VERSION || status=$?
+    if [ "$status" -eq 0 ] && [ "$SKIP_SQUASH" != "1" ] && [ -n "$BUILD_PARENT" ]; then
+        source "$BASE_DIR/build/helpers.sh"
+        parent="${BUILD_PARENT%@*}"
+        platform="linux/${PLATFORM:-$(uname -m)}"
+        squashed="$(mktemp)"
+
+        { check_parent_layers "$parent" "$BUILD_TAG" "$platform" \
+            && SQUASH_CMD="$SQUASH_SCRIPT" squash_dockerfile "$BUILD_TAG" "$parent" "$platform" >"$squashed" \
+            && docker buildx build -f "$squashed" "$BUILD_CONTEXT" --tag "$BUILD_TAG" \
+                --provenance=true --sbom=true --platform "$platform" \
+            && check_parent_layers "$parent" "$BUILD_TAG" "$platform"; } || status=$?
+        rm -f "$squashed"
+    fi
     echo "$status" >"$status_file"
 } 2>&1 | tee "$LOG_DIR/$(date +%Y%m%d)-build-$(slugify "${BUILD_TAG/shinsenter\//}").txt"
 

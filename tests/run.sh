@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -18,23 +18,30 @@ fail() {
     echo "FAIL: $*" >&2
 }
 
+# Indented, so that the output of a failed check stands apart
+quote() { printf '%s\n' "$1" | head -n "${2:-5}" | sed 's/^/    | /' >&2; }
+
+skip() { echo "skip: $*"; }
+
 # check "<description>" <command...>
 check() {
-    local description="$1"
+    local description="$1" output
     shift
-    if "$@" >/dev/null 2>&1; then
+    if output="$("$@" 2>&1)"; then
         PASSED=$((PASSED + 1))
     else
         fail "$description"
+        [ -z "$output" ] || quote "$output"
     fi
 }
 
 # check_not "<description>" <command...>
 check_not() {
-    local description="$1"
+    local description="$1" output
     shift
-    if "$@" >/dev/null 2>&1; then
+    if output="$("$@" 2>&1)"; then
         fail "$description"
+        [ -z "$output" ] || quote "$output"
     else
         PASSED=$((PASSED + 1))
     fi
@@ -44,6 +51,13 @@ check_not() {
 check_eq() {
     if [ "$2" = "$3" ]; then
         PASSED=$((PASSED + 1))
+    elif [ -z "$2" ]; then
+        fail "$1"
+        quote "$3" 20
+    elif [[ "$2$3" == *$'\n'* ]]; then
+        fail "$1"
+        echo "    expected:" >&2; quote "$2" 20
+        echo "    got:" >&2; quote "$3" 20
     else
         fail "$1 (expected '$2', got '$3')"
     fi
@@ -71,6 +85,37 @@ finish() {
     [ "$FAILED" -eq 0 ]
 }
 
+# The README of a Docker Hub page in build/related.txt, empty when none
+readme_of() {
+    local file
+    case "$1" in
+        php)           file=README.md ;;
+        phpfpm-nginx)  file=src/php/with-nginx/README.md ;;
+        phpfpm-apache) file=src/php/with-apache/README.md ;;
+        frankenphp)    file=src/php/with-f8p/README.md ;;
+        roadrunner)    file=src/php/with-roadrunner/README.md ;;
+        base-os|base-s6) file="src/php/$1/README.md" ;;
+        *) file="src/webapps/$1/README.md"
+           [ -f "$BASE_DIR/$file" ] || file="src/utilities/$1/README.md" ;;
+    esac
+    [ -f "$BASE_DIR/$file" ] && echo "$file"
+}
+
+# The "Related images" block that build/related.txt gives a page
+related_block() {
+    local name
+    echo "## Related images"
+    echo
+    for name in $(sed -n "s/^$1://p" "$BASE_DIR/build/related.txt"); do
+        echo "- [shinsenter/$name](https://hub.docker.com/r/shinsenter/$name)"
+    done
+}
+
+# The block in a README, up to the next heading. $( ) drops the blank lines
+readme_block() {
+    awk '/^## / { on = ($0 == "## Related images") } on' "$1"
+}
+
 test_lint() {
     cd "$BASE_DIR" || exit 1
 
@@ -93,11 +138,9 @@ test_lint() {
         "$(grep -nE "$newer" src/php/common/php/shell-php/* || true)"
 
     # Scripts are bash. These run with sh: before bash is installed on Alpine
-    # (pkg-add and what it calls), as `sh <file>` from a Dockerfile,
-    # or in the dockerfile-x build stage
+    # (distro-patch, pkg-add and what it calls), or in the dockerfile-x build stage
     local sh_allowed=" .dockerfile-x/patches/bump-go-deps.sh .dockerfile-x/patches/bump-yarn-deps.sh
-        src/php/common/os/patches/distro-patch src/php/common/os/patches/middleware-patch
-        src/php/with-apache/apache-build src/php/with-nginx/nginx-build
+        src/php/common/os/patches/distro-patch
         src/php/common/os/rootfs/usr/local/utils/pkg-add src/php/common/os/rootfs/usr/local/utils/has-cmd
         src/php/common/os/rootfs/usr/local/utils/debug-echo src/php/common/os/rootfs/usr/local/utils/is-debug
         src/php/common/os/rootfs/usr/local/utils/is-true "
@@ -111,9 +154,79 @@ test_lint() {
     check_eq "files with a tab character" "" \
         "$(grep -l "$(printf '\t')" tests/*.sh tests/tools/*.sh build/*.sh)"
 
+    # Deploy labels are a contract: every key is in the docs table
+    local key missing=""
+    for key in $(git ls-files '*.dockerfile' | xargs grep -ho 'org\.shinsenter\.deploy\.[a-z-]*' | sort -u); do
+        grep -qF "| \`$key\`" docs/settings.md || missing="$missing $key"
+    done
+    check_eq "deploy labels missing from docs/settings.md" "" "${missing# }"
+
+    # A port that listens on localhost only would be published with -P for nothing
+    check_eq "EXPOSE of a port other than 22, 80 and 443" "" \
+        "$(git ls-files -z src/php | xargs -0 grep -nE '^EXPOSE' | grep -vE 'EXPOSE (22|80|443|443/udp)$' || true)"
+
     # Docker Hub cuts a longer description
     check_eq "READMEs over the Docker Hub limit of 25000 bytes" "" \
         "$(find README.md src -name README.md -size +25000c)"
+
+    local page name names readme unknown="" unlisted=""
+    while IFS=: read -r page names; do
+        readme="$(readme_of "$page")"
+        for name in $page $names; do
+            [ -n "$(readme_of "$name")" ] || unknown="$unknown $name"
+        done
+        [ -n "$readme" ] || continue
+        check_eq "Related images in $readme differ from build/related.txt" \
+            "$(related_block "$page")" "$(readme_block "$readme")"
+    done < <(grep -E '^[a-z0-9-]+:' build/related.txt)
+    check_eq "names in build/related.txt with no image folder" "" "${unknown# }"
+    for readme in README.md src/php/with-*/README.md src/php/base-*/README.md src/webapps/*/README.md src/utilities/*/README.md; do
+        grep -q '^## Related images$' "$readme" || unlisted="$unlisted $readme"
+    done
+    check_eq "image READMEs without related images" "" "${unlisted# }"
+
+    # PHP that reads its script from stdin has no STDIN, STDOUT or STDERR
+    # before PHP 8.3. php -r and script files have them
+    check_eq "STDIN, STDOUT or STDERR in PHP read from stdin" "" \
+        "$(git ls-files -z src | xargs -0 grep -lE '(^|[^-[:alnum:]_])php[^|;&]*<<' | xargs awk -v q="'" '
+            FNR == 1 { end = "" }
+            end != "" && $0 == end { end = ""; next }
+            end != "" && /(^|[^[:alnum:]_])STD(IN|OUT|ERR)([^[:alnum:]_]|$)/ { print FILENAME ":" FNR }
+            end == "" && /(^|[^-[:alnum:]_])php[^|;&]*<</ {
+                end = $0; sub(/.*<<-?[ \t]*/, "", end); gsub("[" q "\"]", "", end); sub(/[^[:alnum:]_].*/, "", end)
+            }')"
+
+    # A health path in the labels is one the image answers: its server
+    # has the path, and without PHP-FPM /readyz has nothing to ask
+    local path server wrong=""
+    for file in src/php/with-*/with-*.dockerfile; do
+        server="${file%/*}"
+        for path in $(sed -n 's/.*org\.shinsenter\.deploy\.health-path="\([^"]*\)".*/\1/p' "$file"); do
+            grep -rqF "$path" "$server/rootfs" || wrong="$wrong $file:$path"
+        done
+    done
+    for file in $(git ls-files 'src/*.dockerfile' | xargs grep -l 's6-service php-fpm disable'); do
+        path="$(sed -n 's/.*org\.shinsenter\.deploy\.health-path="\([^"]*\)".*/\1/p' "$file")"
+        [ -n "$path" ] && [ "$path" != /readyz ] || wrong="$wrong $file:${path:-/readyz of the parent}"
+    done
+    check_eq "health paths an image cannot answer" "" "${wrong# }"
+
+    # A job for another platform runs, pulls or inspects that platform,
+    # without --platform Docker takes the one of the runner
+    check_eq "docker commands without --platform in a job for another platform" "" \
+        "$(grep -lE 'matrix\.platform|inputs\.platform|setup-qemu-action' .github/workflows/*.yml .github/actions/*/action.yml |
+            xargs grep -nE 'docker +(run|create|pull|inspect|image +inspect)( |$)' | grep -v -- '--platform')"
+
+    # GitHub wraps a longer one on a phone, and the Run button leaves the screen
+    check_eq "workflow_dispatch input descriptions over 30 characters" "" \
+        "$(awk '
+            FNR == 1 { on = 0 }
+            /^  workflow_dispatch:/ { on = 1; next }
+            on && /^  [^ ]/ { on = 0 }
+            on && /^ +description:/ {
+                text = $0; sub(/^ +description: */, "", text); gsub(/^["\047]|["\047]$/, "", text)
+                if (length(text) > 30) print FILENAME ":" FNR ": " text
+            }' .github/workflows/*.yml)"
 
     finish
 }
@@ -166,8 +279,26 @@ test_backports() {
 }
 
 test_config() {
+    # The lookups get fixed answers, and the local- images are not published
+    local net
+    net="$(mktemp -d)"
+    cat >"$net/curl" <<'EOF'
+#!/bin/sh
+out=/dev/stdout
+for arg; do [ "$prev" = -o ] && out="$arg"; prev="$arg"; done
+case "$arg" in
+    *api.github.com/*/tags*) echo '[{"name":"v1.2.3"}]' >"$out" ;;
+    *api.github.com/*/releases/latest) echo '{"tag_name":"v1.2.3"}' >"$out" ;;
+    */tags/local-*) echo '{"message":"httperror 404: not found"}' >"$out"; printf 404; exit 0 ;;
+    *registry.hub.docker.com/*/tags/*) echo '{"digest":"sha256:0123"}' >"$out" ;;
+    *) echo 'httperror 404: not found' >"$out"; printf 404; exit 0 ;;
+esac
+printf 200
+EOF
+    printf '#!/bin/sh\nexit 1\n' >"$net/docker"
+    chmod +x "$net"/*
     config_value() {
-        BUILD_TAG_PREFIX=local- "$BASE_DIR/build/config.sh" "$@" 2>/dev/null
+        PATH="${STUBS:+$STUBS:}$net:$PATH" BUILD_TAG_PREFIX=local- "$BASE_DIR/build/config.sh" "$@" 2>/dev/null
     }
 
     for version in 5.6 7.0; do
@@ -189,7 +320,7 @@ test_config() {
 
     local stub fingerprint
     stub="$(mktemp -d)"
-    plan_of() { PATH="$stub:$PATH" config_value '' base-os '' | grep -v '^BUILD_DATE='; }
+    plan_of() { STUBS="$stub" config_value '' base-os '' | grep -v '^BUILD_DATE='; }
     fingerprint="$(SECURITY_TARGETS= config_value '' base-os '' | sed -n "s/^BUILD_FINGERPRINT='\(.*\)'$/\1/p")"
     printf '#!/bin/sh\necho %s\n' "'{\"annotations\":{\"org.shinsenter.build.fingerprint\":\"$fingerprint\"}}'" >"$stub/docker"
     chmod +x "$stub/docker"
@@ -202,7 +333,7 @@ test_config() {
     rm -rf "$stub"
 
     # No prefix: only released images get archive tags
-    fp() { BUILD_TAG_PREFIX= "$BASE_DIR/build/config.sh" '' cli 8.5 2>/dev/null | grep '^BUILD_FINGERPRINT='; }
+    fp() { PATH="$net:$PATH" BUILD_TAG_PREFIX= "$BASE_DIR/build/config.sh" '' cli 8.5 2>/dev/null | grep '^BUILD_FINGERPRINT='; }
     check_eq "the dated archive tags stay out of the fingerprint" \
         "$(ARCHIVES_REPO= fp)" "$(ARCHIVES_REPO=example/archives fp)"
 
@@ -215,6 +346,33 @@ test_config() {
     check_eq "s6 arch arm64" aarch64 "$(s6_arch arm64 '' x86_64)"
     check_eq "s6 arch without platform args" arm "$(s6_arch '' '' armv7l)"
 
+    # s6 waits the whole kill grace on every stop, after the servers have stopped:
+    # it must stay well below the 10 s after which Docker kills the container
+    local kill_grace
+    kill_grace="$(sed -n 's/.*env-default S6_KILL_GRACETIME \([0-9]*\).*/\1/p' "$BASE_DIR/src/php/common/os/os-s6-overlay.dockerfile")"
+    check "s6 kill grace leaves docker stop its 10 s" test "${kill_grace:-99999}" -le 5000
+
+    check_eq "an app keeps the layers of its parent" "BUILD_PARENT='shinsenter/phpfpm-apache:local-php8.5'" \
+        "$(config_value '' app-wordpress 8.5 | grep '^BUILD_PARENT=')"
+    check_eq "a mirrored app keeps the mirrored parent" "BUILD_PARENT='example/phpfpm-nginx:local-php8.5-alpine'" \
+        "$(MIRROR_REPO=example config_value alpine app-laravel 8.5 | grep '^BUILD_PARENT=')"
+    local server
+    for server in "'' with-nginx 8.5 fpm" "'' with-apache 8.5 fpm" "'' with-roadrunner 8.5 cli" \
+        "'' with-f8p 8.5 zts" "'' with-f8p 8.6 cli" "alpine with-nginx 8.5 fpm-alpine"; do
+        eval "set -- $server"
+        check_eq "$2 $3 ${1:-debian} keeps the layers of its base" "BUILD_PARENT='shinsenter/php:local-$3-$4'" \
+            "$(config_value "$1" "$2" "$3" | grep '^BUILD_PARENT=')"
+    done
+    check_eq "a mirrored server keeps the mirrored base" "BUILD_PARENT='example/php:local-8.5-fpm'" \
+        "$(MIRROR_REPO=example config_value '' with-nginx 8.5 | grep '^BUILD_PARENT=')"
+    check_eq "an image without a parent is squashed into one layer" "BUILD_PARENT=''" \
+        "$(config_value '' base-os '' | grep '^BUILD_PARENT=')"
+    check "the squash mode is in the server fingerprint" grep -qF '(layers:parent)' \
+        <<<"$(config_value '' with-nginx 8.5 | grep '^BUILD_CACHE_KEY=')"
+    check "the squash mode is in the app fingerprint" grep -qF '(layers:parent)' \
+        <<<"$(config_value '' app-wordpress 8.5 | grep '^BUILD_CACHE_KEY=')"
+
+    rm -rf "$net"
     finish
 }
 
@@ -295,12 +453,8 @@ EOF
     finish download
 }
 
-# Needs PHP: each value goes through ini_val and back through the ini parser
+# Each value goes through ini_val and back through the ini parser
 ini_quoting() {
-    if ! command -v php >/dev/null 2>&1; then
-        echo "skip: ini values survive the parser (no php)"
-        return
-    fi
     local code
     code="$(sed -n '/private function ini_val/,/^    }/{s/private //;p;}' "$BASE_DIR/src/php/common/php/shell-php/php-envvars")"
     check_eq "ini values survive the parser" "" "$(INI_HOME=/h php -n -r "$code"'
@@ -323,10 +477,6 @@ ini_quoting() {
 
 # A broken expression written as is would drop the whole ini
 ini_expression() {
-    if ! command -v php >/dev/null 2>&1; then
-        echo "skip: only whole expressions are written as is (no php)"
-        return
-    fi
     local regex
     regex="$(sed -n "s/.*preg_match('\(.*(?<e>.*\/D\)', .*/\1/p" "$BASE_DIR/src/php/common/php/shell-php/php-envvars")"
     check_eq "only whole expressions are written as is" "" "$(RE="$regex" php -n -r '
@@ -339,14 +489,20 @@ ini_expression() {
         foreach ($bad as $v) {
             if (preg_match($re, $v) !== 0) echo json_encode($v), " ";
         }' 2>&1)"
+    # The config test stops on an expression PHP would read as 0
+    local v check10="$BASE_DIR/src/php/common/os/rootfs/etc/hooks/config-test/10-php"
+    for v in "E_ALL & ~E_STRICT & ~E_DEPRECATED & ~E_USER_DEPRECATED" E_ALL 32767 -1 "~0" "E_ALL & ~(E_NOTICE | E_WARNING)"; do
+        check "config-test: PHP_ERROR_REPORTING=$v passes" env PHP_ERROR_REPORTING="$v" bash "$check10"
+    done
+    for v in "E_ALL & ~E_FOO" "E_ALL & ~" abc; do
+        check_eq "config-test: PHP_ERROR_REPORTING=$v stops" \
+            "PHP_ERROR_REPORTING=$v: use a number, or E_ names PHP knows joined with & | ^ ~ and parentheses." \
+            "$(PHP_ERROR_REPORTING="$v" bash "$check10" 2>&1)"
+    done
 }
 
 # The build guard must not pass on a script it could not extract
 build_guard() {
-    if ! command -v php >/dev/null 2>&1; then
-        echo "skip: build guard (no php)"
-        return
-    fi
     local tmp guard script
     tmp="$(mktemp -d)"
     script="$BASE_DIR/src/php/common/php/shell-php/php-envvars"
@@ -360,25 +516,39 @@ build_guard() {
     check_not "build guard fails on a renamed marker" run_guard "$tmp/renamed"
     printf "exec php <<'DockerPHP'\nDockerPHP\n" >"$tmp/empty"
     check_not "build guard fails on an empty script" run_guard "$tmp/empty"
+
+    # The services ask for the paths at each start, without PHP
+    printf '#!/bin/sh\nexit 1\n' >"$tmp/php"
+    chmod +x "$tmp/php"
+    check_eq "php-envvars: php_conf without PHP" "/x/conf.d/zz-docker-shinsenter-php.ini" "$(PHP_INI_DIR=/x PATH="$tmp:$PATH" bash "$script" php_conf)"
+    check_eq "php-envvars: fpm_conf without PHP" "/x-fpm.d/zz-docker-shinsenter-php.conf" "$(PHP_INI_DIR=/x PATH="$tmp:$PATH" bash "$script" fpm_conf)"
+    check_eq "php-envvars: the /etc/php paths without PHP_INI_DIR" "/etc/php/conf.d/zz-docker-shinsenter-php.ini /etc/php/php-fpm.d/zz-docker-shinsenter-php.conf" \
+        "$(PHP_INI_DIR='' PATH="$tmp:$PATH" bash "$script" php_conf; echo -n ' '; PHP_INI_DIR='' PATH="$tmp:$PATH" bash "$script" fpm_conf)"
     rm -r "$tmp"
 }
 
 fpm_pools() {
-    if ! command -v php >/dev/null 2>&1; then
-        echo "skip: FPM pools (no php)"
-        return
-    fi
     local tmp conf pool pass
     tmp="$(mktemp -d)"
     mkdir "$tmp/php-fpm.d"
     cat >"$tmp/php-fpm" <<'STUB'
 #!/bin/sh
+# Like FPM, no dump when a loaded file holds a wrong value
+files="${0%/*}"/php-fpm.d/*.conf
+root=no; case " $* " in *" --allow-to-run-as-root "*) root=yes ;; esac
+while [ $# -gt 0 ]; do [ "$1" != -y ] || files="$(sed -n 's/^include *= *//p' "$2")"; shift; done
+! grep -qs '^pm = bogus' $files || exit 78
+! echo $files | grep -q 'bad\.conf' || { echo '[01-Jan-2027 00:00:00] ERROR: [bad.conf:5] unable to parse'; exit 78; }
+# As root, a pool without a user needs --allow-to-run-as-root, as the service has
+[ $root = yes ] || ! grep -qs '^\[nouser\]' $files || { echo '[01-Jan-2027 00:00:00] ALERT: [pool nouser] no user'; exit 78; }
 printf '[%s]\n' global
 echo 'daemonize = no'
 echo '[www]'
 echo 'user = www-data'
 echo 'group = www-data'
 echo 'listen = 9000'
+echo 'pm = dynamic'
+echo 'request_terminate_timeout = 0'
 echo 'pm.max_children = 5'
 echo '[two]'
 echo 'user = www-data'
@@ -411,6 +581,50 @@ STUB
         rm "$tmp"/php-fpm.d/*.conf
     done
 
+    # A wrong value must reach FPM on every start, so that the test stops the container
+    for pass in 1 2 3; do
+        env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" PHP_PM=bogus \
+            bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config >/dev/null 2>&1
+        check_eq "FPM pools: a wrong value is written again on restart ($pass)" "pm = bogus|[two]" \
+            "$(grep -E '^pm =|^\[two\]' "$tmp"/php-fpm.d/*.conf | head -n2 | paste -sd'|' -)"
+    done
+    rm "$tmp"/php-fpm.d/*.conf
+
+    # FPM names a file of yours it cannot read, the config test then finds no pool
+    touch "$tmp/php-fpm.d/bad.conf"
+    check_eq "FPM pools: the error of a file FPM cannot read is shown" \
+        "[01-Jan-2027 00:00:00] ERROR: [bad.conf:5] unable to parse" \
+        "$(env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config 2>&1 >/dev/null)"
+    check_not "FPM pools: and the generated file has no pool" grep -q '^\[www\]' "$tmp/php-fpm.d/zz-docker-shinsenter-php.conf"
+    rm "$tmp"/php-fpm.d/*.conf
+
+    # FPM refuses an empty time, and Compose passes ${X} of an unset X as empty
+    env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" PHP_REQUEST_TERMINATE_TIMEOUT= \
+        bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config >/dev/null 2>&1
+    check_not "FPM pools: an empty variable writes no empty setting" \
+        grep -qE '^request_terminate_timeout = ?$' "$tmp/php-fpm.d/zz-docker-shinsenter-php.conf"
+    rm "$tmp"/php-fpm.d/*.conf
+
+    # The service runs FPM as root when a pool names no user
+    printf '[nouser]\nlisten = 9003\n' >"$tmp/php-fpm.d/nouser.conf"
+    env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config >/dev/null 2>&1
+    check "FPM pools: a pool file without a user keeps the main pool" grep -q '^\[www\]' "$tmp/php-fpm.d/zz-docker-shinsenter-php.conf"
+    rm "$tmp"/php-fpm.d/*.conf
+
+    # The settings of the user apply to PHP and FPM, not to the script that writes them.
+    # A new value at each pass shows that both files are written again
+    local ini="$tmp/php/conf.d" opts
+    for opts in "PHP_DISABLE_FUNCTIONS=exec" "PHP_OPEN_BASEDIR=/nowhere PHP_AUTO_PREPEND_FILE=/nowhere.php" \
+        "PHP_DISABLE_FUNCTIONS=exec,shell_exec,passthru,system,proc_open PHP_OPEN_BASEDIR=/nowhere"; do
+        for pass in 1 2 3; do
+            env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" PHP_INI_SCAN_DIR="$ini" $opts PHP_PRECISION="1$pass" PHP_PM_MAX_CHILDREN="$pass" \
+                bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config >/dev/null 2>&1
+            check_eq "FPM pools: $opts does not stop the script ($pass)" "precision = 1$pass|pm.max_children = $pass|[two]" \
+                "$(cat "$ini"/*.ini "$tmp"/php-fpm.d/*.conf | grep -E '^(precision|pm.max_children) =|^\[two\]' | head -n3 | paste -sd'|' -)"
+        done
+        rm -r "$ini" "$tmp"/php-fpm.d/*.conf
+    done
+
     # Without root, FPM logs a notice for every user or group it is given.
     # The dump above holds them in both pools, as www.conf does
     local uid mode owners
@@ -439,12 +653,7 @@ STUB
     rm -rf "$tmp"
 }
 
-# Needs PHP, which the host may not have
 envfile_multiline() {
-    if ! command -v php >/dev/null 2>&1; then
-        echo "skip: env file with multi-line values (no php)"
-        return
-    fi
     local tmp utils name pass
     utils="$BASE_DIR/src/php/common/os/rootfs/usr/local/utils"
     tmp="$(mktemp -d)"
@@ -527,6 +736,73 @@ test_defaults() {
     check_eq "nginx: non-root passes no user, which Nginx would ignore with a warning" \
         "-g daemon off;pid $bin/nginx.pid;" "$(run_nginx 1000)"
 
+    # The Apache service script, run in its service folder as s6 runs it
+    local apache_run
+    apache_run="$(awk "/s6-service apache longrun '/{on=1; next} on && /^'\$/{exit} on" \
+        src/php/with-apache/apache-config.dockerfile)"
+    mkdir "$bin/apache-svc"
+    printf '#!/bin/sh\necho "$*"\n' >"$bin/nginx-stubs/apache2"
+    printf '#!/bin/sh\necho /dev/stderr\n' >"$bin/nginx-stubs/log-path"
+    printf '#!/bin/sh\n[ -n "$DEBUG" ]\n' >"$bin/nginx-stubs/is-debug"
+    chmod +x "$bin/nginx-stubs"/*
+    run_apache() { (cd "$bin/apache-svc" && DEBUG="$1" APACHE_PID="$bin/apache.pid" PATH="$bin/nginx-stubs:$PATH" bash -c "$apache_run" apache); }
+
+    check_eq "apache: the service script starts Apache" "-E /dev/stderr -DFOREGROUND" "$(run_apache '')"
+    check_not "apache: it keeps the stop signal of the service" test -e "$bin/apache-svc/down-signal"
+    check_eq "apache: DEBUG runs one process" "-E /dev/stderr -DFOREGROUND -X" "$(run_apache 1)"
+    check_eq "apache: which stops on SIGTERM, as it ignores SIGWINCH then" "SIGTERM" "$(cat "$bin/apache-svc/down-signal")"
+
+    # WordPress cron: crond as root, the service loop without root
+    local app="$bin/app-stubs" wp_cron wp_env
+    mkdir "$app"
+    cp src/php/common/os/rootfs/usr/local/utils/is-true "$app/"
+    printf '#!/bin/sh\necho "s6-svc $*"\n' >"$app/s6-svc"
+    printf '#!/bin/sh\necho "wp $*"\n' >"$app/wp"
+    # one turn of the loop, then the second sleep ends it
+    printf '#!/bin/sh\n[ ! -e "%s/slept" ] && touch "%s/slept"\n' "$app" "$app" >"$app/sleep"
+    chmod +x "$app"/*
+
+    wp_cron="$(awk "/s6-service wordpress-cron longrun '/{on=1; next} on && /^'\$/{exit} on" \
+        src/webapps/wordpress/wordpress.dockerfile)"
+    run_wp_cron() { rm -f "$app/slept"; FAKE_UID="$1" WORDPRESS_CRON="$2" PATH="$app:$bin:$PATH" bash -c "$wp_cron"; }
+    check_eq "wordpress: the cron service stays down as root, where crond runs" "s6-svc -Od ." "$(run_wp_cron 0 1)"
+    check_eq "wordpress: the cron service stays down without WORDPRESS_CRON" "s6-svc -Od ." "$(run_wp_cron 1000 '')"
+    check_eq "wordpress: without root the service runs the due events" \
+        "wp core is-installed"$'\n'"wp cron event run --due-now" "$(run_wp_cron 1000 1)"
+
+    wp_env="$(grep -o "ENABLE_CRONTAB *'.*'" src/webapps/wordpress/wordpress.dockerfile | sed "s/^ENABLE_CRONTAB *'//; s/'\$//")"
+    crontab_on() { FAKE_UID="$1" WORDPRESS_CRON="$2" PATH="$app:$bin:$PATH" bash -c "echo $wp_env"; }
+    check_eq "wordpress: WORDPRESS_CRON turns on crond as root" "1" "$(crontab_on 0 1)"
+    check_eq "wordpress: but not without root, which has no crond" "0" "$(crontab_on 1000 1)"
+
+    # Symfony: the cache is rebuilt before migrations read it
+    mkdir -p "$app/sf/bin"
+    touch "$app/sf/bin/console"
+    printf '#!/bin/sh\n[ "$2" = --help ] || echo "$1"\n' >"$app/console"
+    printf '#!/bin/sh\necho "$*"\n' >"$app/debug-echo"
+    chmod +x "$app"/*
+
+    check_eq "symfony: cache:clear runs before the migrations" "cache:clear"$'\n'"doctrine:migrations:migrate" \
+        "$(APP_PATH="$app/sf" SYMFONY_AUTO_MIGRATION=1 SYMFONY_AUTO_OPTIMIZE=1 PATH="$app:$PATH" \
+            bash src/webapps/symfony/rootfs/etc/hooks/application/init-symfony)"
+
+    # with-env: APP_ROOT from the default env file, or from the file in ENV
+    local with_env
+    with_env="$(sed "s#/etc/environment#$bin/none#; s#/usr/local/etc/.env#$bin/default.env#" src/php/common/os/rootfs/usr/local/utils/with-env)"
+    printf '#!/bin/sh\necho "${WEBHOME:-/app}/$DOCUMENT_ROOT"\n' >"$bin/app-root"
+    chmod +x "$bin/app-root"
+    # shellcheck disable=SC2016
+    echo 'APP_ROOT="$(app-root)"' >"$bin/default.env"
+    app_root() { (cd "$bin" && ENV="$1" PATH="$bin:$PATH" bash -c "$with_env" with-env printenv APP_ROOT); }
+
+    check_eq "with-env: APP_ROOT from the default env file" "/app/" "$(app_root '')"
+    echo 'export APP_ROOT=/custom' >"$bin/set.env"
+    check_eq "with-env: an ENV file that sets APP_ROOT keeps it" "/custom" "$(app_root "$bin/set.env")"
+    echo 'export DOCUMENT_ROOT=web' >"$bin/root.env"
+    check_eq "with-env: an ENV file that sets DOCUMENT_ROOT changes APP_ROOT" "/app/web" "$(app_root "$bin/root.env")"
+    echo 'export WEBHOME=/srv' >"$bin/home.env"
+    check_eq "with-env: an ENV file that sets WEBHOME changes APP_ROOT" "/srv/" "$(app_root "$bin/home.env")"
+
     local utils="${web_do%/*}" dir="$bin/made"
     printf '#!/bin/sh\necho "$*" >&2\n' >"$bin/debug-echo"
     printf '#!/bin/sh\nexit 1\n' >"$bin/keep-owner"
@@ -553,6 +829,55 @@ test_defaults() {
     check_eq "listen-port: a Kubernetes service URL is ignored" "443" "$(bash "$utils/listen-port" tcp://10.0.0.1:443 443)"
     check_eq "listen-port: not a number gives the default" "80" "$(bash "$utils/listen-port" 80a 80)"
 
+    # site-cert: a key per container, only in place of the built-in pair
+    if command -v openssl >/dev/null && command -v sha256sum >/dev/null; then
+        local site="$bin/site" site_cert="$bin/site-cert" builtin_pair
+        sed "s#/etc/ssl/site#$site#; s#/usr/local/share/site-cert.sha256#$bin/builtin.sum#; s#/proc/self/mountinfo#$bin/mountinfo#" \
+            "$utils/site-cert" >"$site_cert"
+        cp "$utils/mkcert" "$bin/mkcert"
+        chmod +x "$site_cert" "$bin/mkcert"
+
+        reset_site() {
+            rm -rf "$site"; mkdir -p "$site"; : >"$site/dhparam.pem"
+            PATH="$bin:$PATH" bash "$utils/mkcert" --cert-file "$site/server.crt" --key-file "$site/server.key" localhost >/dev/null 2>&1
+            sha256sum "$site/server.crt" >"$bin/builtin.sum"
+            : >"$bin/mountinfo"
+            builtin_pair="$(cat "$site/server.crt" "$site/server.key")"
+        }
+        site_cert() { PATH="$bin:$PATH" bash "$site_cert" 2>/dev/null; }
+        pair() { cat "$site/server.crt" "$site/server.key"; }
+
+        reset_site; site_cert
+        local first; first="$(pair)"
+        check_not "site-cert: the test has a built-in pair" [ -z "$builtin_pair" ]
+        check_not "site-cert: the built-in pair is replaced" [ "$first" = "$builtin_pair" ]
+        check "site-cert: the new key matches the new certificate" bash -c \
+            "[ \"\$(openssl x509 -in '$site/server.crt' -noout -pubkey)\" = \"\$(openssl pkey -in '$site/server.key' -pubout)\" ]"
+        check_eq "site-cert: the key is not readable by others" "640" "$(stat -c %a "$site/server.key" 2>/dev/null || stat -f %Lp "$site/server.key")"
+        check_eq "site-cert: nothing is left in the folder" "dhparam.pem server.crt server.key" "$(ls -A "$site" | join_lines)"
+        site_cert
+        check_eq "site-cert: a second start keeps the key" "$first" "$(pair)"
+
+        reset_site; echo "1 2 3 4 $site rw - x" >"$bin/mountinfo"; site_cert
+        check_eq "site-cert: a mounted folder is not touched" "$builtin_pair" "$(pair)"
+        reset_site; echo "1 2 3 4 $site/server.key rw - x" >"$bin/mountinfo"; site_cert
+        check_eq "site-cert: a mounted key is not touched" "$builtin_pair" "$(pair)"
+
+        reset_site; printf '#!/bin/sh\nexit 1\n' >"$bin/mkcert"; site_cert
+        check_eq "site-cert: a failure keeps the built-in pair" "$builtin_pair" "$(pair)"
+        check_eq "site-cert: a failure leaves nothing behind" "dhparam.pem server.crt server.key" "$(ls -A "$site" | join_lines)"
+        check "site-cert: a failure does not stop the start" site_cert
+
+        cp "$utils/mkcert" "$bin/mkcert"
+        if [ "$(id -u)" != 0 ]; then
+            reset_site; chmod 555 "$site"; site_cert
+            check_eq "site-cert: a read-only folder keeps the built-in pair" "$builtin_pair" "$(pair)"
+            chmod 755 "$site"
+        fi
+    else
+        skip "site-cert: no openssl or sha256sum"
+    fi
+
     printf '#!/bin/bash\nexec "$@"\n' >"$bin/with-env"
     printf '#!/bin/bash\n[ "$1" != php-fpm ] || [ -n "$FAKE_FPM" ]\n' >"$bin/has-cmd"
     printf '#!/bin/bash\necho "curl ${*: -1}"\n' >"$bin/curl"
@@ -564,6 +889,30 @@ test_defaults() {
     check_eq "healthcheck: another URL is kept" "curl http://127.0.0.1/up" "$(health http://127.0.0.1/up 1)"
     check_eq "healthcheck: no URL pings PHP-FPM" "php -n /usr/local/utils/fpm-ping" "$(health '' 1)"
     check_not "healthcheck: no URL and no PHP-FPM fails" health '' ''
+
+    # The entrypoint of the php image, with the block the build writes in it
+    local init="$bin/init" stubs="$bin/init-stubs" block
+    block="$(sed -n '/^    sed -i .\/exec "\$@"\/c\\$/,/^exec "\$@"'"'"' \/init$/p' src/php/common/php/php-extensions.dockerfile)"
+    check "entrypoint: the block for /init is found" test -n "$block"
+
+    mkdir "$stubs"
+    # As GNU sed writes it: the lines after c\, without their \n\ ends
+    { printf '#!/bin/sh\nset -e\nif [ "${1#-}" != "$1" ]; then\n\tset -- php-fpm "$@"\nfi\n\n'
+      sed -e 1d -e 's/\\n\\$//' -e "s/' \/init\$//" <<<"$block"; } >"$init"
+    printf '#!/bin/sh\necho "$CONF/$1"\n' >"$stubs/php-envvars"
+    for cmd in php-fpm web-do args; do printf '#!/bin/sh\nprintf "[%%s]" %s "$@"\n' "$cmd" >"$stubs/$cmd"; done
+    chmod +x "$stubs"/*
+    touch "$stubs/php_conf" "$stubs/fpm_conf"
+    entry() { CONF="$stubs" PATH="$stubs:$PATH" bash "$init" "$@"; }
+    local fpm="[php-fpm][-c][$stubs/php_conf][-y][$stubs/fpm_conf][--allow-to-run-as-root][-d][clear_env=no]"
+
+    check_eq "entrypoint: arguments that name php-fpm pass as they are" "[args][echo a; : php-fpm x; echo b]" \
+        "$(entry args 'echo a; : php-fpm x; echo b')"
+    check_eq "entrypoint: an argument php does not switch the user" "[args][true php]" "$(entry args 'true php')"
+    check_eq "entrypoint: php-fpm gets the generated files" "$fpm[-F]" "$(entry php-fpm -F)"
+    check_eq "entrypoint: an option alone runs php-fpm" "$fpm[-F][-R]" "$(entry -F -R)"
+    check_eq "entrypoint: php runs as the app user" "[web-do][php][-r][echo 1;]" "$(entry php -r 'echo 1;')"
+    check_eq "entrypoint: php-fpm without the generated files runs as is" "[php-fpm][-t]" "$(CONF=/none PATH="$stubs:$PATH" bash "$init" php-fpm -t)"
     rm -rf "$bin"
 
     local nginx=src/php/with-nginx apache=src/php/with-apache f8p=src/php/with-f8p rr=src/php/with-roadrunner
@@ -581,7 +930,7 @@ test_defaults() {
     check_eq "frankenphp: both sites pass the client to PHP" "2" "$(grep -c 'import php-client' "$f8p/rootfs/etc/caddy/Caddyfile")"
     has "apache: a listed proxy may report a private client" "$apache/rootfs/etc/hooks/server/init-apache" 'RemoteIPInternalProxy $cidr'
     check_not "roadrunner: the forgeable proxy_ip_parser stays off" grep -rq 'proxy_ip_parser' "$rr/rootfs"
-    check_eq "hook: a marker that cannot be written is silent" "" "$(bash "$common/os/rootfs/usr/local/utils/hook" no-such-dir/marker 2>&1)"
+    check_eq "hook: a marker that cannot be written is silent" "" "$(PATH="$common/os/rootfs/usr/local/utils:$PATH" bash "$common/os/rootfs/usr/local/utils/hook" no-such-dir/marker 2>&1)"
     has "apache: the OS package is removed after the source build (#479)" "$apache/apache-install.dockerfile" 'keep-libs'
     lacks "apache: no fallback to the OS package" "$apache/apache-install.dockerfile" 'APACHE_VERSION=os'
 
@@ -613,6 +962,43 @@ test_defaults() {
 
     check "apache: /readyz is allowed" sh -c 'grep -A1 "<Location \"/readyz\">" "$1" | grep -q "Require all granted"' _ "$apache/rootfs/etc/apache2/sites-enabled/01-health.conf"
 
+    # One reading of PHP_LISTEN for the web servers
+    local handler listen upstream
+    # On * and localhost FPM binds where PHP resolves, a stub answers ::1 here
+    local stub
+    stub="$(mktemp -d)"
+    printf '#!/bin/sh\necho "[::1]"\n' >"$stub/php"
+    chmod +x "$stub/php"
+    for listen in /run/php-fpm.sock=unix:/run/php-fpm.sock 9000=127.0.0.1:9000 127.0.0.1:9001=127.0.0.1:9001 \
+        0.0.0.0:9000=127.0.0.1:9000 '*:9000=[::1]:9000' localhost:9000=[::1]:9000 '[::1]:9000=[::1]:9000' \
+        '[::]:9000=127.0.0.1:9000' fpm:9000=fpm:9000 =127.0.0.1:9000; do
+        check_eq "php-listen: PHP_LISTEN=${listen%%=*}" "${listen#*=}" \
+            "$(PHP_LISTEN="${listen%%=*}" PATH="$stub:$PATH" bash "$common/os/rootfs/usr/local/utils/php-listen")"
+    done
+    rm -r "$stub"
+
+    handler="$(sed -n '/^# Apache names a Unix socket/,/^esac$/p' "$apache/rootfs/etc/hooks/server/init-apache")"
+    check "apache: the PHP handler code is found" test -n "$handler"
+    for listen in '/run/php-fpm.sock=proxy:unix:/run/php-fpm.sock|fcgi://localhost' 9000=proxy:fcgi://127.0.0.1:9000 \
+        '[::]:9000=proxy:fcgi://127.0.0.1:9000' fpm:9000=proxy:fcgi://fpm:9000; do
+        check_eq "apache: PHP_LISTEN=${listen%%=*} reaches PHP-FPM" "${listen#*=}" \
+            "$(PHP_LISTEN="${listen%%=*}" PATH="$common/os/rootfs/usr/local/utils:$PATH" bash -c "$handler"'; echo "$php_handler"')"
+    done
+
+    upstream="$(sed -n '/^# PHP-FPM at PHP_LISTEN/,/php-upstream.conf$/p' "$nginx/rootfs/etc/hooks/server/init-nginx" | sed 's#/etc/nginx/php-upstream.conf#/dev/stdout#')"
+    for listen in '127.0.0.1:9001=server "127.0.0.1:9001";' '/run/my php.sock=server "unix:/run/my php.sock";'; do
+        check_eq "nginx: the upstream follows PHP_LISTEN=${listen%%=*}" "${listen#*=}" \
+            "$(PHP_LISTEN="${listen%%=*}" PATH="$common/os/rootfs/usr/local/utils:$PATH" bash -c "$upstream")"
+    done
+    check "nginx: the upstream reads the file that the start hook writes" \
+        grep -q 'include /etc/nginx/php-upstream.conf;' "$nginx/rootfs/etc/nginx/nginx.conf"
+    check_eq "nginx: without the start hook it uses the default socket" "server unix:/run/php-fpm.sock;" \
+        "$(grep -v '^#' "$nginx/rootfs/etc/nginx/php-upstream.conf")"
+
+    for hook in apache2.conf sites-enabled/01-health.conf; do
+        check "apache: $hook has the handler the start hook rewrites" grep -q 'SetHandler "proxy:unix:' "$apache/rootfs/etc/apache2/$hook"
+    done
+
     static_dir() { # <static.dir in .rr.yaml> [root] [options]
         (
             has-cmd() { return 0; }
@@ -637,36 +1023,371 @@ test_defaults() {
             roadrunner-health() { :; }
             roadrunner-static() { static_dir . "$root"; }
             root="$1" ROADRUNNER_COMMAND_OPTIONS=
-            eval "$(sed -n "/s6-service roadrunner longrun/,/^'$/p" "$rr/roadrunner-config.dockerfile" | sed '1d;$d')"
+            eval "$(sed -n "/s6-service roadrunner longrun/,/^'$/p" "$rr/roadrunner-config.dockerfile" |
+                sed "1d;\$d;s#/run/roadrunner.err#$rr_err#")"
         )
     }
-    local space
+
+    local space rr_err rr_exit
     space="$(mktemp -d)/my public"
     mkdir "$space"
+    rr_err="${space%/*}/err"
     check "roadrunner: a DOCUMENT_ROOT with a space stays one argument" \
         grep -qF "[-o][http.static.dir=$space]" <<<"$(rr_args "$space")"
+
+    # An error in the config stops the container, another one restarts rr
+    stub="${space%/*}"
+    rr_exit="$(sed "s#/run/roadrunner.err#$rr_err#; s#/run/s6-linux-init-container-results#$stub#; s#/run/s6/basedir/bin/halt#$stub/halt#" \
+        "$rr/rootfs/etc/hooks/s6-exit-roadrunner/00-config-error")"
+    printf '#!/bin/sh\necho halt\n' >"$stub/halt"
+    printf '#!/bin/sh\necho "pkill $*"\n' >"$stub/pkill"
+    printf '#!/bin/sh\nshift; echo "$*"\n' >"$stub/debug-echo"
+    chmod +x "$stub/halt" "$stub/pkill" "$stub/debug-echo"
+
+    rr_exits() { printf '%b' "$1" >"$rr_err"; PATH="$stub:$PATH" bash -c "$rr_exit" 2>&1 | paste -sd'|' -; }
+
+    check_eq "roadrunner: a stop without an error is quiet" "" "$(rr_exits '')"
+    check_eq "roadrunner: an error after the start shows, rr starts again" "serve error from the plugin" \
+        "$(rr_exits 'serve error from the plugin\n')"
+    check_not "roadrunner: and the exit code stays" test -e "$stub/exitcode"
+    check_eq "roadrunner: a config error shows and stops the container" \
+        "handle_serve_command:|  http_plugin_init:|The config above is wrong, so the container stops.|pkill -f ~verify-server/run|halt" \
+        "$(rr_exits 'handle_serve_command:\n  http_plugin_init:\n')"
+    check_eq "roadrunner: with exit code 1" "1" "$(cat "$stub/exitcode")"
+    rm -rf "$stub"
+
+    # autorun: byte order in any case, env reloaded only after a change
+    local ar="$common/os/rootfs/usr/local/utils/autorun" name
+    stub="$(mktemp -d)"
+    mkdir -p "$stub/d/sub" "$stub/f" "$stub/ok" "$stub/r" "$stub/bin"
+
+    for name in b C a _x 10-x 2-x .dot x.sh 'z y' b.1 B-2 '~last' zz; do printf '#!/bin/sh\necho "%s $*"\n' "$name" >"$stub/d/$name"; done
+    printf '#!/bin/sh\necho sub\n' >"$stub/d/sub/s"
+    printf '#!/bin/sh\necho f1; exit 4\n' >"$stub/f/1"
+    printf '#!/bin/sh\necho f2; exit 5\n' >"$stub/f/2"
+    printf '#!/bin/sh\necho f3\n' >"$stub/f/3"
+    printf '#!/bin/sh\necho ok\n' >"$stub/ok/1"
+    mkdir -p "$stub/in"
+    printf '#!/bin/sh\nread -r line; echo "got $line"\n' >"$stub/in/1"
+    printf '#!/bin/sh\n[ -z "$WRITE" ] || echo "export NEW=1" >>"$ENV"\n' >"$stub/r/1"
+    printf '#!/bin/sh\necho "NEW=${NEW:-unset}"\n' >"$stub/r/2"
+    printf '#!/bin/sh\n. "$ENV"\nexec "$@"\n' >"$stub/bin/with-env"
+    printf '#!/bin/sh\necho "session $1" >&2\nexec "$@"\n' >"$stub/bin/setsid"
+    chmod +x "$stub"/*/* "$stub/d/.dot"
+    chmod -x "$stub/d/x.sh"
+    printf '#!/bin/sh\necho noexec\n' >"$stub/d/noexec"
+    # An env file written before autorun starts
+    : >"$stub/env"
+    touch -t 202001010000 "$stub/env"
+
+    autorun() { ENV="$stub/env" PATH="$stub/bin:$PATH" bash "$ar" "$@" 2>/dev/null; }
+
+    check_eq "autorun: any case, digits and dots in byte order, ~ last, dot files and .sh files, no subfolder, AUTORUN_ARGS" \
+        ".dot 1 two words|10-x 1 two words|2-x 1 two words|a 1 two words|b 1 two words|B-2 1 two words|b.1 1 two words|C 1 two words|x.sh 1 two words|z y 1 two words|zz 1 two words|_x 1 two words|~last 1 two words" \
+        "$(AUTORUN_ARGS="1 'two words'" LC_ALL=C autorun "$stub/d" | paste -sd'|' -)"
+    check_eq "autorun: a script reads the stdin of autorun" "got input" "$(echo input | autorun "$stub/in")"
+    check_eq "autorun: each script runs in its own session" "session $stub/ok/1" \
+        "$(ENV="$stub/env" PATH="$stub/bin:$PATH" bash "$ar" "$stub/ok" 2>&1 >/dev/null)"
+    check_eq "autorun: a failing script is reported and the next one runs" "f1|autorun: $stub/f/1 exited with return code 4|f2|autorun: $stub/f/2 exited with return code 5|f3" \
+        "$(ENV="$stub/env" PATH="$stub/bin:$PATH" bash "$ar" "$stub/f" 2>&1 | grep -v '^session ' | paste -sd'|' -)"
+    check_eq "autorun: no env file changed, no reload" "NEW=unset" "$(autorun "$stub/r")"
+    check_eq "autorun: a script changes the env file, the next one sees it" "NEW=1" "$(WRITE=1 autorun "$stub/r")"
+
+    check "autorun: without --strict a failure is only reported" autorun "$stub/f"
+    check_eq "autorun: --strict stops at the first failure" "f1" "$(autorun --strict "$stub/f" "$stub/ok" | paste -sd'|' -)"
+    autorun --strict "$stub/f" >/dev/null
+    check_eq "autorun: with its status" "4" "$?"
+    rm -rf "$stub"
+
+    # config-test: hook --strict runs the checks, here with stub commands
+    local hk ok cmd server checks
+    stub="$(mktemp -d)"
+    checks="$stub/etc/hooks/config-test"
+    mkdir -p "$checks" "$stub/app/hooks/config-test" "$stub/app/hooks/loose" "$stub/etc/hooks/loose" "$stub/tmp/hooks"
+    hk="$(sed "s#/etc/hooks#$stub/etc/hooks#g; s#/tmp/hooks#$stub/tmp/hooks#g" "$common/os/rootfs/usr/local/utils/hook")"
+
+    printf '#!/bin/sh\ncase " $BAD " in *" ${0##*/} "*) echo "${0##*/}: wrong"; exit 1 ;; esac\n[ "${0##*/}" != php ] || [ -z "$BADINI" ] || echo "PHP:  syntax error, unexpected END_OF_LINE in /x.ini on line 2"\nexit 0\n' >"$stub/tool"
+    for cmd in php php-fpm nginx apache2 frankenphp; do cp "$stub/tool" "$stub/$cmd"; done
+    cp "$common/os/rootfs/usr/local/utils/autorun" "$stub/autorun"
+    printf '#!/bin/sh\nexec "$@"\n' >"$stub/in-app"
+    printf '#!/bin/sh\nexec "$@"\n' >"$stub/setsid"
+    printf '#!/bin/sh\n' >"$stub/debug-echo"
+    printf '#!/bin/sh\nprintf "/gen/%%s" "$1"\n' >"$stub/php-envvars"
+    chmod +x "$stub"/*
+
+    config_test() { BAD="$1" BADINI="$2" APP_PATH="$stub/app" PATH="$stub:$PATH" bash -c "$hk" hook --strict config-test 2>&1; }
+    # autorun names the failing script after its error
+    config_error() { config_test "$@" | grep -v ' exited with return code '; }
+
+    check "config-test: an empty folder passes" config_test '' ''
+
+    for ok in "$common/os" "$nginx" "$apache" "$f8p" "$rr"; do
+        for cmd in "$ok"/rootfs/etc/hooks/config-test/*; do
+            check "config-test: $(basename "$ok") ships the executable check $(basename "$cmd")" test -x "$cmd"
+            cp "$cmd" "$checks/"
+        done
+    done
+
+    check_eq "config-test: PHP runs first, then PHP-FPM, then the servers" "10-php 20-php-fpm 30-apache 30-frankenphp 30-nginx 30-roadrunner" "$(cd "$checks" && echo *)"
+    check "config-test: a valid config passes" config_test '' ''
+    check_eq "config-test: a broken ini fails with the PHP error" "PHP:  syntax error, unexpected END_OF_LINE in /x.ini on line 2" "$(config_error '' 1)"
+    check_not "config-test: and fails" config_test '' 1
+    for cmd in php-fpm nginx apache2 frankenphp; do
+        check_eq "config-test: a failing $cmd check stops with its error" "$cmd: wrong" "$(config_error "$cmd" '')"
+    done
+    check_eq "config-test: it stops at the first failure, not only the last" "php-fpm: wrong" "$(config_error 'php-fpm nginx' '')"
+
+    printf '#!/bin/sh\necho mine >&2; exit 3\n' >"$stub/app/hooks/config-test/mine"
+    chmod +x "$stub/app/hooks/config-test/mine"
+    check_eq "config-test: a check of your own in \$APP_PATH/hooks runs too" "mine" "$(config_error '' '')"
+    config_test '' '' >/dev/null
+    check_eq "config-test: and its status comes back" "3" "$?"
+    chmod -x "$stub/app/hooks/config-test/mine" "$checks/30-nginx"
+    check "config-test: a file that is not executable is skipped" config_test nginx ''
+
+    # Other hooks keep ignoring a failure that is not the last script
+    cp "$stub/app/hooks/config-test/mine" "$stub/etc/hooks/loose/mine"
+    chmod +x "$stub/etc/hooks/loose/mine"
+    check "hook: without --strict a failing script does not fail the hook" \
+        env APP_PATH="$stub/app" PATH="$stub:$PATH" bash -c "$hk" hook loose
+    mkdir -p "$stub/app/hooks/fine"
+    printf '#!/bin/sh\necho fine\n' >"$stub/app/hooks/fine/ok"
+    chmod +x "$stub/app/hooks/fine/ok"
+    check_eq "hook: --strict stops at the first failing hook, with its status" "mine|3" \
+        "$( (APP_PATH="$stub/app" PATH="$stub:$PATH" bash -c "$hk" hook --strict loose fine 2>&1 | grep -v ' exited with return code '; echo "${PIPESTATUS[0]}") | paste -sd'|' -)"
+
+    # The socket folders come from the pools FPM dumps, yours too
+    printf '#!/bin/sh\nprintf "[t] NOTICE: [www]\\n[t] NOTICE: \\tlisten = %%s\\n[t] NOTICE: [app]\\n[t] NOTICE: \\tpm.status_listen = %%s\\n" "$LISTEN" "$STATUS"\n' >"$stub/php-fpm"
+    check_eq "config-test: a socket in a missing folder stops the container" \
+        "$stub/none/php.sock: the folder of this socket does not exist." "$(LISTEN="$stub/none/php.sock" config_error '' '')"
+    check_eq "config-test: in a pool of your own too" \
+        "$stub/none/s.sock: the folder of this socket does not exist." "$(LISTEN=9000 STATUS="$stub/none/s.sock" config_error '' '')"
+    LISTEN="$stub/php.sock" STATUS="$stub/s.sock" config_test '' '' >/dev/null
+    check_eq "config-test: sockets in folders that exist pass" "0" "$?"
+
+    # Values PHP or FPM would read as 0
+    local v
+    for v in 512M 1g -1 1024; do
+        PHP_MEMORY_LIMIT="$v" config_test "" "" >/dev/null
+        check_eq "config-test: PHP_MEMORY_LIMIT=$v passes" "0" "$?"
+    done
+    for v in abc 256MB 1.5G; do
+        check_eq "config-test: PHP_MEMORY_LIMIT=$v stops" "PHP_MEMORY_LIMIT=$v: use a number of bytes, with K, M or G, or -1." "$(PHP_MEMORY_LIMIT="$v" config_error '' '')"
+    done
+
+    for v in 9000 '*:9000' localhost:9000 127.0.0.1:9000 '[::]:9000' php-fpm.local:9000 /run/php-fpm.sock; do
+        PHP_LISTEN="$v" config_test '' '' >/dev/null
+        check_eq "config-test: PHP_LISTEN=$v passes" "0" "$?"
+    done
+    for v in '*:abc' abc php.sock localhost: :9000; do
+        check_eq "config-test: PHP_LISTEN=$v stops" \
+            "PHP_LISTEN=$v: use a port, host:port or a socket path such as /run/php-fpm.sock." "$(PHP_LISTEN="$v" config_error '' '')"
+    done
+
+    for v in 0660 660 0777; do
+        PHP_LISTEN_MODE="$v" config_test '' '' >/dev/null
+        check_eq "config-test: PHP_LISTEN_MODE=$v passes" "0" "$?"
+    done
+    for v in abc 0999 u+rw; do
+        check_eq "config-test: PHP_LISTEN_MODE=$v stops" "PHP_LISTEN_MODE=$v: use an octal mode such as 0660." "$(PHP_LISTEN_MODE="$v" config_error '' '')"
+    done
+
+    # The service loads only the generated files, with a renamed pool among them
+    printf '#!/bin/sh\necho "$*"; exit 1\n' >"$stub/php-fpm"
+    check_eq "config-test: PHP-FPM tests the files the service starts with" \
+        "-tt --allow-to-run-as-root -c /gen/php_conf -y /gen/fpm_conf" "$(config_error '' '')"
+    printf '#!/bin/sh\necho "[t] NOTICE: a dump line"; echo "[t] ERROR: wrong"; exit 1\n' >"$stub/php-fpm"
+    check_eq "config-test: a failing PHP-FPM shows its error without the dump" "[t] ERROR: wrong" "$(config_error '' '')"
+
+    # RoadRunner: the config file, with the service of the image
+    local rr_check
+    rr_check="$(sed "s#/etc/s6-overlay/user-bundles.d#$stub/s6#" "$rr/rootfs/etc/hooks/config-test/30-roadrunner")"
+    mkdir -p "$stub/s6/roadrunner" "$stub/rr"
+    cp "$common/os/rootfs/usr/local/utils/has-cmd" "$stub/has-cmd"
+    printf '#!/bin/sh\n! grep -q broken "$2" || { echo "yq: $2 is broken" >&2; exit 1; }\ncase "$1" in .server.command*) echo "$RR_CMD" ;; esac\n' >"$stub/yq"
+    chmod +x "$stub/has-cmd" "$stub/yq"
+    rr_test() { APP_PATH="$stub/rr" ROADRUNNER_COMMAND_OPTIONS="$1" PATH="$stub:$PATH" bash -c "$rr_check" 2>&1; }
+
+    check "config-test: RoadRunner without its service is not checked" rr_test ''
+    touch "$stub/s6/roadrunner/run"
+    check_eq "config-test: RoadRunner without .rr.yaml stops" "RoadRunner config not found: $stub/rr/.rr.yaml" "$(rr_test '')"
+    check_not "config-test: and fails" rr_test ''
+    check "config-test: RoadRunner with a config file of your own is not checked" rr_test '-o a=b -c /x.yaml'
+    echo 'version: "3"' >"$stub/rr/.rr.yaml"
+    check "config-test: RoadRunner with a valid .rr.yaml passes" rr_test ''
+    echo 'broken: [1,' >"$stub/rr/.rr.yaml"
+    check_eq "config-test: RoadRunner with a broken .rr.yaml stops with the error" "yq: $stub/rr/.rr.yaml is broken" "$(rr_test '')"
+    check_not "config-test: and fails" rr_test ''
+
+    # server.command: only a program or a .php file that does not exist stops
+    echo 'version: "3"' >"$stub/rr/.rr.yaml"
+    touch "$stub/rr/worker.php"
+    local cmd_ok cmd_bad
+    for cmd_ok in '' 'sh worker.php' "sh $stub/rr/worker.php" 'sh -d x=1 worker.php' 'sh ${APP_PATH}/none.php' '$PHP worker.php' 'sh artisan octane:start'; do
+        RR_CMD="$cmd_ok" rr_test '' >/dev/null
+        check_eq "config-test: RoadRunner server.command '$cmd_ok' passes" "0" "$?"
+    done
+    RR_CMD='sh none.php' rr_test '-o server.command=x' >/dev/null
+    check_eq "config-test: RoadRunner server.command set in ROADRUNNER_COMMAND_OPTIONS is not checked" "0" "$?"
+    for cmd_bad in "sh none.php:$stub/rr/none.php" "sh /none/w.php:/none/w.php" "no-such-php worker.php:no-such-php"; do
+        check_eq "config-test: RoadRunner server.command '${cmd_bad%%:*}' stops" \
+            "RoadRunner server.command: ${cmd_bad#*:} not found." "$(RR_CMD="${cmd_bad%%:*}" rr_test '')"
+    done
+    rm -rf "$stub"
+
+    # A broken ini skips the project setup, so Composer does not repeat its error
+    stub="$(mktemp -d)"
+    printf '#!/bin/sh\necho "PHP:  syntax error, unexpected END_OF_LINE in /x.ini on line 2" >&2\n' >"$stub/php"
+    printf '#!/bin/sh\necho composer >>"$LOG"\n' >"$stub/composer"
+    printf '#!/bin/sh\necho "$*" >>"$LOG"\n' >"$stub/debug-echo"
+    printf '#!/bin/sh\ncommand -v "$1" >/dev/null\n' >"$stub/has-cmd"
+    printf '#!/bin/sh\nmkdir -p "$@"\n' >"$stub/web-mkdir"
+    printf '#!/bin/sh\nexit 1\n' >"$stub/is-true"
+    chmod +x "$stub"/*
+    mkdir "$stub/app"
+
+    for script in 10-create-project 20-create-index 30-other-fixes; do
+        LOG="$stub/log" APP_PATH="$stub/app" APP_ROOT="$stub/app/public" PATH="$stub:$PATH" \
+            bash "$common/os/rootfs/etc/hooks/bootstrap/$script" >/dev/null 2>&1
+    done
+    check_eq "create-project: a broken ini skips Composer" "-w PHP cannot read an ini file, so the project is not set up." "$(cat "$stub/log")"
+    # A later boot with a fixed ini creates the project in the empty folder
+    check_eq "bootstrap: a broken ini leaves the app folder empty" "" "$(ls -A "$stub/app")"
+    rm -rf "$stub"
 
     local health="$rr/rootfs/usr/local/bin/roadrunner-health"
     stub="$(mktemp -d)"
     printf '#!/bin/sh\nfor a; do u=$a; done\necho "$u"\n' >"$stub/curl"
-    chmod +x "$stub/curl"
+    printf '#!/bin/sh\nexit 1\n' >"$stub/is-debug"
+    chmod +x "$stub/curl" "$stub/is-debug"
     rr_ask() { printf 'GET %s HTTP/1.1\r\nHost: x\r\n\r\n' "$1" | HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS= PATH="$stub:$PATH" bash "$health"; }
     check_eq "roadrunner: /healthz" "http://127.0.0.1:2114/health?plugin=http" "$(rr_ask /healthz)"
     check_eq "roadrunner: /readyz" "http://127.0.0.1:2114/ready?plugin=http" "$(rr_ask /readyz)"
     check_eq "roadrunner: the old URL is passed as is" "http://127.0.0.1:2114/health?plugin=http" "$(rr_ask '/health?plugin=http')"
     check_eq "roadrunner: a target without a slash is refused" "" "$(rr_ask '@example.com/')"
+    printf '#!/bin/sh\nexit 0\n' >"$stub/is-debug"
+    chmod +x "$stub/is-debug"
+    rr_debug() { printf 'GET %s HTTP/1.1\r\n\r\n' "$1" | HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS= PATH="$stub:$PATH" bash "$health" | grep "^HTTP/" | tr -d '\r'; }
+    check_eq "roadrunner: DEBUG=1 is healthy while the status server answers" "HTTP/1.1 200 OK" "$(rr_debug /healthz)"
+    check_eq "roadrunner: DEBUG=1 is ready while the status server answers" "HTTP/1.1 200 OK" "$(rr_debug /readyz)"
+    printf '#!/bin/sh\nexit 7\n' >"$stub/curl"
+    check_eq "roadrunner: DEBUG=1 without a status server is not healthy" "HTTP/1.1 503 Service Unavailable" "$(rr_debug /healthz)"
     rr_get() { HEALTH_PORT= ROADRUNNER_COMMAND_OPTIONS="$2" bash "$health" "$1"; }
     check_eq "roadrunner: a custom status.address is the backend" "0.0.0.0:9999" "$(rr_get backend '-o status.address=0.0.0.0:9999')"
     check_eq "roadrunner: a custom status.address on another port is kept" "" "$(rr_get override '-o status.address=0.0.0.0:9999')"
     check_eq "roadrunner: status.address on HEALTH_PORT is moved" "-o status.address=127.0.0.1:2114" "$(rr_get override '-o status.address=0.0.0.0:2020')"
     rm -rf "$stub"
 
+    finish
+}
+
+# Runs the PHP of the scripts, which the host may not have
+test_php() {
+    if ! command -v php >/dev/null 2>&1; then
+        skip "php: the PHP scripts (no php)"
+        finish
+        return
+    fi
+    echo "php: $(php -r 'echo PHP_VERSION;')$(command -v php-fpm >/dev/null || echo ', no php-fpm')"
     envfile_multiline
     fpm_pools
     ini_quoting
     ini_expression
     build_guard
+    php_restarts
+    fpm_starts
     finish
+}
+
+# Each start runs PHP with the ini that the start before wrote,
+# so what it disables or sets must not change the next files
+php_restarts() {
+    local tmp script="$BASE_DIR/src/php/common/php/shell-php/php-envvars" case want action vars first
+    tmp="$(mktemp -d)"
+    mkdir "$tmp/bin" "$tmp/stop"
+    printf '#!/bin/sh\nexec "$@"\n' >"$tmp/bin/with-env"
+    printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/has-cmd"
+    printf '#!/bin/sh\nexit 1\n' >"$tmp/bin/is-debug"
+    printf '#!/bin/sh\nprintf "[global]\\ndaemonize = no\\n[www]\\nlisten = 9000\\npm = dynamic\\npm.max_children = 5\\n"\n' >"$tmp/bin/php-fpm"
+    # Stops PHP while it reads the FPM dump
+    printf '#!/bin/sh\nwhile [ ! -s "$PID_FILE" ]; do sleep 0.1; done\nkill -9 "$(cat "$PID_FILE")"\n' >"$tmp/stop/php-fpm"
+    chmod +x "$tmp"/bin/* "$tmp"/stop/*
+
+    start() { # <action> [VAR=value...]
+        local action="$1"
+        shift
+        env PATH="$tmp/bin:$PATH" PHP_INI_DIR="$tmp/php" PHP_INI_SCAN_DIR="$tmp/php/conf.d" ENV="$tmp/env" \
+            "$@" bash "$script" "$action" 2>&1
+    }
+    files() { sed '/^; Generated at/d' "$tmp"/php/conf.d/* "$tmp"/php-fpm.d/* 2>/dev/null; }
+
+    for case in 'memory_limit = 256M|write_static_config|PHP_MEMORY_LIMIT=256M' \
+        'pm.max_children = 7|write_static_config|PHP_POOL_NAME=app PHP_PM_MAX_CHILDREN=7' \
+        'disable_functions = exec,shell_exec,passthru,system,proc_open,popen|write_static_config|PHP_DISABLE_FUNCTIONS=exec,shell_exec,passthru,system,proc_open,popen' \
+        'disable_functions = ${PHP_DISABLE_FUNCTIONS}|write_dynamic_config|PHP_DISABLE_FUNCTIONS=exec,shell_exec,passthru,system,proc_open,popen' \
+        'listen = 9000|write_static_config|PHP_LISTEN=*:9000' 'listen = 9000|write_dynamic_config|PHP_LISTEN=*:9000' \
+        'listen = ${PHP_LISTEN}|write_dynamic_config|PHP_LISTEN=127.0.0.1:9000'; do
+        IFS='|' read -r want action vars <<<"$case"
+        rm -rf "$tmp/php" "$tmp/php-fpm.d" "$tmp/env"
+        # shellcheck disable=SC2086
+        start "$action" $vars >/dev/null
+        first="$(files)"
+        check "php-envvars: the first start writes '$want'" grep -qxF "$want" <<<"$first"
+        # shellcheck disable=SC2086
+        check "php-envvars: a restart succeeds ($vars, $action)" start "$action" $vars
+        check_eq "php-envvars: a restart writes the same files ($vars, $action)" "$first" "$(files)"
+    done
+
+    rm -rf "$tmp/php" "$tmp/php-fpm.d"
+    start write_static_config PHP_POOL_NAME=app >/dev/null
+    first="$(files)"
+
+    (
+        env PATH="$tmp/stop:$tmp/bin:$PATH" PHP_INI_DIR="$tmp/php" PHP_INI_SCAN_DIR="$tmp/php/conf.d" PID_FILE="$tmp/pid" \
+            PHP_POOL_NAME=app bash "$script" write_static_config >/dev/null 2>&1 &
+        echo "$!" >"$tmp/pid"
+        wait "$!"
+    ) 2>/dev/null
+    check_eq "php-envvars: PHP stopped midway leaves the files whole" "$first" "$(files)"
+    rm -rf "$tmp"
+}
+
+# The start hook, then the config test, with the PHP-FPM of the image
+fpm_starts() {
+    if ! command -v php-fpm >/dev/null || [ ! -x /usr/local/utils/container-limits ] || [ "$(id -u)" != 0 ]; then
+        skip "php: PHP-FPM reads the generated files (run in an image with PHP-FPM)"
+        return
+    fi
+
+    # One container restarted with other values. The files go where
+    # FPM of the image reads them, next to its www.conf
+    local tmp pool dynamic pass common="$BASE_DIR/src/php/common/os/rootfs/etc/hooks"
+    tmp="$(mktemp -d)"
+    mkdir "$tmp/bin"
+    ln -s "$BASE_DIR/src/php/common/php/shell-php/php-envvars" "$tmp/bin/php-envvars"
+    in_container() { env PATH="$tmp/bin:$PATH" ENV="$tmp/env" "$@" 2>&1; }
+
+    local generated file
+    generated="$(in_container php-envvars php_conf) $(in_container php-envvars fpm_conf)"
+    for file in $generated; do
+        [ ! -e "$file" ] || cp -p "$file" "$tmp/${file##*/}"
+    done
+
+    for pool in www app my-pool pool_2; do
+        for dynamic in 0 1; do
+            for pass in 1 2; do
+                in_container PHP_POOL_NAME="$pool" ALLOW_RUNTIME_PHP_ENVVARS="$dynamic" ENABLE_TUNING_FPM=1 \
+                    with-env bash "$common/bootstrap/00-php-config" >/dev/null
+                check "php-fpm: PHP_POOL_NAME=$pool passes the config test, start $pass (runtime envvars $dynamic)" \
+                    in_container PHP_POOL_NAME="$pool" with-env bash "$common/config-test/20-php-fpm"
+            done
+        done
+    done
+
+    for file in $generated; do
+        if [ -e "$tmp/${file##*/}" ]; then cp -p "$tmp/${file##*/}" "$file"; else rm -f "$file"; fi
+    done
+    rm -rf "$tmp"
 }
 
 test_fingerprint() {
@@ -743,6 +1464,7 @@ test_helpers() {
     for listen in 9000 0.0.0.0:9000 '[::]:9000' 127.0.0.1:9000; do
         check_eq "wait-for reads $listen as an address" "Timeout waiting for tcp://127.0.0.1:9000." "$(waited "$listen")"
     done
+    check_eq "wait-for reads * as FPM binds it, on a local address" "Timeout waiting for tcp://localhost:9000." "$(waited '*:9000')"
 
     check_eq "parse_json first value" "a" "$(parse_json '[{"n":"a"},{"n":"b"}]' 1 '.[].n')"
     check_eq "parse_json two values" "a b" "$(parse_json '[{"n":"a"},{"n":"b"}]' 2 '.[].n' | join_lines)"
@@ -765,6 +1487,50 @@ test_helpers() {
     check_not "dockerhub_tag_missing: a tag with a digest is not missing" tag_missing '{"name":"8.5-zts","digest":"sha256:abc"}'
     check_not "dockerhub_tag_missing: a rate limit is not missing" tag_missing '{"message":"httperror 429: too many requests"}'
     check_not "dockerhub_tag_missing: no answer is not missing" tag_missing ''
+
+    # docker-squash stub: prints its arguments and, with --parent, the stage on it
+    squash_of() {
+        bash -c 'source "$1/build/helpers.sh"; shift
+            SQUASH_CMD=squash_stub
+            squash_stub() { echo "args: $*"; [ "$5" != --parent ] || echo "FROM ${STUB_PARENT-$6} AS squashed-abc"; }
+            squash_dockerfile "$@"' _ "$BASE_DIR" "$@" 2>/dev/null
+    }
+
+    check_eq "squash_dockerfile: passes the platform and the parent" "args: app -p --platform linux/arm/v7 --parent srv@sha256:f00" \
+        "$(squash_of app srv@sha256:f00 linux/arm/v7 | head -1)"
+    check_eq "squash_dockerfile: no parent, no --parent" "args: app -p --platform linux/amd64" "$(squash_of app '' linux/amd64)"
+    check_not "squash_dockerfile: a squash that is not onto the parent fails" \
+        env STUB_PARENT=scratch bash -c "$(declare -f squash_of); squash_of app srv linux/amd64"
+
+    # Registry stub: an index with an arm/v7 and an arm64/v8 manifest, then the layers of each
+    shared_of() {
+        bash -c 'source "$1/build/helpers.sh"; shift
+            image_manifest() {
+                case "$1" in
+                    srv:8.5|app:8.5@sha256:a) echo "{\"manifests\":[
+                        {\"digest\":\"sha256:${1%%[:@]*}7\",\"platform\":{\"os\":\"linux\",\"architecture\":\"arm\",\"variant\":\"v7\"}},
+                        {\"digest\":\"sha256:${1%%[:@]*}8\",\"platform\":{\"os\":\"linux\",\"architecture\":\"arm64\",\"variant\":\"v8\"}}]}" ;;
+                    srv@sha256:srv7) echo "{\"layers\":[{\"digest\":\"a\"}]}" ;;
+                    srv@sha256:srv8) echo "{\"layers\":[{\"digest\":\"b\"}]}" ;;
+                    app@sha256:app7) echo "{\"layers\":[{\"digest\":\"a\"},{\"digest\":\"c\"}]}" ;;
+                    app@sha256:app8) echo "{\"layers\":[{\"digest\":\"x\"},{\"digest\":\"c\"}]}" ;;
+                esac
+            }
+            check_shared_layers "$@"' _ "$BASE_DIR" "$@" 2>/dev/null
+    }
+    check "check_shared_layers: the image starts with the parent blobs" shared_of srv:8.5 app:8.5@sha256:a linux/arm/v7
+    check_not "check_shared_layers: other blobs fail" shared_of srv:8.5 app:8.5@sha256:a linux/arm64/v8
+    check_not "check_shared_layers: a missing platform fails" shared_of srv:8.5 app:8.5@sha256:a linux/amd64
+
+    # Like Docker 29.4: a platform that was not pulled has no layers
+    parent_of() {
+        bash -c 'source "$1/build/helpers.sh"
+            docker() { case "$4:$7" in linux/arm/v7:srv) echo "[1]" ;; linux/arm/v7:app) echo "[1,2]" ;; *) echo null ;; esac; }
+            check_parent_layers srv "$2" "$3"' _ "$BASE_DIR" "$@" 2>/dev/null
+    }
+    check "check_parent_layers: reads the layers of the job platform" parent_of app linux/arm/v7
+    check_not "check_parent_layers: another image fails" parent_of srv2 linux/arm/v7
+    check_not "check_parent_layers: a platform that was not pulled fails" parent_of app linux/arm64
 
     plan() { plan_matrix "$1" | jq -r "$2"; }
     check_eq "plan_matrix: amd64 on x64" "ubuntu-26.04||linux-amd64" "$(plan linux/amd64 '.[0] | "\(.runner)|\(.qemu)|\(.slug)"')"
@@ -789,11 +1555,45 @@ test_helpers() {
     check_not "security targets: another os" is_security_target "cli:debian:8.4" cli alpine 8.4
     check_not "security targets: a longer app name" is_security_target "with-nginx:debian:8.4" nginx "" 8.4
 
-    check_eq "build_plan: skip defaults to 0" "skip=0" "$(build_plan linux/amd64 | sed -n 1p)"
-    check_eq "build_plan: skip=1 is kept" "skip=1" "$(build_plan linux/amd64 1 | sed -n 1p)"
-    check_eq "build_plan: one entry per platform" "3" "$(build_plan linux/amd64,linux/arm/v7,linux/arm64/v8 0 | sed -n 2p | sed 's/^matrix=//' | jq length)"
-    check_eq "build_plan: no platform skips" "skip=1" "$(build_plan '' 0 | sed -n 1p)"
-    check_eq "build_plan: no platform keeps a dummy entry" "none" "$(build_plan '' 0 | sed -n 2p | sed 's/^matrix=//' | jq -r '.[0].slug')"
+    # A config.sh that builds fpm on two platforms, skips cli and fails on zts
+    local stub="$tmp/plan-stub" out
+    mkdir -p "$stub/build"
+    cat >"$stub/build/config.sh" <<'STUB'
+#!/usr/bin/env bash
+case "$2" in zts) exit 1 ;; cli) skip=1 ;; *) skip=0 ;; esac
+{
+    echo "SKIP_BUILD=$skip"
+    echo "BUILD_PLATFORM=linux/amd64,linux/arm64"
+    echo "BUILD_FINGERPRINT=fp-$2-$1"
+    echo "BUILD_NAME=shinsenter/php"
+    echo "BUILD_TAG=shinsenter/php:$3-$2"
+    echo "BUILD_README=$BASE_DIR/src/php/$2/README.md"
+    echo "BUILD_DESC=a b"
+    echo "UPDATE_README=$([ "$2" = cli ] && echo 1 || echo 0)"
+} >>"$BUILD_ENV_FILE"
+STUB
+    chmod +x "$stub/build/config.sh"
+
+    planned() { BASE_DIR="$stub" plan_images "$tmp/plan-$1" 8.5 "$2" "debian alpine" "$3" >/dev/null 2>&1; }
+    rows() { BASE_DIR="$stub" plan_outputs "$tmp/plan-$1" | sed -n 's/^matrix=//p'; }
+
+    planned all "cli fpm" ""
+    check_eq "plan: rows only for the images that need a build" "fpm-alpine-8.5 fpm-debian-8.5" \
+        "$(rows all | jq -r '[.[].id] | unique | join(" ")')"
+    check_eq "plan: one row per platform" "4" "$(rows all | jq length)"
+    check_eq "plan: each row knows its platforms" "2|linux-amd64 linux-arm64|fp-fpm-alpine" \
+        "$(rows all | jq -r 'map(select(.id == "fpm-alpine-8.5"))[0] | "\(.expected)|\(.slugs)|\(.fingerprint)"')"
+
+    out="$(BASE_DIR="$stub" plan_outputs "$tmp/plan-all")"
+    check_eq "plan: the env of each image" "BUILD_TAG=shinsenter/php:8.5-fpm" \
+        "$(sed -n 's/^envs=//p' <<<"$out" | jq -r '.["fpm-debian-8.5"]' | grep '^BUILD_TAG=')"
+    check_eq "plan: a README record for the image that updates it" "shinsenter/php|src/php/cli/README.md|a b" \
+        "$(cat "$tmp/plan-all"/readme/readme-* | sort -u | tr '\t' '|')"
+
+    planned only "cli fpm" " cli "
+    check_eq "plan: the apps filter" "skip=1" "$(BASE_DIR="$stub" plan_outputs "$tmp/plan-only" | sed -n 1p)"
+    check_not "plan: a failed image fails the plan" planned failed "zts fpm" ""
+    check_eq "plan: the other images still build" "4" "$(rows failed | jq length)"
 
     local data='# comment
 apcu 8.4 8.5
@@ -842,11 +1642,6 @@ echo "${modules[*]}"' _ "$1" "$2" 2>/dev/null | tail -1
         check "cache_run_inputs looks up '$expected'" grep -qxF "$expected" <<< "$lookups"
     done
     check_not "cache_run_inputs: no frankenphp image for PHP before 8.2" grep -qF "dunglas/frankenphp 1-php7.0" <<< "$lookups"
-    lookups="$(cache_server_digests dev- 8.5 7.0)"
-    for expected in "shinsenter/phpfpm-nginx dev-php8.5" "shinsenter/phpfpm-apache dev-php7.0" "shinsenter/roadrunner dev-php8.5-alpine"; do
-        check "cache_server_digests looks up '$expected'" grep -qxF "$expected" <<< "$lookups"
-    done
-    check_not "cache_server_digests: no alpine image for PHP 7.0" grep -qF "dev-php7.0-alpine" <<< "$lookups"
     unset -f cache_dockerhub_digest get_github_latest_tag cache_middleware_sources cache_apache_source \
         cache_nginx_source cache_s6_sources cache_wpcli_source
     source "$BASE_DIR/build/helpers.sh"
@@ -916,7 +1711,7 @@ EOF
     check_not "fetch_with_cache: a 500 fails" fetch "$url/500"
     check_not "fetch_with_cache: a curl failure fails" fetch "$url/000"
     check_eq "fetch_with_cache: neither is cached" "" \
-        "$(grep -lxE 'oops' /tmp/helper_cache/*.cache 2>/dev/null)"
+        "$(grep -lxE 'oops' "$HELPER_CACHE_DIR"/*.cache 2>/dev/null)"
     unset -f fetch
 
     local server
@@ -1261,10 +2056,12 @@ STUB
     if command -v python3 >/dev/null 2>&1; then
         # Types one answer per prompt on a pseudo terminal
         cat > "$tmp/answer-prompts.py" <<'PY'
-import os, pty, sys, time
+import os, pty, signal, sys, time
 answers = sys.argv[1].split(",")
 pid, fd = pty.fork()
 if pid == 0:
+    # A background job starts with SIGINT ignored, Ctrl-C must reach the script
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     os.execvp(sys.argv[2], sys.argv[2:])
 seen = b""
 while True:
@@ -1315,7 +2112,7 @@ PY
         ask_rector "," STUB_SOURCE=7.4
         check_not "a dirty tree stops before the first question" grep -qF "PHP your code" <<<"$out"
     else
-        echo "rector: python3 not found, prompt checks skipped" >&2
+        skip "rector: the prompts (no python3)"
     fi
 
     if command -v php >/dev/null 2>&1; then
@@ -1342,7 +2139,7 @@ PY
         check "a folder with a .php file is a PHP project" php "$helper" detect "$tmp/empty"
         check "the default config has valid PHP syntax" bash -c "php '$helper' config 8.4 '$tmp/c.php' '$tmp/empty' && php -l '$tmp/c.php'"
     else
-        echo "rector: php not found, helper checks skipped" >&2
+        skip "rector: rector-helper (no php)"
     fi
 
     finish
@@ -1449,6 +2246,19 @@ test_properties() {
         fi
     done
 
+    # A UID or GID that is not a number stops the container, no ID that stays walks the disk
+    local bad
+    for bad in "g abc u 1:APP_GID must be a number, not abc." "g 1 u 1a:APP_UID must be a number, not 1a."; do
+        : >"$log"
+        PATH="$stubs:$PATH" LOG="$log" S_UID=1 S_GID=1 bash "$u/ownership" ${bad%%:*} >/dev/null 2>&1
+        check_eq "ownership: ${bad#*:} (exit code)" "1" "$?"
+        check "ownership: ${bad#*:}" grep -qxF -- "-c ${bad#*:}" "$log"
+    done
+
+    : >"$log"
+    PATH="$stubs:$PATH" LOG="$log" S_UID=33 S_GID=33 bash "$u/ownership" g 33 u 0 >/dev/null 2>&1
+    check_not "ownership: no files change when the IDs stay" grep -q '^find' "$log"
+
     # The cleanup hook removes a package group only when apt takes nothing else with it (#451)
     local safe extra pkgs
     safe="$(sed -n '/^safe() {/,/^}/p' src/php/common/os/rootfs/etc/hooks/cleanup/10-toolchain-leftovers)"
@@ -1464,12 +2274,59 @@ test_properties() {
     finish
 }
 
-# A subshell per test keeps counters and sourced files private
+# Each test runs in its own subshell. A test may set any variable, so the
+# status goes to a file opened here
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-    status=0
-    for name in ${@:-lint backports config ssh defaults fingerprint helpers updates rector download properties}; do
-        echo "== $name"
-        (NAME="$name"; "test_$name") || status=1
+    names="${*:-lint backports config ssh defaults fingerprint helpers updates rector download properties php}"
+    for name in $names; do
+        declare -F "test_$name" >/dev/null || { echo "$NAME: no test named $name" >&2; exit 2; }
     done
+
+    run="$(mktemp -d)"
+    trap 'rm -rf "$run"' EXIT
+    # Offline: a test that reaches the network or Docker gets an error and fails
+    mkdir "$run/offline"
+    for cmd in curl wget docker gh; do
+        printf '#!/bin/sh\necho "%s $*" >>"$OFFLINE_LOG"\nexit 1\n' "$cmd" >"$run/offline/$cmd"
+    done
+    chmod +x "$run/offline"/*
+
+    started=$SECONDS
+    for name in $names; do
+        (
+            export PATH="$run/offline:$PATH" OFFLINE_LOG="$run/$name.offline" HELPER_CACHE_DIR="$run/$name.cache"
+            NAME="$name"
+            "test_$name"
+            echo "$? $((SECONDS - started))" >&3
+        ) </dev/null >"$run/$name.log" 2>&1 3>"$run/$name.status" &
+    done
+    wait
+
+    status=0 passed=0 failed=0 failures="" skips=""
+    for name in $names; do
+        read -r code took <"$run/$name.status" 2>/dev/null || code=1
+        echo "== $name (${took:-?}s)"
+        cat "$run/$name.log"
+        if [ -s "$run/$name.offline" ]; then
+            echo "FAIL: $name reached the network or Docker, stub the command in the test:"
+            sort -u "$run/$name.offline" | head -n 5 | sed 's/^/    | /'
+            code=1
+        fi
+        [ "$code" = 0 ] || { status=1; failures="$failures $name"; }
+        read -r p f < <(sed -n "s/^$name: \([0-9]*\) passed, \([0-9]*\) failed$/\1 \2/p" "$run/$name.log")
+        passed=$((passed + ${p:-0})) failed=$((failed + ${f:-0}))
+        skips="$skips$(grep '^skip: ' "$run/$name.log")"$'\n'
+    done
+
+    echo "== $passed passed, $failed failed in $((SECONDS - started))s${failures:+, failed:$failures}"
+    skips="$(printf '%s' "$skips" | sed '/^$/d')"
+    if [ -n "$skips" ]; then
+        echo "$(wc -l <<<"$skips" | tr -d ' ') parts skipped:"
+        sed 's/^skip: /    /' <<<"$skips"
+        if grep -q 'no php' <<<"$skips"; then
+            echo "    Run them in an image, an older PHP shows more:"
+            echo "    docker run --rm --network none -v \"\$PWD\":/repo:ro -w /repo --entrypoint /bin/bash shinsenter/php:8.1-fpm tests/run.sh php"
+        fi
+    fi
     exit $status
 fi
