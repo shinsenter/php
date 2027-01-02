@@ -43,8 +43,9 @@ if [ "$SKIP_BUILD" = "1" ]; then
     exit 0
 fi
 
-# base-os and base-s6 have no PHP version, so no PHP image to build first
-if [ -n "${RECURSIVE:-1}" ] && [ -n "$BUILD_FROM_IMAGE" ] && [ -n "$PHP_VERSION" ]; then
+# base-os and base-s6 have no PHP version, so no PHP image to build first;
+# RECURSIVE=0 reuses the parent images already built
+if [ "${RECURSIVE:-1}" != 0 ] && [ -n "$BUILD_FROM_IMAGE" ] && [ -n "$PHP_VERSION" ]; then
     deps=""
     case "$BUILD_FROM_IMAGE" in
         */php)              deps="${PHP_VARIANT/-$1/}"; deps="${deps:-cli}" ;;
