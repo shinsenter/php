@@ -15,7 +15,7 @@ on:
   workflow_call:
     inputs:
       group_apps:
-        description: "Apps planned together, separated by spaces"
+        description: "Apps planned together, separated by spaces or lines (# comments out)"
         required: true
         type: string
       oses:
@@ -100,6 +100,8 @@ jobs:
         run: |
           BASE_DIR="$GITHUB_WORKSPACE"
           . ./build/helpers.sh
+          # YAML keeps a # inside a block scalar as text
+          PLAN_APPS="$(printf '%s\n' "$PLAN_APPS" | sed 's/#.*//')"
           status=0
           plan_images /tmp/plan "$PLAN_PHP_VERSION" "$PLAN_APPS" "$PLAN_OSES" "$PLAN_FILTER" || status=1
           plan_outputs /tmp/plan | tee -a "$GITHUB_OUTPUT" | grep -E '^(skip|matrix)='
