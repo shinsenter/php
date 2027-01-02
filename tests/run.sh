@@ -160,6 +160,12 @@ test_lint() {
     done
     check_eq "health paths an image cannot answer" "" "${wrong# }"
 
+    # A job for another platform runs, pulls or inspects that platform,
+    # without --platform Docker takes the one of the runner
+    check_eq "docker commands without --platform in a job for another platform" "" \
+        "$(grep -lE 'matrix\.platform|inputs\.platform|setup-qemu-action' .github/workflows/*.yml .github/actions/*/action.yml |
+            xargs grep -nE 'docker +(run|create|pull|inspect|image +inspect)( |$)' | grep -v -- '--platform')"
+
     finish
 }
 

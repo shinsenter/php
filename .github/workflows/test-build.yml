@@ -77,10 +77,12 @@ jobs:
           done
 
       - name: Start every built image
+        env:
+          PLATFORM: ${{ inputs.platform || 'arm64' }}
         run: |
           images="$(docker images --filter 'reference=*/*:local-*' --format '{{.Repository}}:{{.Tag}}')"
           [ -n "$images" ] || { echo "::error::No image was built"; exit 1; }
           for image in $images; do
-              echo "== $image ($(docker image inspect --format '{{len .RootFS.Layers}}' "$image") layers)"
-              docker run --rm "$image" sh -c '! command -v php >/dev/null || php -v'
+              echo "== $image ($(docker image inspect --platform "linux/$PLATFORM" --format '{{len .RootFS.Layers}}' "$image") layers)"
+              docker run --rm --platform "linux/$PLATFORM" "$image" sh -c '! command -v php >/dev/null || php -v'
           done
