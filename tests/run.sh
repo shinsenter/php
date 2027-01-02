@@ -618,6 +618,21 @@ test_defaults() {
     check_eq "nginx: non-root passes no user, which Nginx would ignore with a warning" \
         "-g daemon off;pid $bin/nginx.pid;" "$(run_nginx 1000)"
 
+    # The Apache service script, run in its service folder as s6 runs it
+    local apache_run
+    apache_run="$(awk "/s6-service apache longrun '/{on=1; next} on && /^'\$/{exit} on" \
+        src/php/with-apache/apache-config.dockerfile)"
+    mkdir "$bin/apache-svc"
+    printf '#!/bin/sh\necho "$*"\n' >"$bin/nginx-stubs/apache2"
+    printf '#!/bin/sh\necho /dev/stderr\n' >"$bin/nginx-stubs/log-path"
+    printf '#!/bin/sh\n[ -n "$DEBUG" ]\n' >"$bin/nginx-stubs/is-debug"
+    chmod +x "$bin/nginx-stubs"/*
+    run_apache() { (cd "$bin/apache-svc" && DEBUG="$1" APACHE_PID="$bin/apache.pid" PATH="$bin/nginx-stubs:$PATH" bash -c "$apache_run" apache); }
+    check_eq "apache: the service script starts Apache" "-E /dev/stderr -DFOREGROUND" "$(run_apache '')"
+    check_not "apache: it keeps the stop signal of the service" test -e "$bin/apache-svc/down-signal"
+    check_eq "apache: DEBUG runs one process" "-E /dev/stderr -DFOREGROUND -X" "$(run_apache 1)"
+    check_eq "apache: which stops on SIGTERM, as it ignores SIGWINCH then" "SIGTERM" "$(cat "$bin/apache-svc/down-signal")"
+
     local utils="${web_do%/*}" dir="$bin/made"
     printf '#!/bin/sh\necho "$*" >&2\n' >"$bin/debug-echo"
     printf '#!/bin/sh\nexit 1\n' >"$bin/keep-owner"

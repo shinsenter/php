@@ -96,8 +96,11 @@ if has-cmd s6-service; then
     s6-service apache longrun '#!/bin/bash
 if [ -f /etc/apache2/envvars ]; then source /etc/apache2/envvars; fi
 \rm -f "${APACHE_PID:-/run/apache2.pid}" || true
+# With -X, Apache ignores SIGWINCH and stops only on SIGTERM
+debug=""
+if is-debug; then echo SIGTERM >down-signal || true; debug="-X"; fi
 exec wait-for "$(s6-service apache depends php-fpm && echo $PHP_LISTEN)" \
-    apache2 -E "$(log-path stderr)" -DFOREGROUND $(is-debug && echo '-X')
+    apache2 -E "$(log-path stderr)" -DFOREGROUND $debug
 '
     # SIGWINCH is the graceful stop of Apache
     s6-service apache down-signal SIGWINCH
