@@ -105,9 +105,6 @@ test_lint() {
     local newer='\?\?|\?->|<=>|(^|[^_[:alnum:]>$])(fn|match)[[:space:]]*\(|\)[[:space:]]*:[[:space:]]*\??[a-z]+[[:space:]]*\{'
     check_eq "PHP heredocs keep to PHP 5.6 syntax" "" \
         "$(grep -nE "$newer" src/php/common/php/shell-php/* || true)"
-    # PHP reads them from stdin, where STDIN, STDOUT and STDERR exist only from 8.3
-    check_eq "PHP heredocs use no STDIN, STDOUT or STDERR" "" \
-        "$(grep -nwE 'STD(IN|OUT|ERR)' src/php/common/php/shell-php/* || true)"
 
     # Scripts are bash. These run with sh: before bash is installed on Alpine
     # (distro-patch, pkg-add and what it calls), or in the dockerfile-x build stage
@@ -136,6 +133,17 @@ test_lint() {
     # Docker Hub cuts a longer description
     check_eq "READMEs over the Docker Hub limit of 25000 bytes" "" \
         "$(find README.md src -name README.md -size +25000c)"
+
+    # PHP that reads its script from stdin has no STDIN, STDOUT or STDERR
+    # before PHP 8.3. php -r and script files have them
+    check_eq "STDIN, STDOUT or STDERR in PHP read from stdin" "" \
+        "$(git ls-files -z src | xargs -0 grep -lE '(^|[^-[:alnum:]_])php[^|;&]*<<' | xargs awk -v q="'" '
+            FNR == 1 { end = "" }
+            end != "" && $0 == end { end = ""; next }
+            end != "" && /(^|[^[:alnum:]_])STD(IN|OUT|ERR)([^[:alnum:]_]|$)/ { print FILENAME ":" FNR }
+            end == "" && /(^|[^-[:alnum:]_])php[^|;&]*<</ {
+                end = $0; sub(/.*<<-?[ \t]*/, "", end); gsub("[" q "\"]", "", end); sub(/[^[:alnum:]_].*/, "", end)
+            }')"
 
     finish
 }
