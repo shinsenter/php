@@ -54,8 +54,8 @@ docker run -v ./myproject:/var/www/html -p 80:80 -p 443:443 -p 443:443/udp shins
 docker run -v ./myproject:/var/www/html -p 80:80 -p 443:443 -p 443:443/udp shinsenter/php:8.6-fpm-apache
 
 # with RoadRunner
-docker run -v ./myproject:/var/www/html -p 80:80 -p 443:443 -p 443:443/udp shinsenter/php:8.4-roadrunner
+docker run -v ./myproject:/var/www/html -p 80:80 -p 443:443 -p 443:443/udp shinsenter/php:8.6-roadrunner
 
 # with FrankenPHP
-docker run -v ./myproject:/var/www/html -p 80:80 -p 443:443 -p 443:443/udp shinsenter/php:8.4-frankenphp
+docker run -v ./myproject:/var/www/html -p 80:80 -p 443:443 -p 443:443/udp shinsenter/php:8.6-frankenphp
 ```

@@ -62,7 +62,7 @@ Published images are signed with [cosign](https://docs.sigstore.dev/cosign/syste
 cosign verify \
     --certificate-identity-regexp '^https://github.com/shinsenter/php/' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    shinsenter/php:8.5-cli
+    shinsenter/php:8.6-cli
 ```
 
 <!-- shot sign-1: docs/images/cosign-verify.png -->
