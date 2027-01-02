@@ -878,14 +878,13 @@ test_defaults() {
     # autorun names the failing script after its error
     config_error() { config_test "$@" | grep -v ' exited with return code '; }
     check "config-test: an empty folder passes" config_test '' ''
-    for ok in "$common/os" "$nginx" "$apache" "$f8p"; do
+    for ok in "$common/os" "$nginx" "$apache" "$f8p" "$rr"; do
         for cmd in "$ok"/rootfs/etc/hooks/config-test/*; do
             check "config-test: $(basename "$ok") ships the executable check $(basename "$cmd")" test -x "$cmd"
             cp "$cmd" "$checks/"
         done
     done
-    check_not "config-test: RoadRunner has no config test to ship" test -e "$rr/rootfs/etc/hooks/config-test"
-    check_eq "config-test: PHP runs first, then PHP-FPM, then the servers" "10-php 20-php-fpm 30-apache 30-frankenphp 30-nginx" "$(cd "$checks" && echo *)"
+    check_eq "config-test: PHP runs first, then PHP-FPM, then the servers" "10-php 20-php-fpm 30-apache 30-frankenphp 30-nginx 30-roadrunner" "$(cd "$checks" && echo *)"
     check "config-test: a valid config passes" config_test '' ''
     check_eq "config-test: a broken ini fails with the PHP error" "PHP:  syntax error, unexpected END_OF_LINE in /x.ini on line 2" "$(config_error '' 1)"
     check_not "config-test: and fails" config_test '' 1
@@ -914,6 +913,24 @@ test_defaults() {
     printf '#!/bin/sh\necho "$*"; exit 1\n' >"$stub/php-fpm"
     check_eq "config-test: PHP-FPM tests the files the service starts with" \
         "-t --allow-to-run-as-root -c /gen/php_conf -y /gen/fpm_conf" "$(config_error '' '')"
+    # RoadRunner: the config file, with the service of the image
+    local rr_check
+    rr_check="$(sed "s#/etc/s6-overlay/user-bundles.d#$stub/s6#" "$rr/rootfs/etc/hooks/config-test/30-roadrunner")"
+    mkdir -p "$stub/s6/roadrunner" "$stub/rr"
+    cp "$common/os/rootfs/usr/local/utils/has-cmd" "$stub/has-cmd"
+    printf '#!/bin/sh\n! grep -q broken "$2" || { echo "yq: $2 is broken" >&2; exit 1; }\n' >"$stub/yq"
+    chmod +x "$stub/has-cmd" "$stub/yq"
+    rr_test() { APP_PATH="$stub/rr" ROADRUNNER_COMMAND_OPTIONS="$1" PATH="$stub:$PATH" bash -c "$rr_check" 2>&1; }
+    check "config-test: RoadRunner without its service is not checked" rr_test ''
+    touch "$stub/s6/roadrunner/run"
+    check_eq "config-test: RoadRunner without .rr.yaml stops" "RoadRunner config not found: $stub/rr/.rr.yaml" "$(rr_test '')"
+    check_not "config-test: and fails" rr_test ''
+    check "config-test: RoadRunner with a config file of your own is not checked" rr_test '-o a=b -c /x.yaml'
+    echo 'version: "3"' >"$stub/rr/.rr.yaml"
+    check "config-test: RoadRunner with a valid .rr.yaml passes" rr_test ''
+    echo 'broken: [1,' >"$stub/rr/.rr.yaml"
+    check_eq "config-test: RoadRunner with a broken .rr.yaml stops with the error" "yq: $stub/rr/.rr.yaml is broken" "$(rr_test '')"
+    check_not "config-test: and fails" rr_test ''
     rm -rf "$stub"
 
     local health="$rr/rootfs/usr/local/bin/roadrunner-health"
