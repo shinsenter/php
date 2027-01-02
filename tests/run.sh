@@ -185,17 +185,6 @@ test_backports() {
 }
 
 test_config() {
-    config_value() {
-        PATH="${STUBS:+$STUBS:}$net:$PATH" BUILD_TAG_PREFIX=local- "$BASE_DIR/build/config.sh" "$@" 2>/dev/null
-    }
-
-    for version in 5.6 7.0; do
-        output="$(config_value alpine cli "$version")"
-        check_eq "alpine cli $version: SKIP_BUILD" "SKIP_BUILD='1'" \
-            "$(grep '^SKIP_BUILD=' <<<"$output")"
-        check_eq "alpine cli $version: BUILD_DOCKERFILE" "BUILD_DOCKERFILE=''" \
-            "$(grep '^BUILD_DOCKERFILE=' <<<"$output")"
-        check_eq "alpine cli $version: BUILD_TAG" \
     # The lookups get fixed answers, and the local- images are not published
     local net
     net="$(mktemp -d)"
@@ -214,6 +203,17 @@ printf 200
 EOF
     printf '#!/bin/sh\nexit 1\n' >"$net/docker"
     chmod +x "$net"/*
+    config_value() {
+        PATH="${STUBS:+$STUBS:}$net:$PATH" BUILD_TAG_PREFIX=local- "$BASE_DIR/build/config.sh" "$@" 2>/dev/null
+    }
+
+    for version in 5.6 7.0; do
+        output="$(config_value alpine cli "$version")"
+        check_eq "alpine cli $version: SKIP_BUILD" "SKIP_BUILD='1'" \
+            "$(grep '^SKIP_BUILD=' <<<"$output")"
+        check_eq "alpine cli $version: BUILD_DOCKERFILE" "BUILD_DOCKERFILE=''" \
+            "$(grep '^BUILD_DOCKERFILE=' <<<"$output")"
+        check_eq "alpine cli $version: BUILD_TAG" \
             "BUILD_TAG='shinsenter/php:local-$version-cli-alpine'" \
             "$(grep '^BUILD_TAG=' <<<"$output")"
     done
@@ -267,6 +267,7 @@ EOF
     check "the squash mode is in the app fingerprint" grep -qF '(layers:parent)' \
         <<<"$(config_value '' app-wordpress 8.5 | grep '^BUILD_CACHE_KEY=')"
 
+    rm -rf "$net"
     finish
 }
 
@@ -278,7 +279,6 @@ test_ssh() {
     local utils="$BASE_DIR/src/php/common/os/rootfs/usr/local/utils"
     local tmp stub
     tmp="$(mktemp -d)"
-    rm -rf "$net"
     stub="$tmp/bin"
     mkdir -p "$stub"
     trap 'rm -rf "$tmp"' RETURN
@@ -348,12 +348,8 @@ EOF
     finish download
 }
 
-# Needs PHP: each value goes through ini_val and back through the ini parser
+# Each value goes through ini_val and back through the ini parser
 ini_quoting() {
-    if ! command -v php >/dev/null 2>&1; then
-        echo "skip: ini values survive the parser (no php)"
-        return
-    fi
     local code
     code="$(sed -n '/private function ini_val/,/^    }/{s/private //;p;}' "$BASE_DIR/src/php/common/php/shell-php/php-envvars")"
     check_eq "ini values survive the parser" "" "$(INI_HOME=/h php -n -r "$code"'
@@ -376,10 +372,6 @@ ini_quoting() {
 
 # A broken expression written as is would drop the whole ini
 ini_expression() {
-    if ! command -v php >/dev/null 2>&1; then
-        echo "skip: only whole expressions are written as is (no php)"
-        return
-    fi
     local regex
     regex="$(sed -n "s/.*preg_match('\(.*(?<e>.*\/D\)', .*/\1/p" "$BASE_DIR/src/php/common/php/shell-php/php-envvars")"
     check_eq "only whole expressions are written as is" "" "$(RE="$regex" php -n -r '
@@ -396,10 +388,6 @@ ini_expression() {
 
 # The build guard must not pass on a script it could not extract
 build_guard() {
-    if ! command -v php >/dev/null 2>&1; then
-        echo "skip: build guard (no php)"
-        return
-    fi
     local tmp guard script
     tmp="$(mktemp -d)"
     script="$BASE_DIR/src/php/common/php/shell-php/php-envvars"
@@ -425,10 +413,6 @@ build_guard() {
 }
 
 fpm_pools() {
-    if ! command -v php >/dev/null 2>&1; then
-        echo "skip: FPM pools (no php)"
-        return
-    fi
     local tmp conf pool pass
     tmp="$(mktemp -d)"
     mkdir "$tmp/php-fpm.d"
@@ -555,12 +539,7 @@ STUB
     rm -rf "$tmp"
 }
 
-# Needs PHP, which the host may not have
 envfile_multiline() {
-    if ! command -v php >/dev/null 2>&1; then
-        echo "skip: env file with multi-line values (no php)"
-        return
-    fi
     local tmp utils name pass
     utils="$BASE_DIR/src/php/common/os/rootfs/usr/local/utils"
     tmp="$(mktemp -d)"
@@ -1022,6 +1001,17 @@ test_defaults() {
     check_eq "roadrunner: status.address on HEALTH_PORT is moved" "-o status.address=127.0.0.1:2114" "$(rr_get override '-o status.address=0.0.0.0:2020')"
     rm -rf "$stub"
 
+    finish
+}
+
+# Runs the PHP of the scripts, which the host may not have
+test_php() {
+    if ! command -v php >/dev/null 2>&1; then
+        skip "php: the PHP scripts (no php)"
+        finish
+        return
+    fi
+    echo "php: $(php -r 'echo PHP_VERSION;')$(command -v php-fpm >/dev/null || echo ', no php-fpm')"
     envfile_multiline
     fpm_pools
     ini_quoting
@@ -1643,10 +1633,12 @@ STUB
     if command -v python3 >/dev/null 2>&1; then
         # Types one answer per prompt on a pseudo terminal
         cat > "$tmp/answer-prompts.py" <<'PY'
-import os, pty, sys, time
+import os, pty, signal, sys, time
 answers = sys.argv[1].split(",")
 pid, fd = pty.fork()
 if pid == 0:
+    # A background job starts with SIGINT ignored, Ctrl-C must reach the script
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     os.execvp(sys.argv[2], sys.argv[2:])
 seen = b""
 while True:
@@ -1697,7 +1689,7 @@ PY
         ask_rector "," STUB_SOURCE=7.4
         check_not "a dirty tree stops before the first question" grep -qF "PHP your code" <<<"$out"
     else
-        echo "rector: python3 not found, prompt checks skipped" >&2
+        skip "rector: the prompts (no python3)"
     fi
 
     if command -v php >/dev/null 2>&1; then
@@ -1724,7 +1716,7 @@ PY
         check "a folder with a .php file is a PHP project" php "$helper" detect "$tmp/empty"
         check "the default config has valid PHP syntax" bash -c "php '$helper' config 8.4 '$tmp/c.php' '$tmp/empty' && php -l '$tmp/c.php'"
     else
-        echo "rector: php not found, helper checks skipped" >&2
+        skip "rector: rector-helper (no php)"
     fi
 
     finish
@@ -1846,12 +1838,60 @@ test_properties() {
     finish
 }
 
-# A subshell per test keeps counters and sourced files private
+# The tests run side by side, each in a subshell that keeps its counters
+# and sourced files private. The output comes in the order of the names.
+# A test may set any variable, so the status goes to a file opened here
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-    status=0
-    for name in ${@:-lint backports config ssh defaults fingerprint helpers updates rector download properties}; do
-        echo "== $name"
-        (NAME="$name"; "test_$name") || status=1
+    names="${*:-lint backports config ssh defaults fingerprint helpers updates rector download properties php}"
+    for name in $names; do
+        declare -F "test_$name" >/dev/null || { echo "$NAME: no test named $name" >&2; exit 2; }
     done
+
+    run="$(mktemp -d)"
+    trap 'rm -rf "$run"' EXIT
+    # Offline: a test that reaches the network or Docker gets an error and fails
+    mkdir "$run/offline"
+    for cmd in curl wget docker gh; do
+        printf '#!/bin/sh\necho "%s $*" >>"$OFFLINE_LOG"\nexit 1\n' "$cmd" >"$run/offline/$cmd"
+    done
+    chmod +x "$run/offline"/*
+
+    started=$SECONDS
+    for name in $names; do
+        (
+            export PATH="$run/offline:$PATH" OFFLINE_LOG="$run/$name.offline" HELPER_CACHE_DIR="$run/$name.cache"
+            NAME="$name"
+            "test_$name"
+            echo "$? $((SECONDS - started))" >&3
+        ) </dev/null >"$run/$name.log" 2>&1 3>"$run/$name.status" &
+    done
+    wait
+
+    status=0 passed=0 failed=0 failures="" skips=""
+    for name in $names; do
+        read -r code took <"$run/$name.status" 2>/dev/null || code=1
+        echo "== $name (${took:-?}s)"
+        cat "$run/$name.log"
+        if [ -s "$run/$name.offline" ]; then
+            echo "FAIL: $name reached the network or Docker, stub the command in the test:"
+            sort -u "$run/$name.offline" | head -n 5 | sed 's/^/    | /'
+            code=1
+        fi
+        [ "$code" = 0 ] || { status=1; failures="$failures $name"; }
+        read -r p f < <(sed -n "s/^$name: \([0-9]*\) passed, \([0-9]*\) failed$/\1 \2/p" "$run/$name.log")
+        passed=$((passed + ${p:-0})) failed=$((failed + ${f:-0}))
+        skips="$skips$(grep '^skip: ' "$run/$name.log")"$'\n'
+    done
+
+    echo "== $passed passed, $failed failed in $((SECONDS - started))s${failures:+, failed:$failures}"
+    skips="$(printf '%s' "$skips" | sed '/^$/d')"
+    if [ -n "$skips" ]; then
+        echo "$(wc -l <<<"$skips" | tr -d ' ') parts skipped:"
+        sed 's/^skip: /    /' <<<"$skips"
+        if grep -q 'no php' <<<"$skips"; then
+            echo "    Run them in an image, an older PHP shows more:"
+            echo "    docker run --rm --network none -v \"\$PWD\":/repo:ro -w /repo --entrypoint /bin/bash shinsenter/php:8.1-fpm tests/run.sh php rector"
+        fi
+    fi
     exit $status
 fi
