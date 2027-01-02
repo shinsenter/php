@@ -108,6 +108,14 @@ Tags start at PHP 5.6. Below PHP 8.0 no new project is installed: mount your own
 Laravel releases before 12 have known security issues, so plan an upgrade.
 
 
+## Related images
+
+- [shinsenter/phpfpm-nginx](https://hub.docker.com/r/shinsenter/phpfpm-nginx)
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+- [shinsenter/rector](https://hub.docker.com/r/shinsenter/rector)
+- [shinsenter/statamic](https://hub.docker.com/r/shinsenter/statamic)
+
+
 ## Support the project
 
 Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:

@@ -43,7 +43,7 @@ nginx -V 2>&1 | grep -q brotli || rm -f /etc/nginx/custom.d/*brotli.conf
 
 if has-cmd s6-service; then
     s6-service nginx requires php-fpm
-    s6-service nginx longrun '#!/usr/bin/env bash
+    s6-service nginx longrun '#!/bin/bash
 NGINX_PID="${NGINX_PID:-/run/nginx.pid}"
 \rm -rf "$NGINX_PID" || true
 exec wait-for "$(s6-service nginx depends php-fpm && echo $PHP_LISTEN)" \

@@ -3,6 +3,19 @@
 All notable changes to this project are documented in this file.
 
 
+## [7.1.0] - Unreleased
+- **Changed:** a wrong config now stops the container with its error, instead of a restart loop or a silently ignored value.
+- **Changed:** a failing `migration` or `onready` script is logged, and the container keeps running.
+- **Changed:** each container makes its own test certificate, as the one in the image is public.
+- **Changed:** `/var/www/html` is no longer writable by every user, and admin ports 2019 and 6001 are not exposed.
+- **Changed:** `docker stop` takes seconds, not 25, when no request is running, and the `onexit` hook now runs.
+- Add `org.shinsenter.deploy.*` image labels for deploy tools.
+- `WORDPRESS_CRON=1` now works without root.
+- App images share the layers of their server image, so expect one full download.
+- Fix Symfony auto migrations missing new ones in prod, and settings lost after a restart.
+- Fix `PHP_LISTEN`, SFTP on Alpine, RoadRunner health checks and other startup bugs.
+- Upgrading? Read [the upgrade notes](docs/migrating.md#upgrading-from-6x).
+
 ## [7.0.0] - 2027-01-01
 - **Breaking:** `latest` is PHP 8.6, which rejects unknown session IDs. Some apps stay on 8.5 or 8.4.
 - **Breaking:** Apache trusts `X-Forwarded-*` only from `TRUSTED_PROXIES` (#456), and RoadRunner serves static files from `DOCUMENT_ROOT` only.

@@ -1,4 +1,4 @@
-<!--
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -6,10 +6,5 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-
-# Tasks
-
-- [ ] `meta.dockerfile` or the server and app dockerfiles: one `LABEL` per key.
-- [ ] `docs/settings.md`: the table above as the contract. Keys are only added, never renamed.
-- [ ] `tests/run.sh lint`: every `org.shinsenter.deploy.*` key in a dockerfile is in the table.
-- [ ] After an approved build: `docker inspect` shows the keys, and each command runs.
+# Quiet when the config is valid, the error of the server when it is not
+output="$(nginx -t 2>&1)" || { printf '%s\n' "$output" >&2; exit 1; }

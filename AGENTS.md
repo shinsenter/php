@@ -14,11 +14,12 @@ Environment variables change PHP and FPM settings, so a change needs no rebuild.
 - Same behavior across PHP versions. Differences live in data, such as a per-version patch folder.
 - No bloat in the base image: no extra files or packages. Remove build packages in the layer that installs them.
 - Short, readable code.
-- Scripts start with `#!/usr/bin/env bash`. Only scripts that run before bash exists or are called as `sh <file>` keep `sh`, and `tests/run.sh lint` lists them.
+- Scripts in `src/` run in the images and name their interpreter by path: `#!/bin/bash`, `#!/bin/sh`, `#!/usr/local/bin/php`. `/usr/bin/env` only adds an exec. Only scripts that run before bash is installed use `#!/bin/sh` (`distro-patch`, `pkg-add` and what it calls), and `tests/run.sh lint` lists them. Scripts in `build/` and `tests/` run on the host and keep `#!/usr/bin/env`. `rector-helper` keeps `#!/usr/bin/env php` so that it runs PHP through the alias.
 - Spend few resources: bandwidth, runner time, CPU, memory, registry and API requests. Reuse a cached lookup, skip a job with no work, set a timeout on every job.
 - Default is no comment: code says what it does, and long comments go stale. Write a short one only for what the code cannot show (a trap, a limit, a non-obvious why), and a section label only where a long file needs it. No history and no issue number (`KNOWN_ISSUES.md` keeps those). Rules: spec `conventions`.
 - Wrap comments at about 80 columns, at sense breaks (after punctuation where possible), never inside a word or a command.
 - In Markdown, full sentences end with a period. Headings, labels, fragments, the slogan and README line 3 do not. A table cell ends with a period only when it holds more than one sentence.
+- No extra spaces to align Markdown tables or text: write `| a | b |` and `|---|---|`.
 - Write docs and comments as a person would: plain and direct, no filler, hype or notes left over from an agent.
 - Verify through the build log. Do not ship check files in the image.
 
@@ -31,6 +32,7 @@ This file wins on a conflict.
 - Change surgically: touch only what the request needs, match the existing style. Mention unrelated dead code, do not delete it.
 - Work toward a goal: define a check for each step and run it.
 - Every time you write Markdown (changelog, PR, README, docs, issue reply), write short, like a person. Say what changed and why it matters. Do not list minor details: nobody writes that way.
+- When a version's `CHANGELOG.md` entry changes, rewrite the whole entry, short and grouped. Do not append lines to it.
 - Save tokens and keep replies short: do what was asked, call the repo's own commands instead of new wrappers, group repeated status reports into one, and ask before widening the scope.
 
 ## Specs (OpenSpec)
@@ -65,6 +67,7 @@ To use the images rather than change them, start at `llms.txt`.
 | `src/utilities/` | Command-line tools on top of the `cli` image, built after it with the servers (`utl-<name>`) |
 | `build/config.sh` | Produces the build variables: tag, platforms, context, fingerprint |
 | `build/versions.sh` | Version lists: maintained 8.6 to 8.3, outdated 8.2 to 5.6 |
+| `build/related.txt` | The "Related images" links of each Docker Hub page, checked by `tests/run.sh lint` |
 | `build/helpers.sh` | Shared functions, one section per purpose: versions, remote content, downloads, IPE modules, published images, build plan, context and hashes |
 | `build/scan-images.sh` | One Trivy scan for the images of a run, with one shared database (job `scan` of `build-all`) |
 | `build/check-updates.sh` | Scripts of the Watch updates workflow: `check` (default), `start`, `cleanup` |
@@ -80,8 +83,9 @@ Utilities inside the image: `pkg-add` and `pkg-del` (install and remove packages
 
 ## Build and test
 
-- Trial build: `tests/build-test.sh <os> <app> <php-version> [server]`, for example `tests/build-test.sh '' with-nginx 8.4`. An empty `<os>` is Debian. It also builds the images it depends on. Variables: `SKIP_SQUASH=1`, `BUILD_TAG_PREFIX`. Run it with the squash, not `SKIP_SQUASH=1`: the cleanup hooks run only there and can overwrite packages built from source, so check `apache2 -v` or `nginx -V` after it. `SKIP_SQUASH=1` never proves that an image works.
-- Offline tests need no Docker, so run them after a change and report the real output: `tests/run.sh`, or `tests/run.sh lint|backports|config|ssh|defaults|fingerprint|helpers|updates|rector|download|properties` (`PROP_SEED=<n>` repeats a `properties` run). A new test is `test_<topic>` ending in `finish`, added to the default list, with no Docker or network. Test behavior, not how a file is written.
+- Test a change in `src/` on an existing image first, without a rebuild: `tests/tools/overlay-run.sh <image> [docker create options]` copies in the files changed since the image's revision, starts it and runs the mounted `hooks/tests`. It stops when a change needs a build. Rebuild for what it cannot prove: dockerfiles and `RUN` steps, s6 services, `ENV`, `EXPOSE`, the squash and its cleanup hooks, source builds.
+- Trial build: `tests/build-test.sh <os> <app> <php-version> [server]`, for example `tests/build-test.sh '' with-nginx 8.4`. An empty `<os>` is Debian. It also builds the images it depends on. Variables: `SKIP_SQUASH=1`, `BUILD_TAG_PREFIX`, `RECURSIVE=0` (reuse the parent images already built). Run it with the squash, not `SKIP_SQUASH=1`: the cleanup hooks run only there and can overwrite packages built from source, so check `apache2 -v` or `nginx -V` after it. `SKIP_SQUASH=1` never proves that an image works.
+- Offline tests need no Docker, so run them after a change and report the real output: `tests/run.sh`, or `tests/run.sh lint|backports|config|ssh|defaults|fingerprint|helpers|updates|rector|download|properties|php` (`PROP_SEED=<n>` repeats a `properties` run). The tests run side by side, and one that calls `curl`, `docker`, `gh` or `wget` fails. `php` needs PHP and lists itself as skipped without it: run it in an image, such as `docker run --rm --network none -v "$PWD":/repo:ro -w /repo --entrypoint /bin/bash shinsenter/php:8.1-fpm tests/run.sh php`. A new test is `test_<topic>` ending in `finish`, added to the default list, with no Docker or network. Test behavior, not how a file is written. Textual rules go in `test_lint`.
 - All images at once: `tests/compose-test.sh` starts the servers and webapps in batches. The manual `Compose test` workflow runs it on the published images, one job per service and OS. It pulls first, so retag a local build to a tag absent from ghcr and pass `IMAGE_TAG=`.
 - A failing check is a finding. Fix the cause or tell the user. Do not edit a test to make it pass.
 

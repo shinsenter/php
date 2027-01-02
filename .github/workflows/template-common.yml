@@ -14,25 +14,24 @@ name: Build Template
 on:
   workflow_call:
     inputs:
-      app_name:
+      group_apps:
+        description: "Apps planned together, separated by spaces or lines (# comments out)"
         required: true
         type: string
+      oses:
+        description: "OS of each app, separated by spaces (debian is the empty OS)"
+        required: false
+        type: string
+        default: "debian alpine"
       php_version:
         required: false
         type: string
         default: ""
-      server:
+      apps:
+        description: "Apps to build, each name between spaces (empty = all)"
         required: false
         type: string
         default: ""
-      os:
-        required: false
-        type: string
-        default: alpine
-      os_version:
-        required: false
-        type: string
-        default: latest
       tag_prefix:
         required: false
         type: string
@@ -62,9 +61,9 @@ on:
 
 jobs:
   prepare:
-    name: ${{ inputs.php_version }} ${{ inputs.app_name }} ${{ inputs.server }} ${{ inputs.os }} (prepare)
+    name: plan
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       ARCHIVES_REPO: "shinsenter/php-archives"
       MIRROR_REPO: ghcr.io/shinsenter
@@ -72,8 +71,7 @@ jobs:
     outputs:
       skip: ${{ steps.plan.outputs.skip }}
       matrix: ${{ steps.plan.outputs.matrix }}
-      fingerprint: ${{ steps.plan.outputs.fingerprint }}
-      env: ${{ steps.plan.outputs.env }}
+      envs: ${{ steps.plan.outputs.envs }}
     steps:
       - # Only the small lookups, not the source archives that the build jobs need
         uses: actions/download-artifact@v8
@@ -84,9 +82,9 @@ jobs:
       - # build/config.sh needs no submodule
         uses: actions/checkout@v7
 
-      -
-        name: Generate build config
-        continue-on-error: ${{ inputs.continue-on-error }}
+      - # An image that fails to plan fails this job, the others still build
+        id: plan
+        name: Plan the builds
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
@@ -95,54 +93,38 @@ jobs:
           BUILD_TAG_PREFIX: ${{ inputs.tag_prefix }}
           FORCE_BUILD: ${{ inputs.force_build && '1' || '0' }}
           SECURITY_TARGETS: ${{ inputs.security }}
-          BUILD_ENV_FILE: /tmp/build.env
-          INPUT_OS: ${{ inputs.os }}
-          INPUT_APP_NAME: ${{ inputs.app_name }}
-          INPUT_PHP_VERSION: ${{ inputs.php_version }}
-          INPUT_SERVER: ${{ inputs.server }}
+          PLAN_APPS: ${{ inputs.group_apps }}
+          PLAN_OSES: ${{ inputs.oses }}
+          PLAN_PHP_VERSION: ${{ inputs.php_version }}
+          PLAN_FILTER: ${{ inputs.apps }}
         run: |
-          set -e
-          ./build/config.sh "$INPUT_OS" "$INPUT_APP_NAME" "$INPUT_PHP_VERSION" "$INPUT_SERVER"
-
-      -
-        id: plan
-        name: Plan the platform builds
-        run: |
-          set -e
+          BASE_DIR="$GITHUB_WORKSPACE"
           . ./build/helpers.sh
-          {
-            build_plan "$BUILD_PLATFORM" "${SKIP_BUILD:-0}"
-            echo "fingerprint=$BUILD_FINGERPRINT"
-            echo "env<<EOF_BUILD_ENV"
-            cat /tmp/build.env 2>/dev/null || true
-            echo "EOF_BUILD_ENV"
-          } | tee -a "$GITHUB_OUTPUT" | grep -E '^(skip|matrix)='
+          # YAML keeps a # inside a block scalar as text
+          PLAN_APPS="$(printf '%s\n' "$PLAN_APPS" | sed 's/#.*//')"
+          status=0
+          plan_images /tmp/plan "$PLAN_PHP_VERSION" "$PLAN_APPS" "$PLAN_OSES" "$PLAN_FILTER" || status=1
+          plan_outputs /tmp/plan | tee -a "$GITHUB_OUTPUT" | grep -E '^(skip|matrix)='
+          if ls /tmp/plan/readme/readme-* >/dev/null 2>&1; then
+            echo "readme=readme-plan-$(printf '%s' "$PLAN_PHP_VERSION $PLAN_APPS $PLAN_OSES" | md5sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          fi
+          exit $status
 
       - # For the readme job of build-all.yml
-        id: readme
-        if: ${{ env.UPDATE_README == '1' && env.BUILD_README != '' }}
-        name: Record the README of ${{ env.BUILD_NAME }}
-        run: |
-          key="readme-$(printf '%s' "$BUILD_NAME $BUILD_TAG" | md5sum | cut -c1-12)"
-          mkdir -p /tmp/readme
-          printf '%s\t%s\t%s\n' "$BUILD_NAME" "${BUILD_README#"$GITHUB_WORKSPACE"/}" "$BUILD_DESC" > "/tmp/readme/$key"
-          echo "name=$key" >> "$GITHUB_OUTPUT"
-
-      -
-        if: ${{ steps.readme.outputs.name != '' }}
+        if: ${{ !cancelled() && steps.plan.outputs.readme != '' }}
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.readme.outputs.name }}
-          path: /tmp/readme/*
+          name: ${{ steps.plan.outputs.readme }}
+          path: /tmp/plan/readme/*
           overwrite: true
           retention-days: 1
 
   ##############################################################################
 
   build:
-    name: ${{ inputs.php_version }} ${{ inputs.app_name }} ${{ inputs.server }} ${{ inputs.os }} ${{ matrix.platform }}
+    name: ${{ matrix.name }} ${{ matrix.platform }}
     needs: prepare
-    if: ${{ needs.prepare.outputs.skip != '1' }}
+    if: ${{ !cancelled() && needs.prepare.outputs.skip == '0' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     strategy:
@@ -173,7 +155,7 @@ jobs:
       -
         name: Load build config
         env:
-          BUILD_ENV: ${{ needs.prepare.outputs.env }}
+          BUILD_ENV: ${{ fromJSON(needs.prepare.outputs.envs)[matrix.id] }}
         run: printf '%s\n' "$BUILD_ENV" >> "$GITHUB_ENV"
 
       -
@@ -217,11 +199,24 @@ jobs:
           image: mirror.gcr.io/tonistiigi/binfmt:latest
 
       -
+        id: buildx
         uses: docker/setup-buildx-action@v4
-        with:
+        continue-on-error: true
+        with: &buildx_inputs
           driver-opts: |
             network=host
             image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+
+      - # One retry for a network error while pulling the BuildKit image
+        if: ${{ steps.buildx.outcome == 'failure' }}
+        name: Wait before setting up Buildx again
+        run: sleep 60
+
+      -
+        if: ${{ steps.buildx.outcome == 'failure' }}
+        name: Set up Buildx again
+        uses: docker/setup-buildx-action@v4
+        with: *buildx_inputs
 
       -
         uses: ./.github/actions/registry-login
@@ -302,6 +297,13 @@ jobs:
         run: |
           docker pull --platform "$MATRIX_PLATFORM" "$BUILD_TMP_NAME"
           DEBUG= $SQUASH_CMD "$BUILD_TMP_NAME" -p >"$BUILD_DOCKERFILE_SQUASHED"
+          if [ -n "$BUILD_PARENT" ]; then
+            source build/helpers.sh
+            docker pull --platform "$MATRIX_PLATFORM" "$BUILD_PARENT"
+            check_parent_layers "$BUILD_PARENT" "$BUILD_TMP_NAME" "$MATRIX_PLATFORM"
+            squash_onto_parent "$BUILD_PARENT" <"$BUILD_DOCKERFILE_SQUASHED" >"$BUILD_DOCKERFILE_SQUASHED.tmp"
+            mv "$BUILD_DOCKERFILE_SQUASHED.tmp" "$BUILD_DOCKERFILE_SQUASHED"
+          fi
           cat "$BUILD_DOCKERFILE_SQUASHED"
 
       - # Only the pushed image uses zstd layers (smaller, faster pull), the temporary image above stays gzip
@@ -349,7 +351,7 @@ jobs:
         if: ${{ env.SKIP_PUSH != '1' }}
         uses: actions/upload-artifact@v7
         with:
-          name: digest-${{ needs.prepare.outputs.fingerprint }}-${{ matrix.slug }}
+          name: digest-${{ matrix.fingerprint }}-${{ matrix.slug }}
           path: /tmp/digests/*
           overwrite: true
           if-no-files-found: error
@@ -359,15 +361,15 @@ jobs:
         if: ${{ env.SKIP_PUSH != '1' }}
         uses: ./.github/actions/download-digests
         with:
-          fingerprint: ${{ needs.prepare.outputs.fingerprint }}
-          slugs: ${{ join(fromJSON(needs.prepare.outputs.matrix).*.slug, ' ') }}
+          fingerprint: ${{ matrix.fingerprint }}
+          slugs: ${{ matrix.slugs }}
 
       -
         id: gather
         if: ${{ env.SKIP_PUSH != '1' }}
         name: Check whether every platform is done
         env:
-          EXPECTED: ${{ strategy.job-total }}
+          EXPECTED: ${{ matrix.expected }}
         run: |
           count="$(find /tmp/digests -type f | wc -l)"
           echo "digests = $count of $EXPECTED"

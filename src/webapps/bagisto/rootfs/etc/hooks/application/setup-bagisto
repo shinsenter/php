@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 
 if hook-loaded post-create-project && artisan list --no-ansi | grep -qF -- 'bagisto:install'; then
     artisan bagisto:install

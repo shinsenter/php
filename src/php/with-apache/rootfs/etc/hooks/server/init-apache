@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -6,6 +6,8 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
+site-cert
+
 export APACHE_PID="${APACHE_PID:-/run/apache2.pid}"
 
 if [ -f /etc/apache2/envvars ]; then source /etc/apache2/envvars; fi
@@ -32,6 +34,16 @@ if [ -n "$TRUSTED_PROXIES" ]; then
         echo "RemoteIPInternalProxy $cidr" >>/etc/apache2/mods-enabled/trusted-proxies.conf
     done
 fi
+
+# Apache names a Unix socket and a TCP address of PHP-FPM differently
+php_address="$(php-listen)"
+case "$php_address" in
+unix:*) php_handler="proxy:$php_address|fcgi://localhost" ;;
+*) php_handler="proxy:fcgi://$php_address" ;;
+esac
+for conf in /etc/apache2/apache2.conf /etc/apache2/httpd.conf /etc/apache2/sites-enabled/01-health.conf; do
+    if [ -f "$conf" ]; then sed -i "s#SetHandler \"proxy:[^\"]*\"#SetHandler \"$php_handler\"#" "$conf" || true; fi
+done
 
 web-mkdir "$APACHE_LOG_DIR" "$APACHE_LOCK_DIR" "$APACHE_RUN_DIR"
 web-chown fix \
@@ -68,5 +80,3 @@ fi
 if ! is-true "$DISABLE_GREETING"; then
     apache2 -v 2>&1
 fi
-
-exec with-env apache2 -t

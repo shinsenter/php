@@ -49,7 +49,7 @@ web-cmd artisan 'php "$APP_PATH"/artisan'
 if php -r 'exit(PHP_VERSION_ID < 70200 ? 0 : 1);'; then phpaddmod mcrypt; fi
 
 if has-cmd s6-service; then
-    s6-service queue_worker longrun '#!/usr/bin/env bash
+    s6-service queue_worker longrun '#!/bin/bash
 if is-true "$LARAVEL_ENABLE_QUEUE_WORKER" && help="$(artisan queue:work --help 2>/dev/null)"; then
     # before Laravel 5.3 a worker without --daemon exits after one job
     daemon=; [[ "$help" != *--daemon* ]] || daemon=--daemon
@@ -60,7 +60,7 @@ else
 fi
 '
 
-    s6-service scheduler longrun '#!/usr/bin/env bash
+    s6-service scheduler longrun '#!/bin/bash
 if is-true "$LARAVEL_ENABLE_SCHEDULER" && artisan list --raw 2>/dev/null | grep -q "^schedule:work "; then
     exec artisan ${LARAVEL_SCHEDULER_COMMAND:-"schedule:work"} $LARAVEL_SCHEDULER_OPTIONS
 else
@@ -69,7 +69,7 @@ else
 fi
 '
 
-    s6-service horizon longrun '#!/usr/bin/env bash
+    s6-service horizon longrun '#!/bin/bash
 if is-true "$LARAVEL_ENABLE_HORIZON" && artisan horizon --help &>/dev/null; then
     exec artisan ${LARAVEL_HORIZON_COMMAND:-"horizon"} $LARAVEL_HORIZON_OPTIONS
 else
@@ -78,7 +78,7 @@ else
 fi
 '
 
-    s6-service pulse longrun '#!/usr/bin/env bash
+    s6-service pulse longrun '#!/bin/bash
 if is-true "$LARAVEL_ENABLE_PULSE" && artisan pulse:check --help &>/dev/null; then
     exec artisan ${LARAVEL_PULSE_COMMAND:-"pulse:check"} $LARAVEL_PULSE_OPTIONS
 else
@@ -87,7 +87,7 @@ else
 fi
 '
 
-    s6-service reverb longrun '#!/usr/bin/env bash
+    s6-service reverb longrun '#!/bin/bash
 if is-true "$LARAVEL_ENABLE_REVERB" && artisan reverb:start --help &>/dev/null; then
     exec artisan ${LARAVEL_REVERB_COMMAND:-"reverb:start"} $(is-debug && echo --debug) $LARAVEL_REVERB_OPTIONS
 else
@@ -105,5 +105,9 @@ EXPOSE 8080
 ################################################################################
 INCLUDE ./meta
 ONBUILD RUN hook onbuild
+
+LABEL org.shinsenter.deploy.migrate="artisan migrate --force"
+LABEL org.shinsenter.deploy.worker="artisan queue:work"
+LABEL org.shinsenter.deploy.scheduler="artisan schedule:work"
 
 ################################################################################

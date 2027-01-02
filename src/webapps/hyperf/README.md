@@ -85,6 +85,13 @@ ADD --chown=$APP_USER:$APP_GROUP ./hyperf/ /var/www/html/
 [All tags](https://hub.docker.com/r/shinsenter/hyperf/tags) come in Debian and Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
 
 
+## Related images
+
+- [shinsenter/phpfpm-nginx](https://hub.docker.com/r/shinsenter/phpfpm-nginx)
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+- [shinsenter/rector](https://hub.docker.com/r/shinsenter/rector)
+
+
 ## Support the project
 
 Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:

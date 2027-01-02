@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -24,8 +24,14 @@ if [ -f "$SYSTEM_ENV" ]; then
     set +a
 fi
 
-safe_source "$DEFAULT_ENV"
-[ -n "$ENV" ] && [ "$ENV" != "$DEFAULT_ENV" ] && safe_source "$ENV"
+# The default env file computes APP_ROOT. Another env file may set it,
+# or change WEBHOME or DOCUMENT_ROOT, which needs a new value.
+root_set=0
+safe_source "$DEFAULT_ENV" && root_set=1
+root="$APP_ROOT"
+if [ -n "$ENV" ] && [ "$ENV" != "$DEFAULT_ENV" ] && safe_source "$ENV"; then
+    if [ "$APP_ROOT" = "$root" ]; then root_set=0; else root_set=1; fi
+fi
 
 if [ "$#" -eq 0 ]; then
     print_env | debug-echo -l
@@ -40,7 +46,8 @@ else
 
     if [ "$#" -gt 0 ]; then
         export APP_PATH="${WEBHOME:-${APP_PATH:-/var/www/html}}"
-        export APP_ROOT="$(app-root)"
+        if [ "$root_set" = 0 ] || [ -z "$APP_ROOT" ]; then APP_ROOT="$(app-root)"; fi
+        export APP_ROOT
         exec "$@"
     fi
 fi

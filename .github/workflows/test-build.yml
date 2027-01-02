@@ -15,13 +15,15 @@ name: Test build
 on:
   workflow_dispatch:
     inputs:
+      # The names tests/build-test.sh takes, such as fpm with-nginx app-laravel
       apps:
-        description: "Images to build, by the names tests/build-test.sh takes, such as fpm with-nginx app-laravel"
+        description: "Images to build"
         required: true
         type: string
         default: "fpm"
+      # Empty builds the newest PHP that each image supports
       php_version:
-        description: "PHP version (empty = the newest that each image supports)"
+        description: "PHP version (empty = newest)"
         required: false
         type: string
         default: ""
@@ -77,10 +79,12 @@ jobs:
           done
 
       - name: Start every built image
+        env:
+          PLATFORM: ${{ inputs.platform || 'arm64' }}
         run: |
           images="$(docker images --filter 'reference=*/*:local-*' --format '{{.Repository}}:{{.Tag}}')"
           [ -n "$images" ] || { echo "::error::No image was built"; exit 1; }
           for image in $images; do
-              echo "== $image"
-              docker run --rm "$image" sh -c '! command -v php >/dev/null || php -v'
+              echo "== $image ($(docker image inspect --platform "linux/$PLATFORM" --format '{{len .RootFS.Layers}}' "$image") layers)"
+              docker run --rm --platform "linux/$PLATFORM" "$image" sh -c '! command -v php >/dev/null || php -v'
           done

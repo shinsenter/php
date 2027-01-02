@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -6,6 +6,8 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
+site-cert
+
 nginx-conf 'user' "$APP_USER $APP_GROUP"
 nginx-conf 'pid'  "${NGINX_PID:-/run/nginx.pid}"
 
@@ -13,6 +15,9 @@ echo "
 set \$APP_PATH '$APP_PATH';
 set \$APP_ROOT '$APP_ROOT';
 " >/etc/nginx/custom.d/00-set-variables.conf
+
+# PHP-FPM at PHP_LISTEN, the upstream in nginx.conf reads this file
+echo "server \"$(php-listen)\";" >/etc/nginx/php-upstream.conf
 
 HEALTH_PORT="${HEALTH_PORT:-2020}"
 PING_PATH="${PHP_PING_PATH:-/ping}"
@@ -112,5 +117,3 @@ fi
 if ! is-true "$DISABLE_GREETING" && has-cmd nginx; then
     nginx -v 2>&1
 fi
-
-exec with-env nginx -t

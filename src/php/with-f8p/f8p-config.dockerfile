@@ -39,7 +39,7 @@ if [ -f /etc/caddy/Caddyfile ]; then
 fi
 
 if has-cmd s6-service; then
-    s6-service frankenphp longrun '#!/usr/bin/env bash
+    s6-service frankenphp longrun '#!/bin/bash
 if [ -f /etc/caddy/envvars ]; then source /etc/caddy/envvars; fi
 exec in-app frankenphp run \
     --config /etc/caddy/Caddyfile \

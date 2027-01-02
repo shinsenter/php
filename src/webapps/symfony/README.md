@@ -57,12 +57,12 @@ Set PHP and container options with environment variables, for example `PHP_MEMOR
 
 ## Deploy tasks
 
-Both are off by default and run at every start.
+Both are off by default, so an existing setup does not change. Turned on, they run at every start, the cache first, so that the migrations read the current config.
 
 | Variable | What it runs |
 |---|---|
+| `SYMFONY_AUTO_OPTIMIZE=1` | `cache:clear` for the current `APP_ENV`, which also warms the cache, with `SYMFONY_AUTO_OPTIMIZE_OPTIONS` |
 | `SYMFONY_AUTO_MIGRATION=1` | `doctrine:migrations:migrate`, with `SYMFONY_AUTO_MIGRATION_OPTIONS` |
-| `SYMFONY_AUTO_OPTIMIZE=1` | `cache:clear` for the current `APP_ENV`, with `SYMFONY_AUTO_OPTIMIZE_OPTIONS` |
 
 Run a Messenger consumer with `WORKER_COMMAND="php bin/console messenger:consume async"`, and wait for the database with `WAIT_FOR=db:3306`.
 
@@ -87,6 +87,13 @@ ADD --chown=$APP_USER:$APP_GROUP ./symfony/ /var/www/html/
 [All tags](https://hub.docker.com/r/shinsenter/symfony/tags) come in Debian and Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
 
 Tags start at PHP 7.2. Existing projects were tested with Symfony 2.8 (`php7.2`), 3.4 (`php7.4`) and 5.4 (`php7.2` and `php8.0`). For 2.8 and 3.4, the image serves `web/` when there is no `public/`. Projects with `app/console` work too. A new project gets Symfony 5.4 up to `php8.0`.
+
+
+## Related images
+
+- [shinsenter/phpfpm-apache](https://hub.docker.com/r/shinsenter/phpfpm-apache)
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+- [shinsenter/rector](https://hub.docker.com/r/shinsenter/rector)
 
 
 ## Support the project

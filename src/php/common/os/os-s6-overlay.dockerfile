@@ -90,12 +90,12 @@ if [ -n "$S6_VERSION" ] && ! has-s6; then
         env-default S6_CMD_WAIT_FOR_SERVICES_MAXTIME 0
         env-default S6_KEEP_ENV 1
         env-default S6_KILL_FINISH_MAXTIME 3000
-        env-default S6_KILL_GRACETIME 25000
+        env-default S6_KILL_GRACETIME 3000
         env-default S6_LOGGING 0
         env-default S6_READ_ONLY_ROOT 0
         env-default S6_SERVICES_GRACETIME 25000
         env-default S6_STAGE2_HOOK 'hook s6-boot'
-        env-default S6_VERBOSITY '$(is-debug && echo 2 || echo 0)'
+        env-default S6_VERBOSITY '$((_debug * 2))'
         env-default S6_VERSION "$S6_VERSION"
 
         env-default '# Keep s6 services alive when $SUPERVISOR_PHP_COMMAND is set'
@@ -113,7 +113,7 @@ if [ -n "$S6_VERSION" ] && ! has-s6; then
     fi
 
     if has-cmd s6-service; then
-        s6-service \~verify-server oneshot '#!/usr/bin/env bash
+        s6-service \~verify-server oneshot '#!/bin/bash
 is-true "$DISABLE_ONLIVE_HOOK" && exit 0
 # ONLIVE_WAIT_CODES is for a server that cannot be healthy yet
 if [ -n "$ONLIVE_WAIT_CODES" ]; then
@@ -130,7 +130,12 @@ until healthcheck >/dev/null 2>&1; do
 done
 in-app hook onlive || true
 '
-        s6-service worker longrun '#!/usr/bin/env bash
+        # The entrypoint hands the container over to s6,
+        # so onexit runs when s6 stops the services
+        s6-service \~onexit oneshot '#!/bin/sh
+exit 0'
+        s6-service \~onexit down 'exec hook onexit'
+        s6-service worker longrun '#!/bin/bash
 [ -n "$WORKER_COMMAND" ] || exec s6-svc -Od .
 cd "$(app-path)" && exec web-do bash -c "$WORKER_COMMAND" 2>&1
 '

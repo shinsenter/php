@@ -30,6 +30,9 @@ ENV DISABLE_AUTORUN_GENERATING_INDEX=1
 RUN env-default INITIAL_PROJECT "hyperf/hyperf-skeleton"
 RUN env-default APP_INDEX "bin/hyperf.php"
 
+# PHP-FPM is off here, so /readyz has nothing to ask
+LABEL org.shinsenter.deploy.health-path="/healthz"
+
 ################################################################################
 RUN <<'EOF'
 echo 'Install PHP extensions'
@@ -42,7 +45,7 @@ env-default PHP_SWOOLE_USE_SHORTNAME 'off'
 env-default HTTP_SERVER_PORT "9501"
 
 if has-cmd s6-service; then
-    s6-service hyperf longrun '#!/usr/bin/env bash
+    s6-service hyperf longrun '#!/bin/bash
 exec in-app web-do php $(app-index) start
 '
     s6-service php-fpm disable

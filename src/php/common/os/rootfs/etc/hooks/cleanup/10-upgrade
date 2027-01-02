@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 if is-true "$UPGRADE_BEFORE_CLEANUP"; then
     debug-echo "Upgrade outdated packages."
     pkg-add upgrade

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 exec with-env sh -c '
 services=
 for dir in /run/service/*; do

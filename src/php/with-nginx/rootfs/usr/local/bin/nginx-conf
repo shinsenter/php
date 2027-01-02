@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -26,8 +26,7 @@ value="$(printf '%s' "$*" | sed 's/[\\&~]/\\&/g')"
 
 [[ "$first_arg" =~ ^# ]] && prefix="# " || prefix=""
 
-find "$conf_dir" -type f -name "*.conf" -print0 | while IFS= read -r -d '' file; do
-    if grep -qE "^\s*#*\s*${directive}\s" "$file"; then
-        sed -i -E "s~^\s*#*\s*${directive}\s+.*\$~${prefix}${directive} ${value};~g" "$file"
-    fi
-done
+# One grep for all the files, then one sed for those with the directive
+mapfile -t files < <(find "$conf_dir" -type f -name "*.conf" -exec grep -lE "^\s*#*\s*${directive}\s" {} +)
+[ "${#files[@]}" -eq 0 ] ||
+    sed -i -E "s~^\s*#*\s*${directive}\s+.*\$~${prefix}${directive} ${value};~g" "${files[@]}"

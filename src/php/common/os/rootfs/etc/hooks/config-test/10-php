@@ -1,0 +1,27 @@
+#!/bin/bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# PHP only warns about an ini file it cannot parse, and skips the file
+command -v php >/dev/null || exit 0
+errors="$(php -r '' 2>&1 | grep -E '^PHP: +syntax error')"
+if [ -n "$errors" ]; then printf '%s\n' "$errors" >&2; exit 1; fi
+# PHP reads a memory_limit it does not understand as 0 or ignores it
+if [ -n "$PHP_MEMORY_LIMIT" ] && [[ ! "$PHP_MEMORY_LIMIT" =~ ^(-1|[0-9]+[KkMmGg]?)$ ]]; then
+    echo "PHP_MEMORY_LIMIT=$PHP_MEMORY_LIMIT: use a number of bytes, with K, M or G, or -1." >&2
+    exit 1
+fi
+# PHP reads an E_ name it does not know, or a broken expression, as 0
+if [ -n "$PHP_ERROR_REPORTING" ] && ! php -n -r '
+    $v = $argv[1];
+    preg_match_all("/E_[A-Z_]+/", $v, $names);
+    foreach ($names[0] as $name) { if (!defined($name)) { exit(1); } }
+    exit(preg_match("/^(?<e> *(?:[~!] *)*+(?:E_[A-Z_]+|-?[0-9]+|\((?&e)\)) *(?:[&|^](?&e))?)$/D", $v) ? 0 : 1);
+' -- "$PHP_ERROR_REPORTING"; then
+    echo "PHP_ERROR_REPORTING=$PHP_ERROR_REPORTING: use a number, or E_ names PHP knows joined with & | ^ ~ and parentheses." >&2
+    exit 1
+fi

@@ -32,6 +32,6 @@ Outside the files: drop the GitHub topic `docker-php-nginx-unit`.
 
 ## Tasks
 
-- [ ] `build/related.txt` and the lint check
-- [ ] Blocks in the READMEs
+- [x] `build/related.txt` and the lint check
+- [x] Blocks in the READMEs
 - [ ] After publishing, read three pages on Docker Hub

@@ -28,7 +28,7 @@ if ! has-cmd crond; then
 fi
 
 if has-cmd s6-service; then
-    s6-service crontab longrun '#!/usr/bin/env bash
+    s6-service crontab longrun '#!/bin/bash
 if is-true "$ENABLE_CRONTAB" && [ "$(id -u)" = 0 ]; then
     exec 2>&1
     exec cron-run -f $CRONTAB_OPTIONS

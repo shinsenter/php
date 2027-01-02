@@ -45,6 +45,7 @@ A build SHALL be skipped, not failed, only when Docker Hub answers 404 for its s
 
 A run SHALL look up and download each input once, run no job without work, and set `timeout-minutes` on every job. After a workflow change `tests/tools/workflow-check.sh` MUST exit 0.
 A failed digest lookup SHALL fail the job: read as "not ready", the tags would never be published.
+Build all SHALL plan each group of images once per PHP version (`plan_images`), and start a build job only for a platform that needs one. A group is planned after the groups it is built on, so it reads the new parent digests.
 
 ### Requirement: Partial builds and dry runs
 

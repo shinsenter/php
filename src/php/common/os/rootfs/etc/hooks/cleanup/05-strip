@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Runs before 10-deps removes the tool that provides strip
 if ! has-cmd strip; then exit 0; fi
 

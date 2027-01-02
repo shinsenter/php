@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -17,7 +17,7 @@ has-cmd sshd || pkg-add openssh-server
 
 s6_dir="${S6_RUNTIME_BUNDLEDIR:-/etc/s6-overlay/user-bundles.d}"
 if [ ! -d "$s6_dir/sshd" ] && [ ! -d "$s6_dir.disabled/sshd" ]; then
-    s6-service sshd longrun '#!/usr/bin/env bash
+    s6-service sshd longrun '#!/bin/bash
 if is-true "$ENABLE_SSHD"; then
     exec 2>&1
     exec /usr/sbin/sshd -D $(is-debug && echo -d) -f "/run/sshd_env.conf" $SSHD_EXTRA_OPTIONS
@@ -96,11 +96,14 @@ CONF="/run/sshd_env.conf"; mkdir -p /run/sshd /var/run/sshd
 } > "$CONF"
 
 if is-true "$SSHD_SFTP_ONLY"; then
-    chmod 755 "$HOME_DIR" && chown root:root "$HOME_DIR"
-    mkdir -p "$HOME_DIR/upload" && chown "$SSHD_USER:$SSHD_GID" "$HOME_DIR/upload"
+    # The folder that holds the app, as the home is on Debian, not /home on Alpine.
+    # sshd wants it owned by root
+    chroot_dir="$(dirname "$(app-path)")"
+    chmod 755 "$chroot_dir" && chown root:root "$chroot_dir"
+    mkdir -p "$chroot_dir/upload" && chown "$SSHD_USER:$SSHD_GID" "$chroot_dir/upload"
     {
         echo "Match User $SSHD_USER"
-        echo "  ChrootDirectory %h"
+        echo "  ChrootDirectory $chroot_dir"
         echo "  ForceCommand internal-sftp"
         echo "  AllowTcpForwarding no"
         echo "  X11Forwarding no"

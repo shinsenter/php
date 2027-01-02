@@ -1,0 +1,11 @@
+#!/bin/bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# Quiet when the config is valid, the error of the server when it is not
+if [ -f /etc/caddy/envvars ]; then source /etc/caddy/envvars; fi
+output="$(frankenphp validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1)" || { printf '%s\n' "$output" >&2; exit 1; }

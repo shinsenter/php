@@ -49,7 +49,7 @@ The full list (cron, SSH, autorun switches) is in the [shinsenter/php](https://h
 
 ## HTTPS
 
-The image ships a self-signed certificate for local tests:
+Each container makes its own self-signed certificate for local tests:
 
 - `/etc/ssl/site/server.crt`
 - `/etc/ssl/site/server.key`
@@ -97,6 +97,15 @@ docker pull shinsenter/roadrunner:latest
 docker tag  shinsenter/roadrunner:latest your-repo/roadrunner:stable
 docker push your-repo/roadrunner:stable
 ```
+
+
+## Related images
+
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+- [shinsenter/phpfpm-nginx](https://hub.docker.com/r/shinsenter/phpfpm-nginx)
+- [shinsenter/phpfpm-apache](https://hub.docker.com/r/shinsenter/phpfpm-apache)
+- [shinsenter/frankenphp](https://hub.docker.com/r/shinsenter/frankenphp)
+- [shinsenter/rector](https://hub.docker.com/r/shinsenter/rector)
 
 
 ## Support the project

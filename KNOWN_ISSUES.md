@@ -45,13 +45,6 @@ A new project answers `Vite manifest not found`.
 - Cause: every `spiral/roadrunner-http` release for PHP 8.0 has advisory GHSA-hfxg-98wf-3h5c, and Composer refuses it.
 - Fix: none, PHP 8.0 is end of life. Set `COMPOSER_NO_BLOCKING=1`, mount your own project, or use PHP 8.1 or newer.
 
-### RoadRunner is never healthy with `DEBUG=1`
-
-`/health?plugin=http` answers 503 while the app answers 200.
-
-- Cause: `DEBUG=1` sets `http.pool.debug`, which keeps no worker ready.
-- Fix: not fixed. Leave `DEBUG` off behind a load balancer.
-
 ### Old Laravel does not install as a new project
 
 `INITIAL_PROJECT=laravel/laravel:^7` (also `^5.6`) stops on Composer security advisories.
@@ -74,6 +67,15 @@ Both build for `linux/amd64` and `linux/arm64` only (`platform=` in `APP_RULES` 
 - Cause, `hyperf`: IPE installs `swoole-5.0.3` on arm/v7, and it does not compile with PHP 8.2 to 8.5. Why IPE picks it is not recorded.
 - Cause, `mautic`: on Debian, `imap` needs `libc-client2007e`, which depends on `libssl3`, and apt cannot install it on armhf. Alpine built, but the rule skips both.
 - Fix: not fixed. Remove the `platform=` rule when `swoole` and `imap` install on arm/v7.
+
+## 7.1.0
+
+### RoadRunner is never healthy with `DEBUG=1`
+
+`/health?plugin=http` answers 503 while the app answers 200.
+
+- Cause: `DEBUG=1` sets `http.pool.debug`, which keeps no worker ready.
+- Fix: with `DEBUG=1`, `/healthz` and `/readyz` answer 200 while the RoadRunner status server runs.
 
 ## 7.0.0
 

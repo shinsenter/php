@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 usage() { du -sh / 2>/dev/null | awk '{print $1}'; }
 before="$(usage)"
 hook cleanup || true
@@ -14,7 +14,7 @@ if [ "$(id -u)" = 0 ]; then
     done
     # An empty volume copies this directory, its content keeps its own owner
     for path in /var/www "${APP_PATH:-/var/www/html}"; do
-        [ ! -d "$path" ] || { chgrp 0 "$path" && chmod g+rwx "$path"; } || true
+        [ ! -d "$path" ] || { chgrp 0 "$path" && chmod g+rwx,o-w,a-t "$path"; } || true
     done
 fi
 echo

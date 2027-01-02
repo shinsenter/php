@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -32,8 +32,8 @@ NEW_GID="${2:-$OLD_GID}"
 NEW_USER="${3:-$OLD_USER}"
 NEW_UID="${4:-$OLD_UID}"
 
-CHANGE_GROUP=0
-CHANGE_USER=0
+case "$NEW_GID" in *[!0-9]*) debug-echo -c "APP_GID must be a number, not $NEW_GID." >&2; exit 1 ;; esac
+case "$NEW_UID" in *[!0-9]*) debug-echo -c "APP_UID must be a number, not $NEW_UID." >&2; exit 1 ;; esac
 
 ################################################################################
 if getent group "$NEW_GROUP" >/dev/null 2>&1; then
@@ -41,7 +41,6 @@ if getent group "$NEW_GROUP" >/dev/null 2>&1; then
     PREV_GID="$(getent group "$NEW_GROUP" | cut -d: -f3)"
     if [ "$NEW_GID" -ne "$PREV_GID" ]; then
         if groupmod -g "$NEW_GID" "$NEW_GROUP"; then
-            CHANGE_GROUP=1
             debug-echo -s "Changed $NEW_GROUP GID: $PREV_GID → $NEW_GID"
         else
             # The GID belongs to another group:
@@ -51,7 +50,6 @@ if getent group "$NEW_GROUP" >/dev/null 2>&1; then
         fi
     fi
 else
-    CHANGE_GROUP=1
     if [ "$NEW_GID" -ne "$OLD_GID" ]; then
         groupadd -g "$NEW_GID" "$NEW_GROUP"
     else
@@ -64,12 +62,10 @@ if id "$NEW_USER" >/dev/null 2>&1; then
     debug-echo "User $NEW_USER exists, skipping creation."
     PREV_UID="$(id -u "$NEW_USER")"
     if [ "$NEW_UID" -ne "$PREV_UID" ]; then
-        CHANGE_USER=1
         usermod -u "$NEW_UID" -g "$NEW_GID" "$NEW_USER" \
             && debug-echo -s "Changed $NEW_USER UID: $PREV_UID → $NEW_UID"
     fi
 else
-    CHANGE_USER=1
     SUPP=$(id -Gn "$OLD_USER" | tr ' ' ',')
     if [ "$NEW_UID" -ne "$OLD_UID" ]; then
         useradd -u "$NEW_UID" -g "$NEW_GROUP" -G "$SUPP" -M -s "$DEFAULT_SHELL" "$NEW_USER"
@@ -87,9 +83,10 @@ if [ "$NEW_GROUP" != "$OLD_GROUP" ] &&
         && debug-echo -s "Changed $NEW_USER group to $NEW_GROUP"
 fi
 
-if [ "$CHANGE_GROUP" -eq 1 ] || [ "$CHANGE_USER" -eq 1 ]; then
-    FINAL_UID=$(id -u "$NEW_USER")
-    FINAL_GID=$(getent group "$NEW_GROUP" | cut -d: -f3)
+# Files move only to IDs that differ from the old ones
+FINAL_UID=$(id -u "$NEW_USER")
+FINAL_GID=$(getent group "$NEW_GROUP" | cut -d: -f3)
+if [ "$FINAL_UID:$FINAL_GID" != "$OLD_UID:$OLD_GID" ]; then
     debug-echo -w "Updating file ownership: ${OLD_UID}:${OLD_GID} → ${FINAL_UID}:${FINAL_GID}"
     # Skip mount points (host sockets and volumes)
     set --
@@ -99,9 +96,11 @@ if [ "$CHANGE_GROUP" -eq 1 ] || [ "$CHANGE_USER" -eq 1 ]; then
     while read -r _ _ _ _ mount_point _; do
         [ "$mount_point" != "/" ] && set -- "$@" -path "$mount_point" -o
     done </proc/self/mountinfo 2>/dev/null
+    # Only what is still old changes: the owner and the group apart
     find / -xdev \( "$@" -path /proc -o -path /sys -o -path /dev \) -prune -o \
-        \( -uid "$OLD_UID" -o -gid "$OLD_GID" \) \( -type f -o -type d -o -type l \) \
-        -exec chown -h "$FINAL_UID":"$FINAL_GID" {} \; 2>/dev/null
+        \( -type f -o -type d -o -type l \) \
+        \( -uid "$OLD_UID" ! -uid "$FINAL_UID" -exec chown -h "$FINAL_UID" {} + -o -true \) \
+        \( -gid "$OLD_GID" ! -gid "$FINAL_GID" -exec chgrp -h "$FINAL_GID" {} + \) 2>/dev/null
 fi
 
 env-default DEFAULT_GROUP "$NEW_GROUP"

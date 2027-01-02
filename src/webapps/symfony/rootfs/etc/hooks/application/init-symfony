@@ -1,6 +1,12 @@
-#!/usr/bin/env bash
+#!/bin/bash
 
 [ -f "$APP_PATH/bin/console" ] || [ -f "$APP_PATH/app/console" ] || exit 0
+
+# before migrations, which would read a stale cache of the old config
+if is-true "$SYMFONY_AUTO_OPTIMIZE"; then
+    console cache:clear -n $SYMFONY_AUTO_OPTIMIZE_OPTIONS ||
+        debug-echo -w "cache:clear failed, the app may run without a full cache."
+fi
 
 if is-true "$SYMFONY_AUTO_MIGRATION"; then
     if console doctrine:migrations:migrate --help &>/dev/null; then
@@ -8,10 +14,4 @@ if is-true "$SYMFONY_AUTO_MIGRATION"; then
     else
         debug-echo -w "SYMFONY_AUTO_MIGRATION needs doctrine/doctrine-migrations-bundle."
     fi
-fi
-
-# after migrations, so the cache sees the final state
-if is-true "$SYMFONY_AUTO_OPTIMIZE"; then
-    console cache:clear -n $SYMFONY_AUTO_OPTIMIZE_OPTIONS ||
-        debug-echo -w "cache:clear failed, the app may run without a full cache."
 fi

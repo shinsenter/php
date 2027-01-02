@@ -21,10 +21,10 @@ on:
         required: true
         type: string
       servers:
-        description: "JSON array of server apps built after the base"
+        description: "Server apps built after the base, separated by spaces"
         required: false
         type: string
-        default: "[]"
+        default: ""
       tag_prefix:
         required: false
         type: string
@@ -51,28 +51,9 @@ on:
 
 jobs:
   base:
-    name: ${{ inputs.base }}
-    uses: ./.github/workflows/template-php.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
-    secrets: inherit
-    with:
-      app_name: ${{ inputs.base }}
-      tag_prefix: ${{ inputs.tag_prefix }}
-      apps: ${{ inputs.apps }}
-      php_versions: ${{ inputs.php_versions }}
-      force_build: ${{ inputs.force_build }}
-      security: ${{ inputs.security }}
-
-  servers:
-    name: ${{ matrix.app }}
-    if: ${{ !cancelled() && inputs.servers != '[]' && (needs.base.result == 'success' || (needs.base.result == 'skipped' && inputs.apps != '')) }}
-    needs: base
-    uses: ./.github/workflows/template-php.yml
-    permissions:
+    name: ${{ inputs.base }} ${{ matrix.php_version }}
+    uses: ./.github/workflows/template-common.yml
+    permissions: &build_permissions
       contents: read
       actions: read
       packages: write
@@ -81,11 +62,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJSON(inputs.servers) }}
+        php_version: ${{ fromJSON(inputs.php_versions) }}
     with:
-      app_name: ${{ matrix.app }}
-      tag_prefix: ${{ inputs.tag_prefix }}
+      group_apps: ${{ inputs.base }}
+      php_version: ${{ matrix.php_version }}
       apps: ${{ inputs.apps }}
-      php_versions: ${{ inputs.php_versions }}
+      tag_prefix: ${{ inputs.tag_prefix }}
+      force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}
+
+  servers:
+    name: servers ${{ matrix.php_version }}
+    if: ${{ !cancelled() && inputs.servers != '' && needs.base.result == 'success' }}
+    needs: base
+    uses: ./.github/workflows/template-common.yml
+    permissions: *build_permissions
+    secrets: inherit
+    strategy:
+      fail-fast: false
+      matrix:
+        php_version: ${{ fromJSON(inputs.php_versions) }}
+    with:
+      group_apps: ${{ inputs.servers }}
+      php_version: ${{ matrix.php_version }}
+      apps: ${{ inputs.apps }}
+      tag_prefix: ${{ inputs.tag_prefix }}
       force_build: ${{ inputs.force_build }}
       security: ${{ inputs.security }}

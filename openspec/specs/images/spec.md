@@ -27,6 +27,10 @@ A project binary SHALL NOT be setuid, `su-exec` included.
 - **WHEN** a web image starts with `--user 123456:0`
 - **THEN** it serves HTTP, HTTPS and the health port
 
+### Requirement: Deploy labels
+
+Images SHALL describe themselves to deploy tools with `org.shinsenter.deploy.<key>` labels, one `LABEL` per key, listed in `docs/settings.md`. Keys SHALL only be added, never renamed. The values are image defaults, and no script reads them. `tests/run.sh lint` fails on a key missing from the table.
+
 ### Requirement: Debian without systemd
 
 Debian images SHALL NOT install `systemd` for the `sysusers` dependency of `cron` (about 20 MB).
@@ -38,3 +42,7 @@ PHP and app images SHALL carry the label `org.shinsenter.image.llms` with the ra
 ### Requirement: Verified archives
 
 The s6-overlay and Apache archives SHALL match their published SHA-256. A mismatch fails the build; a missing checksum only warns.
+
+### Requirement: Test certificate per container
+
+While `/etc/ssl/site/server.crt` is the one built into the image (SHA-256 in `/usr/local/share/site-cert.sha256`), `site-cert` SHALL replace the pair with a new key at server start. A mounted or read-only `/etc/ssl/site`, or any other certificate, SHALL stay untouched by `site-cert`. A failure SHALL keep the built-in pair and never stop the container. DH parameters SHALL be the static RFC 7919 `ffdhe2048` file, never generated at build time.

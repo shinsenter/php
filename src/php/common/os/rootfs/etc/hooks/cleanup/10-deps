@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 debug-echo "Remove development packages."
 
 if is-true "$CLEANUP_DEV_PACKAGES"; then

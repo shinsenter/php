@@ -33,7 +33,6 @@ RUN env-default '# Other user-defined environment variables are from here'
 EXPOSE 80
 EXPOSE 443
 EXPOSE 443/udp
-EXPOSE 6001
 
 CMD []
 
@@ -43,3 +42,6 @@ ONBUILD RUN hook onbuild
 
 ################################################################################
 LABEL traefik.enable=true
+LABEL org.shinsenter.deploy.http-port="80"
+LABEL org.shinsenter.deploy.health-port="2020"
+LABEL org.shinsenter.deploy.health-path="/healthz"

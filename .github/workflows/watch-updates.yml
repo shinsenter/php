@@ -19,12 +19,14 @@ on:
     - cron: "35 3,15 * * *"
   workflow_dispatch:
     inputs:
+      # 0 deletes all finished runs
       keep_days:
-        description: "Keep finished runs of the last N days. 0 deletes all finished runs. Default 7"
+        description: "Keep runs of the last N days"
         type: string
         default: "7"
+      # dry-run lists the targets and starts nothing
       cve_check:
-        description: "Scan for fixed OS CVEs. dry-run lists the targets and starts nothing"
+        description: "Scan for fixed OS CVEs"
         type: choice
         options: [none, dry-run, run]
         default: none

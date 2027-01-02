@@ -23,7 +23,7 @@ pkg-add
 
 APK_PACKAGES='--virtual .apache-brotli brotli-dev' APT_PACKAGES='libbrotli-dev' pkg-add
 
-if sh /tmp/apache-build; then
+if bash /tmp/apache-build; then
     module_dir="$(dirname "$(find /usr/lib -type f -name mod_mpm_event.so | head -n 1)")"
     apache_bin="$(command -v apache2 || command -v httpd)"
     stage=/usr/src/httpd-stage

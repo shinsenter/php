@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -27,7 +27,7 @@ for target; do
     elif [ -n "$target" ] && [ -e "$target" ]; then
         debug-echo "Fix ownership for $target."
         {
-            find "$target" -type f \( ! -user "$APP_USER" -o ! -group "$APP_GROUP" \) \
+            find "$target" \( -type f -o -type l \) \( ! -user "$APP_USER" -o ! -group "$APP_GROUP" \) \
                 -exec chown -h "$APP_USER:$APP_GROUP" {} + &
             find "$target" -type d \( ! -user "$APP_USER" -o ! -group "$APP_GROUP" \) \
                 -exec chown -h "$APP_USER:$APP_GROUP" {} + &
