@@ -78,4 +78,4 @@ No pull needed for the last two commands.
 - [Project facts](https://raw.githubusercontent.com/shinsenter/php/main/docs/project.md): platforms, dated tags, update process
 - [Security](https://raw.githubusercontent.com/shinsenter/php/main/SECURITY.md) and [known issues](https://raw.githubusercontent.com/shinsenter/php/main/KNOWN_ISSUES.md)
 - [AGENTS.md](https://raw.githubusercontent.com/shinsenter/php/main/AGENTS.md): for changing this repository
-- Author: Mai Nhut Tan <shin@shin.company>. License: GPL-3.0.
+- Author: Mai Nhut Tan <shin@shin.company>. License: GPL-3.0-or-later.

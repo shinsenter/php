@@ -1,9 +1,8 @@
 ################################################################################
-#     These setups are part of the project: https://code.shin.company/php
-#     Please respect the intellectual effort that went into creating them.
-#     If you use or copy these ideas, proper credit would be appreciated.
-#      - Author:  Mai Nhut Tan <shin@shin.company>
-#      - License: https://code.shin.company/php/blob/main/LICENSE
+#     Part of shinsenter/php: https://code.shin.company/php
+#     Copyright (c) Mai Nhut Tan <shin@shin.company>
+#     SPDX-License-Identifier: GPL-3.0-or-later
+#     If you reuse it, keep this notice and credit the project.
 ################################################################################
 
 ARG BUILD_REVISION
@@ -27,7 +26,7 @@ LABEL org.opencontainers.image.revision="$BUILD_REVISION"
 LABEL org.opencontainers.image.created="$BUILD_DATE"
 LABEL org.opencontainers.image.authors="$MAINTAINER"
 LABEL org.opencontainers.image.vendor="Docker Hub"
-LABEL org.opencontainers.image.licenses="GPL-3.0"
+LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
 LABEL org.shinsenter.image.llms="https://raw.githubusercontent.com/shinsenter/php/main/llms.txt"
 LABEL org.shinsenter.deploy.app-user="www-data"
 LABEL org.shinsenter.deploy.app-path="/var/www/html"

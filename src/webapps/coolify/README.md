@@ -136,7 +136,7 @@ Reporting a bug, sharing the project or giving it a star on [GitHub](https://cod
 ## Issues and license
 
 - Questions and bugs: [GitHub issues](https://code.shin.company/php/issues/new).
-- Licensed under the [GNU General Public License v3.0](https://code.shin.company/php/blob/main/LICENSE). If you reuse ideas from this project, please give credit.
+- Licensed under the [GNU General Public License v3.0 or later](https://code.shin.company/php/blob/main/LICENSE). If you reuse ideas from this project, please give credit.
 
 ---
 

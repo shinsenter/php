@@ -1,0 +1,4 @@
+################################################################################
+#     Part of shinsenter/php: https://code.shin.company/php
+#     If you reuse it, keep this notice and credit the project.
+################################################################################

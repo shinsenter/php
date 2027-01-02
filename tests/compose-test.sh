@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 ################################################################################
-#     These setups are part of the project: https://code.shin.company/php
-#     Please respect the intellectual effort that went into creating them.
-#     If you use or copy these ideas, proper credit would be appreciated.
-#      - Author:  Mai Nhut Tan <shin@shin.company>
-#      - License: https://code.shin.company/php/blob/main/LICENSE
+#     Part of shinsenter/php: https://code.shin.company/php
+#     Copyright (c) Mai Nhut Tan <shin@shin.company>
+#     SPDX-License-Identifier: GPL-3.0-or-later
+#     If you reuse it, keep this notice and credit the project.
 ################################################################################
+
 # Start the images in tests/docker-compose.yml in batches, wait until each
 # container answers on port 80, record the HTTP status of / and stop the batch.
 # Usage: tests/compose-test.sh [-n N] [-v PHP_VERSION] [-o alpine|debian] [-t SECONDS] [-s] [keyword...]

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 ################################################################################
-#     These setups are part of the project: https://code.shin.company/php
-#     Please respect the intellectual effort that went into creating them.
-#     If you use or copy these ideas, proper credit would be appreciated.
-#      - Author:  Mai Nhut Tan <shin@shin.company>
-#      - License: https://code.shin.company/php/blob/main/LICENSE
+#     Part of shinsenter/php: https://code.shin.company/php
+#     Copyright (c) Mai Nhut Tan <shin@shin.company>
+#     SPDX-License-Identifier: GPL-3.0-or-later
+#     If you reuse it, keep this notice and credit the project.
 ################################################################################
+
 # Offline tests, no Docker: tests/run.sh [test name...]
 
 BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -993,7 +993,7 @@ test_defaults() {
     check "nginx: the upstream reads the file that the start hook writes" \
         grep -q 'include /etc/nginx/php-upstream.conf;' "$nginx/rootfs/etc/nginx/nginx.conf"
     check_eq "nginx: without the start hook it uses the default socket" "server unix:/run/php-fpm.sock;" \
-        "$(grep -v '^#' "$nginx/rootfs/etc/nginx/php-upstream.conf")"
+        "$(grep -vE '^(#|$)' "$nginx/rootfs/etc/nginx/php-upstream.conf")"
 
     for hook in apache2.conf sites-enabled/01-health.conf; do
         check "apache: $hook has the handler the start hook rewrites" grep -q 'SetHandler "proxy:unix:' "$apache/rootfs/etc/apache2/$hook"

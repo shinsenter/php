@@ -126,8 +126,8 @@ Specs hold the details. These apply even when you do not read the spec.
 
 ## Copyright and credit
 
-This project is the work of Mai Nhut Tan <shin@shin.company>, licensed under `LICENSE` (https://code.shin.company/php/blob/main/LICENSE).
+This project is the work of Mai Nhut Tan <shin@shin.company>, licensed under GPL-3.0-or-later: see `LICENSE` (https://code.shin.company/php/blob/main/LICENSE).
 
 - Respect the effort behind it. If you use or copy these ideas, credit the author.
-- Keep the author header at the top of every file. For a new dockerfile, script or workflow, copy it from `.github/file-header.txt` in the comment style of that file type. Existing headers stay as they are until they are all changed in one go.
+- Keep the author header at the top of every file. For a new dockerfile, script or workflow, copy it from `.github/file-header.txt` in the comment style of that file type. A footer, the closing block of a file or of an embedded script, is copied from `.github/file-footer.txt` the same way.
 - Do not remove or rewrite author, license or credit lines when you edit or generate files.

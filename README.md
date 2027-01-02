@@ -544,7 +544,7 @@ Bug reports, fixes and docs are welcome too. See [CONTRIBUTING.md](https://code.
 
 ### License
 
-This project is licensed under the [GNU General Public License v3.0](https://code.shin.company/php/blob/main/LICENSE).
+This project is licensed under the [GNU General Public License v3.0 or later](https://code.shin.company/php/blob/main/LICENSE).
 
 Please respect the work that went into these images. If you reuse ideas from this project, credit is appreciated.
 

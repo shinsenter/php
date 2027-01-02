@@ -1,11 +1,11 @@
 #!/bin/bash
 ################################################################################
-#     These setups are part of the project: https://code.shin.company/php
-#     Please respect the intellectual effort that went into creating them.
-#     If you use or copy these ideas, proper credit would be appreciated.
-#      - Author:  Mai Nhut Tan <shin@shin.company>
-#      - License: https://code.shin.company/php/blob/main/LICENSE
+#     Part of shinsenter/php: https://code.shin.company/php
+#     Copyright (c) Mai Nhut Tan <shin@shin.company>
+#     SPDX-License-Identifier: GPL-3.0-or-later
+#     If you reuse it, keep this notice and credit the project.
 ################################################################################
+
 # Each script runs in its own session. --strict stops at the first failure,
 # without it the status is 0. The caller loads the env (in-app or with-env).
 if [ "$1" = --strict ]; then strict=1; shift; else strict=0; fi
