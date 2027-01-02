@@ -38,7 +38,7 @@ Without `BASE`, it copies everything changed since the image was built. It stops
 
 ### Your tests
 
-The script waits until the container is ready, then runs `hook tests` in it. Put your scripts in a folder and mount it at `hooks/tests` of the app folder, at `/etc/hooks/tests`, or both:
+The script waits until the container is ready, then runs `hook --strict tests` in it. Put your scripts in a folder and mount it at `hooks/tests` of the app folder, at `/etc/hooks/tests`, or both:
 
 ```sh
 mkdir -p _OUTPUTS/hooks/tests
@@ -52,9 +52,8 @@ BASE=HEAD tests/tools/overlay-run.sh shinsenter/php:dev-8.6-fpm-nginx --name try
     -v "$PWD/_OUTPUTS/hooks/tests:/var/www/html/hooks/tests"
 ```
 
-- Executable files and `*.sh` run in name order, all of them, even after one fails.
-- The exit code is not 0 when a script fails. With several failures, it is the last one's.
-- The container stays up. Run the tests again with `docker exec try-tests hook tests`. Its exit code misses a failure in `/etc/hooks/tests`, so read the output.
+- Executable files and `*.sh` run in name order. The first failure stops the run, and its code is the exit code.
+- The container stays up. Run the tests again with `docker exec try-tests hook --strict tests`.
 - A `cli` image stops without a terminal, so add `-it` after the image name.
 
 ### Start-up checks
