@@ -41,15 +41,15 @@ Without `BASE`, it copies everything changed since the image was built. It stops
 The script waits until the container is ready, then runs `hook --strict tests` in it. Put your scripts in a folder and mount it at `hooks/tests` of the app folder, at `/etc/hooks/tests`, or both:
 
 ```sh
-mkdir -p _OUTPUTS/hooks/tests
-cat > _OUTPUTS/hooks/tests/10-php.sh <<'EOF'
+mkdir -p /tmp/hooks/tests
+cat > /tmp/hooks/tests/10-php.sh <<'EOF'
 #!/bin/sh
 php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);' || { echo "pdo_mysql is missing" >&2; exit 1; }
 echo "pdo_mysql is loaded"
 EOF
-chmod +x _OUTPUTS/hooks/tests/10-php.sh
+chmod +x /tmp/hooks/tests/10-php.sh
 BASE=HEAD tests/tools/overlay-run.sh shinsenter/php:dev-8.6-fpm-nginx --name try-tests \
-    -v "$PWD/_OUTPUTS/hooks/tests:/var/www/html/hooks/tests"
+    -v "/tmp/hooks/tests:/var/www/html/hooks/tests"
 ```
 
 - Executable files and `*.sh` run in name order. The first failure stops the run, and its code is the exit code.
@@ -61,14 +61,14 @@ BASE=HEAD tests/tools/overlay-run.sh shinsenter/php:dev-8.6-fpm-nginx --name try
 `config-test` scripts run while the container starts its servers, before it is ready. A failing one stops the container:
 
 ```sh
-mkdir -p _OUTPUTS/hooks/config-test
-cat > _OUTPUTS/hooks/config-test/10-timezone.sh <<'EOF'
+mkdir -p /tmp/hooks/config-test
+cat > /tmp/hooks/config-test/10-timezone.sh <<'EOF'
 #!/bin/sh
 php -r 'exit(date_default_timezone_get() === "Asia/Tokyo" ? 0 : 1);' || { echo "Wrong timezone" >&2; exit 1; }
 EOF
-chmod +x _OUTPUTS/hooks/config-test/10-timezone.sh
+chmod +x /tmp/hooks/config-test/10-timezone.sh
 BASE=HEAD tests/tools/overlay-run.sh shinsenter/php:dev-8.6-fpm-nginx --name try-config \
-    -e TZ=Asia/Tokyo -v "$PWD/_OUTPUTS/hooks/config-test:/var/www/html/hooks/config-test"
+    -e TZ=Asia/Tokyo -v "/tmp/hooks/config-test:/var/www/html/hooks/config-test"
 ```
 
 Remove `-e TZ=Asia/Tokyo` and use another `--name` to see it fail. All hooks are listed in [docs/extending.md](../docs/extending.md#hooks).
@@ -88,11 +88,9 @@ Remove the containers of the samples above:
 docker rm -f try try-tests try-config
 ```
 
-The scripts stay in `_OUTPUTS/`, which git ignores. 
-If you delete a mounted folder and create it again, Docker Desktop may fail with `must be a directory`. Mounting it once in another container fixes that:
 
 ```sh
-docker run --rm -v "$PWD/_OUTPUTS/hooks:/h" --entrypoint ls shinsenter/php:dev-8.6-fpm-nginx /h
+docker run --rm -v "/tmp/hooks:/h" --entrypoint ls shinsenter/php:dev-8.6-fpm-nginx /h
 ```
 
 ## Build one image

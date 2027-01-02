@@ -23,7 +23,7 @@ the scripts in /etc/hooks/tests and in hooks/tests of the app folder, which you
 mount with -v. It stops at the first script that fails and exits with its code,
 or 0 when all pass or there are none. The container keeps running. Example:
   tests/tools/overlay-run.sh shinsenter/php:dev-8.6-fpm-nginx --name try \
-      -v "$PWD/_OUTPUTS/hooks/tests:/var/www/html/hooks/tests"
+      -v "/tmp/hooks/tests:/var/www/html/hooks/tests"
 
 A file is copied only when a dockerfile ADDs or COPYs it and the image holds
 the BASE version of it unchanged at that path. A file of another image
