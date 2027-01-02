@@ -40,6 +40,6 @@ RUN web-cmd occ 'php "$APP_PATH"/occ'
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

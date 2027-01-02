@@ -1,0 +1,9 @@
+#!/bin/bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+output="$(nginx -t 2>&1)" || { printf '%s\n' "$output" >&2; exit 1; }

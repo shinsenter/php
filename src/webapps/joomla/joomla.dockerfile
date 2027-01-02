@@ -41,6 +41,6 @@ RUN web-cmd joomla 'php "$APP_PATH"/cli/joomla.php'
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

@@ -37,6 +37,6 @@ RUN web-cmd craft 'php "$APP_PATH"/craft'
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

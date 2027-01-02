@@ -33,7 +33,7 @@ RUN env-default INITIAL_PROJECT "phpmyadmin/phpmyadmin"
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################
 # Not routed until you set traefik.enable=true

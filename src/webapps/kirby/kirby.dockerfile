@@ -31,6 +31,6 @@ RUN env-default INITIAL_PROJECT "getkirby/starterkit"
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

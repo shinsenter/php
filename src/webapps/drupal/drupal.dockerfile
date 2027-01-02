@@ -31,6 +31,6 @@ RUN env-default INITIAL_PROJECT "drupal/recommended-project"
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

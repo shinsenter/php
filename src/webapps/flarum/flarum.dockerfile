@@ -34,6 +34,6 @@ RUN web-cmd flarum 'php "$APP_PATH"/flarum'
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

@@ -34,6 +34,6 @@ RUN web-cmd spark 'php "$APP_PATH"/spark'
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

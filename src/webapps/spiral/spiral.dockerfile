@@ -33,6 +33,6 @@ RUN env-default APP_INDEX "../app.php"
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

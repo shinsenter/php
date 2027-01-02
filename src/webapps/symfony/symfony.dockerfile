@@ -40,6 +40,6 @@ RUN for name in console symfony; do web-cmd $name 'php "$APP_PATH/$([ -f "$APP_P
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

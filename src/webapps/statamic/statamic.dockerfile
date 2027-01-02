@@ -34,6 +34,6 @@ RUN web-cmd please  'php "$APP_PATH"/please'
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

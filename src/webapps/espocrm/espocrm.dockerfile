@@ -64,7 +64,7 @@ if has-cmd s6-service; then
 fi
 
 if has-cmd s6-service; then
-    s6-service espocrm-websocket longrun '#!/usr/bin/env bash
+    s6-service espocrm-websocket longrun '#!/bin/bash
 if is-true "$ESPOCRM_CONFIG_USE_WEB_SOCKET"; then
     export ESPOCRM_CONFIG_USE_WEB_SOCKET="true"
     export ESPOCRM_CONFIG_WEB_SOCKET_DEBUG_MODE="$(is-debug && echo 1 || echo 0)"
@@ -88,6 +88,6 @@ RUN web-cmd rebuild 'php "$APP_PATH"/rebuild.php'
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

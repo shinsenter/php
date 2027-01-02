@@ -34,6 +34,6 @@ RUN web-cmd cake '"$APP_PATH"/bin/cake'
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

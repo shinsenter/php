@@ -1,0 +1,31 @@
+#!/bin/bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# The files the service starts with, the generated one holds your pool files
+command -v php-fpm >/dev/null || exit 0
+output="$(php-fpm -tt --allow-to-run-as-root -c "$(php-envvars php_conf)" -y "$(php-envvars fpm_conf)" 2>&1)" ||
+    { printf '%s\n' "$output" | grep -v ' NOTICE: ' >&2; exit 1; }
+
+# FPM creates the sockets of the pools only when it starts, after this test
+while IFS= read -r socket; do
+    [ -d "${socket%/*}" ] || { echo "$socket: the folder of this socket does not exist." >&2; exit 1; }
+done < <(printf '%s\n' "$output" | sed -nE 's#^.* NOTICE:[[:space:]]+(pm\.status_)?listen = (/.*)$#\2#p')
+
+# FPM takes any other value as a socket file name, and no server reaches it
+port='[0-9]+'
+host='([*]|[-_.A-Za-z0-9]+|\[[0-9A-Fa-f:.]+\])'
+if [ -n "$PHP_LISTEN" ] && [[ ! "$PHP_LISTEN" =~ ^($port|$host:$port|/.+)$ ]]; then
+    echo "PHP_LISTEN=$PHP_LISTEN: use a port, host:port or a socket path such as /run/php-fpm.sock." >&2
+    exit 1
+fi
+
+# FPM reads the mode as octal and takes anything else as 0, no access at all
+if [ -n "$PHP_LISTEN_MODE" ] && [[ ! "$PHP_LISTEN_MODE" =~ ^[0-7]{1,4}$ ]]; then
+    echo "PHP_LISTEN_MODE=$PHP_LISTEN_MODE: use an octal mode such as 0660." >&2
+    exit 1
+fi

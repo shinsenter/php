@@ -42,6 +42,6 @@ RUN web-cmd shopware 'php "$APP_PATH"/bin/console'
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

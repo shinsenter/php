@@ -36,6 +36,6 @@ RUN wp-cli --allow-root package install aaemnnosttv/wp-cli-dotenv-command:^2.0 |
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

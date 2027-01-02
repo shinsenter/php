@@ -37,6 +37,6 @@ RUN web-cmd plugin 'php "$APP_PATH"/bin/plugin'
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

@@ -44,7 +44,7 @@ ENV LARAVEL_ENABLE_SCHEDULER=1
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################
 # Not routed until you set traefik.enable=true

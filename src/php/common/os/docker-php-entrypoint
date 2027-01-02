@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -46,8 +46,14 @@ fi
 set -e
 
 export TZ="${TZ:=UTC}"
-if [ "$uid" = 0 ] && [ -n "$TZ" ] && [ -f "/usr/share/zoneinfo/$TZ" ]; then
-    ln -nsf "/usr/share/zoneinfo/$TZ" /etc/localtime
+# Debian 13 keeps old names such as Asia/Saigon in tzdata-legacy, not installed
+if [ ! -f "/usr/share/zoneinfo/$TZ" ]; then
+    debug-echo -w "TZ=$TZ has no file in /usr/share/zoneinfo, so the system and cron stay on UTC." >&2
+elif [ "$uid" = 0 ]; then
+    if ! ln -nsf "/usr/share/zoneinfo/$TZ" /etc/localtime 2>/dev/null; then
+        debug-echo -c "Cannot write to /etc. Is the filesystem read-only?" >&2
+        exit 1
+    fi
     echo "$TZ" >/etc/timezone
 fi
 
@@ -61,14 +67,18 @@ cd "$app_path"
 FIRST_RUN_FLAG="/var/local/first-run"
 if [ ! -e "$FIRST_RUN_FLAG" ]; then
     date > "$FIRST_RUN_FLAG"
-    hook first-run
+    hook --strict first-run
 else
-    hook rebooted
+    hook --strict rebooted
 fi
 
-hook onboot
+hook --strict onboot
 
 ################################################################################
+# Servers start without a command of your own, or as php-fpm
+services=0
+if [ "$#" -eq 0 ] || [ "$1" = php-fpm ] || is-true "$KEEP_S6_SERVICES"; then services=1; fi
+
 if [ -x "/init" ]; then set -- /init "$@"; fi
 
 if [ "$#" -eq 0 ]; then set -- /bin/bash; fi
@@ -76,7 +86,7 @@ if [ "$#" -eq 0 ]; then set -- /bin/bash; fi
 s6_suffix=""
 if [ ! -x /command/s6-env ]; then s6_suffix="-non-s6"; fi
 
-hook bootstrap ${s6_suffix:+bootstrap$s6_suffix}
+hook --strict bootstrap ${s6_suffix:+bootstrap$s6_suffix}
 
 if [ -z "$CACHED_COMPOSER_BIN_DIR" ] && command -v composer &>/dev/null; then
     # A composer error must not stop the container under set -e
@@ -102,11 +112,15 @@ for target in $WAIT_FOR; do
 done
 
 hook post-boot ${s6_suffix:+post-boot$s6_suffix} \
-    application server \
-    migration \
-    onready
+    application server || true
 
-trap "hook onexit" SIGINT SIGTERM SIGQUIT EXIT
+if [ "$services" = 1 ] && ! hook --strict config-test; then
+    debug-echo -c "The config above is wrong, so the container stops." >&2
+    exit 1
+fi
+
+# A failing script is logged with its name, and the container keeps running
+hook migration onready
 
 echo "$(date) root@${HOSTNAME:-$(hostname)}:$PWD\$ ${0##*/} $*" >>/var/log/startup.log
 

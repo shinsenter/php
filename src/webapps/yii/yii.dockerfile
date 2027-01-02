@@ -34,6 +34,6 @@ RUN web-cmd yii 'php "$APP_PATH"/yii'
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################

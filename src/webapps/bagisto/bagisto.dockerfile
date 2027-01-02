@@ -29,6 +29,6 @@ RUN env-default INITIAL_PROJECT "bagisto/bagisto"
 
 ################################################################################
 INCLUDE ./meta
-ONBUILD RUN hook onbuild
+ONBUILD RUN hook --strict onbuild
 
 ################################################################################
