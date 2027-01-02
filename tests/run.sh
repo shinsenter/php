@@ -406,9 +406,13 @@ fpm_pools() {
 #!/bin/sh
 # Like FPM, no dump when a loaded file holds a wrong value
 files="${0%/*}"/php-fpm.d/*.conf
+root=no; case " $* " in *" --allow-to-run-as-root "*) root=yes ;; esac
 while [ $# -gt 0 ]; do [ "$1" != -y ] || files="$(sed -n 's/^include *= *//p' "$2")"; shift; done
 ! grep -qs '^pm = bogus' $files || exit 78
 ! echo $files | grep -q 'bad\.conf' || { echo '[01-Jan-2027 00:00:00] ERROR: [bad.conf:5] unable to parse'; exit 78; }
+# As root, a pool without a user needs --allow-to-run-as-root, as the service has
+[ $root = yes ] || ! grep -qs '^\[nouser\]' $files || { echo '[01-Jan-2027 00:00:00] ALERT: [pool nouser] no user'; exit 78; }
+# As root, a pool without a user needs --allow-to-run-as-root, as the service has
 printf '[%s]\n' global
 echo 'daemonize = no'
 echo '[www]'
@@ -463,6 +467,12 @@ STUB
         "[01-Jan-2027 00:00:00] ERROR: [bad.conf:5] unable to parse" \
         "$(env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config 2>&1 >/dev/null)"
     check_not "FPM pools: and the generated file has no pool" grep -q '^\[www\]' "$tmp/php-fpm.d/zz-docker-shinsenter-php.conf"
+    rm "$tmp"/php-fpm.d/*.conf
+
+    # The service runs FPM as root when a pool names no user
+    printf '[nouser]\nlisten = 9003\n' >"$tmp/php-fpm.d/nouser.conf"
+    env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config >/dev/null 2>&1
+    check "FPM pools: a pool file without a user keeps the main pool" grep -q '^\[www\]' "$tmp/php-fpm.d/zz-docker-shinsenter-php.conf"
     rm "$tmp"/php-fpm.d/*.conf
 
     # The settings of the user apply to PHP and FPM, not to the script that writes them.

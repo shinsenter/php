@@ -312,7 +312,7 @@ final class DockerPHP
         file_put_contents($main, "[global]\ninclude=" . implode("\ninclude=", $files) . "\n");
 
         exec(
-            "php-fpm -n -d log_level=notice -tt -y $main 2>&1 | sed -e 's#^.*\?NOTICE:[ \t]*##' | uniq | grep '[=\[]'",
+            "php-fpm -n -d log_level=notice -tt --allow-to-run-as-root -y $main 2>&1 | sed -e 's#^.*\?NOTICE:[ \t]*##' | uniq | grep '[=\[]'",
             $lines
         );
         unlink($main);
@@ -323,7 +323,7 @@ final class DockerPHP
         foreach ($lines as $line) {
             // A file FPM cannot read, the generated one has no pool then
             // and the config test stops the container
-            if (false !== strpos($line, '] ERROR: ')) {
+            if (preg_match('/\] (?:ERROR|ALERT): /', $line)) {
                 file_put_contents('php://stderr', "$line\n");
                 continue;
             }
