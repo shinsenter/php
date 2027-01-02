@@ -79,7 +79,7 @@ Check these before you move to 7.1:
 - The entrypoint looks only at the command: `php-fpm` or `php` as the command runs as before, and a command that only has them as arguments runs as it is.
 - An empty `PHP_*` variable counts as not set, so PHP keeps its default.
 - `/var/www/html` is mode 775, group `0`, no longer writable by every user. A root container still gives the project to `APP_USER:APP_GROUP` at start. Group `0` stays with `--user <uid>:0`, with `DISABLE_AUTORUN_FIX_OWNER_GROUP=1`, with no index file, and when the index file already belongs to `APP_USER:APP_GROUP`.
-- `docker stop` gives the services 3 s before it kills them. Raise `S6_KILL_GRACETIME` (milliseconds) if your jobs need longer.
+- `docker stop` takes seconds, not 25, when no request is running. Requests still get up to 25 s (`S6_SERVICES_GRACETIME`), then other processes get 3 s (`S6_KILL_GRACETIME`). Raise the latter (milliseconds) if your jobs need longer.
 - FrankenPHP and RoadRunner images no longer expose ports 2019 and 6001. They listen on localhost only.
 - Each container makes its own test certificate on its first start, so a client that pinned the image certificate fails. Mounted certificates are used as they are.
 - `APP_ROOT` set in your `ENV` file is now kept.
