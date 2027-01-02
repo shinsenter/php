@@ -77,6 +77,7 @@ Check these before you move to 7.1:
 - `/var/www/html` is mode 775, group `0`, no longer writable by every user. A root container still gives the project to `APP_USER:APP_GROUP` at start. Group `0` stays with `--user <uid>:0`, with `DISABLE_AUTORUN_FIX_OWNER_GROUP=1`, with no index file, and when the index file already belongs to `APP_USER:APP_GROUP`.
 - `docker stop` gives the services 3 s before it kills them.
 - FrankenPHP and RoadRunner images no longer expose ports 2019 and 6001. They listen on localhost only.
+- Each container makes its own test certificate on its first start, so a client that pinned the image certificate fails. Mounted certificates are used as they are.
 - Apache behind a proxy: set `TRUSTED_PROXIES`, for example `private`. Without it the app sees the proxy address and no HTTPS.
 - RoadRunner serves static files from `DOCUMENT_ROOT` only.
 - `su-exec` is no longer setuid. Use `docker exec -u root` when you need root.

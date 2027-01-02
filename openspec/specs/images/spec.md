@@ -42,3 +42,7 @@ PHP and app images SHALL carry the label `org.shinsenter.image.llms` with the ra
 ### Requirement: Verified archives
 
 The s6-overlay and Apache archives SHALL match their published SHA-256. A mismatch fails the build; a missing checksum only warns.
+
+### Requirement: Test certificate per container
+
+While `/etc/ssl/site/server.crt` is the one built into the image (SHA-256 in `/usr/local/share/site-cert.sha256`), `site-cert` SHALL replace the pair with a new key at server start. A mounted or read-only `/etc/ssl/site`, or any other certificate, SHALL stay untouched by `site-cert`. A failure SHALL keep the built-in pair and never stop the container. DH parameters SHALL be the static RFC 7919 `ffdhe2048` file, never generated at build time.

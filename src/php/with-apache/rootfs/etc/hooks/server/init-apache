@@ -6,6 +6,8 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
+site-cert
+
 export APACHE_PID="${APACHE_PID:-/run/apache2.pid}"
 
 if [ -f /etc/apache2/envvars ]; then source /etc/apache2/envvars; fi

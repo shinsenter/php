@@ -155,6 +155,9 @@ mkcert --days 3652 \
     --cert-file /etc/ssl/site/server.crt \
     --key-file  /etc/ssl/site/server.key \
     localhost 127.0.0.1 ::1
+# site-cert replaces this pair in each container
+mkdir -p /usr/local/share
+sha256sum /etc/ssl/site/server.crt >/usr/local/share/site-cert.sha256
 
 if [ -f "$DOCKER_ENTRYPOINT" ]; then mv -f "$DOCKER_ENTRYPOINT" /init; fi
 

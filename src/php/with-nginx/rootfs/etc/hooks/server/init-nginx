@@ -6,6 +6,8 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
+site-cert
+
 nginx-conf 'user' "$APP_USER $APP_GROUP"
 nginx-conf 'pid'  "${NGINX_PID:-/run/nginx.pid}"
 

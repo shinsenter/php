@@ -1,0 +1,48 @@
+#!/bin/bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# Replaces the test certificate built into the image, which anyone can pull,
+# with a key of this container. Any other certificate stays as it is.
+# Never fails: without a new pair the built-in one is served.
+
+dir=/etc/ssl/site
+builtin=/usr/local/share/site-cert.sha256
+
+[ -f "$builtin" ] && sha256sum -c --status "$builtin" 2>/dev/null || exit 0
+
+# A volume or a bind mount belongs to the user, even with the built-in files
+if grep -qE "^([^ ]+ ){4}$dir(/server\.(crt|key))? " /proc/self/mountinfo 2>/dev/null; then
+    exit 0
+fi
+
+if [ ! -w "$dir" ]; then
+    debug-echo "$dir is read-only, the built-in test certificate is used."
+    exit 0
+fi
+
+tmp="$(mktemp -d "$dir/.new.XXXXXX" 2>/dev/null)" || exit 0
+trap '\rm -rf "$tmp"' EXIT
+# mkcert makes DH parameters next to the certificate when there are none
+: >"$tmp/dhparam.pem"
+
+new_pair() {
+    mkcert --days 3652 --cert-file "$tmp/server.crt" --key-file "$tmp/server.key" \
+        localhost 127.0.0.1 ::1 >/dev/null 2>&1 || return 1
+    chmod 0640 "$tmp/server.key" && chmod 0644 "$tmp/server.crt" || return 1
+    chgrp 0 "$tmp/server.key" "$tmp/server.crt" 2>/dev/null
+    # The key goes first, so a failure leaves the built-in pair whole
+    mv -f "$tmp/server.key" "$dir/server.key" 2>/dev/null &&
+        mv -f "$tmp/server.crt" "$dir/server.crt" 2>/dev/null
+}
+
+if new_pair; then
+    debug-echo "Created a test certificate for this container in $dir."
+else
+    debug-echo -w "Cannot create a test certificate in $dir, the built-in one is used."
+fi
+exit 0

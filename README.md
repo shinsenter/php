@@ -338,10 +338,7 @@ These notes apply to the web images (`fpm-nginx`, `fpm-apache`, `roadrunner`, `f
 
 ### HTTPS
 
-The images ship a self-signed certificate for local tests:
-
-- `/etc/ssl/site/server.crt`
-- `/etc/ssl/site/server.key`
+Each container makes its own self-signed certificate for local tests on its first start, in `/etc/ssl/site/server.crt` and `/etc/ssl/site/server.key`. A read-only or mounted `/etc/ssl/site` keeps the files it has.
 
 For production, mount your own files over them, or copy them in your Dockerfile:
 
@@ -354,6 +351,8 @@ docker run -p 80:80 -p 443:443 -p 443:443/udp \
 ```
 
 Non-root containers need a key that group 0 can read, not `600` owned by root.
+
+For a certificate your browser trusts on your machine, run `mkcert -install` and `mkcert -cert-file server.crt -key-file server.key localhost` on the host, then mount both files read-only. The CA key stays on the host.
 
 If a proxy or load balancer ends TLS for you, see the next section.
 

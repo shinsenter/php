@@ -47,7 +47,7 @@ The full list (cron, SSH, autorun switches) is in the [shinsenter/php](https://h
 
 ## HTTPS
 
-The image ships a self-signed certificate for local tests:
+Each container makes its own self-signed certificate for local tests:
 
 - `/etc/ssl/site/server.crt`
 - `/etc/ssl/site/server.key`

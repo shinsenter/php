@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 ## [7.1.0] - Unreleased
 - **Changed:** a wrong config stops the container with its error (exit code 1) on every start, instead of a server restarting in a loop. This covers ini and pool files that PHP, PHP-FPM, Nginx, Apache, FrankenPHP or RoadRunner reject, a pool socket in a missing folder, an `APP_UID` or `APP_GID` that is not a number, and a `PHP_MEMORY_LIMIT`, `PHP_ERROR_REPORTING` or `PHP_LISTEN_MODE` that PHP would read as 0. The error is printed once. Add checks of your own in `$APP_PATH/hooks/config-test/`.
 - **Changed:** a failing `migration` or `onready` script is logged with its name, and the container keeps running.
+- **Changed:** each container makes its own test certificate on its first start, as the one in the image is public. Mounted certificates are used as they are, and the DH parameters are the RFC 7919 `ffdhe2048` group.
 - **Changed:** `/var/www/html` is no longer writable by every user: mode 775, for its owner and group `0`.
 - **Changed:** `S6_KILL_GRACETIME` defaults to 3000 ms, so `docker stop` ends in 3 to 4 s with exit code 0, not after 10 s with 137.
 - **Changed:** hook files run in name order in any case, and names starting with `~` run last. Hooks no longer use `run-parts`.

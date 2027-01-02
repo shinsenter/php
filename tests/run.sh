@@ -767,6 +767,52 @@ test_defaults() {
     check_eq "listen-port: a Kubernetes service URL is ignored" "443" "$(bash "$utils/listen-port" tcp://10.0.0.1:443 443)"
     check_eq "listen-port: not a number gives the default" "80" "$(bash "$utils/listen-port" 80a 80)"
 
+    # site-cert: a key per container, only in place of the built-in pair
+    if command -v openssl >/dev/null && command -v sha256sum >/dev/null; then
+        local site="$bin/site" site_cert="$bin/site-cert" builtin_pair
+        sed "s#/etc/ssl/site#$site#; s#/usr/local/share/site-cert.sha256#$bin/builtin.sum#; s#/proc/self/mountinfo#$bin/mountinfo#" \
+            "$utils/site-cert" >"$site_cert"
+        cp "$utils/mkcert" "$bin/mkcert"
+        chmod +x "$site_cert" "$bin/mkcert"
+        reset_site() {
+            rm -rf "$site"; mkdir -p "$site"; : >"$site/dhparam.pem"
+            PATH="$bin:$PATH" bash "$utils/mkcert" --cert-file "$site/server.crt" --key-file "$site/server.key" localhost >/dev/null 2>&1
+            sha256sum "$site/server.crt" >"$bin/builtin.sum"
+            : >"$bin/mountinfo"
+            builtin_pair="$(cat "$site/server.crt" "$site/server.key")"
+        }
+        site_cert() { PATH="$bin:$PATH" bash "$site_cert" 2>/dev/null; }
+        pair() { cat "$site/server.crt" "$site/server.key"; }
+
+        reset_site; site_cert
+        local first; first="$(pair)"
+        check_not "site-cert: the test has a built-in pair" [ -z "$builtin_pair" ]
+        check_not "site-cert: the built-in pair is replaced" [ "$first" = "$builtin_pair" ]
+        check "site-cert: the new key matches the new certificate" bash -c \
+            "[ \"\$(openssl x509 -in '$site/server.crt' -noout -pubkey)\" = \"\$(openssl pkey -in '$site/server.key' -pubout)\" ]"
+        check_eq "site-cert: the key is not readable by others" "640" "$(stat -c %a "$site/server.key" 2>/dev/null || stat -f %Lp "$site/server.key")"
+        check_eq "site-cert: nothing is left in the folder" "dhparam.pem server.crt server.key" "$(ls -A "$site" | join_lines)"
+        site_cert
+        check_eq "site-cert: a second start keeps the key" "$first" "$(pair)"
+
+        reset_site; echo "1 2 3 4 $site rw - x" >"$bin/mountinfo"; site_cert
+        check_eq "site-cert: a mounted folder is not touched" "$builtin_pair" "$(pair)"
+        reset_site; echo "1 2 3 4 $site/server.key rw - x" >"$bin/mountinfo"; site_cert
+        check_eq "site-cert: a mounted key is not touched" "$builtin_pair" "$(pair)"
+        reset_site; printf '#!/bin/sh\nexit 1\n' >"$bin/mkcert"; site_cert
+        check_eq "site-cert: a failure keeps the built-in pair" "$builtin_pair" "$(pair)"
+        check_eq "site-cert: a failure leaves nothing behind" "dhparam.pem server.crt server.key" "$(ls -A "$site" | join_lines)"
+        check "site-cert: a failure does not stop the start" site_cert
+        cp "$utils/mkcert" "$bin/mkcert"
+        if [ "$(id -u)" != 0 ]; then
+            reset_site; chmod 555 "$site"; site_cert
+            check_eq "site-cert: a read-only folder keeps the built-in pair" "$builtin_pair" "$(pair)"
+            chmod 755 "$site"
+        fi
+    else
+        skip "site-cert: no openssl or sha256sum"
+    fi
+
     printf '#!/bin/bash\nexec "$@"\n' >"$bin/with-env"
     printf '#!/bin/bash\n[ "$1" != php-fpm ] || [ -n "$FAKE_FPM" ]\n' >"$bin/has-cmd"
     printf '#!/bin/bash\necho "curl ${*: -1}"\n' >"$bin/curl"
