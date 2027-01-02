@@ -81,7 +81,6 @@ runs:
             if (p > 0) printf " (was %.1f MB, %+.1f%%)", p / 1048576, (n - p) * 100 / p
         }')"
         echo "$BUILD_TAG linux/amd64 compressed size: $line"
-        echo "- \`$BUILD_TAG\` linux/amd64 compressed size: $line" >> "$GITHUB_STEP_SUMMARY"
         if awk -v n="$now" -v p="${PREV_SIZE:-0}" 'BEGIN { exit !(p > 0 && n > p * 1.03) }'; then
             echo "::warning::$BUILD_TAG grew more than 3%: $line"
         fi

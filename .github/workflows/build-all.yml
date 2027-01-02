@@ -182,7 +182,7 @@ jobs:
   s6-overlay:
     if: ${{ needs.prepare.outputs.build_base == 'true' && (needs.prepare.outputs.apps == '' || contains(needs.prepare.outputs.apps, ' base-s6 ')) }}
     uses: ./.github/workflows/template-common.yml
-    permissions:
+    permissions: &build_permissions
       contents: read
       actions: read
       packages: write
@@ -190,234 +190,42 @@ jobs:
     secrets: inherit
     needs: [prepare]
     with:
-      app_name: "base-s6"
-      os: "alpine"
+      group_apps: "base-s6"
+      oses: "alpine"
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
 
   linux-s6:
-    name: ${{ matrix.os == '' && 'debian' || matrix.os }}-s6
     if: ${{ needs.prepare.outputs.build_base == 'true' && (needs.prepare.outputs.apps == '' || contains(needs.prepare.outputs.apps, ' base-os ')) }}
     uses: ./.github/workflows/template-common.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
+    permissions: *build_permissions
     secrets: inherit
     needs: [prepare]
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ""
-          - "ubuntu"
-          - "alpine"
     with:
-      app_name: "base-os"
-      os: ${{ matrix.os }}
+      group_apps: "base-os"
+      oses: "debian ubuntu alpine"
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
       security: ${{ needs.prepare.outputs.security }}
 
   ##########################################################
 
-  fpm:
-    uses: ./.github/workflows/template-stack.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
+  php:
+    name: php ${{ matrix.php_version }}
+    uses: ./.github/workflows/template-version.yml
+    permissions: *build_permissions
     secrets: inherit
     needs: [prepare]
-    with:
-      base: fpm
-      servers: '["with-apache","with-nginx"]'
-      tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
-      apps: ${{ needs.prepare.outputs.apps }}
-      php_versions: ${{ needs.prepare.outputs.php_versions }}
-      force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
-      security: ${{ needs.prepare.outputs.security }}
-
-  cli:
-    uses: ./.github/workflows/template-stack.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
-    secrets: inherit
-    needs: [prepare]
-    with:
-      base: cli
-      servers: '["with-roadrunner","utl-rector"]'
-      tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
-      apps: ${{ needs.prepare.outputs.apps }}
-      php_versions: ${{ needs.prepare.outputs.php_versions }}
-      force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
-      security: ${{ needs.prepare.outputs.security }}
-
-  zts:
-    uses: ./.github/workflows/template-stack.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
-    secrets: inherit
-    needs: [prepare]
-    with:
-      base: zts
-      servers: '["with-f8p"]'
-      tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
-      apps: ${{ needs.prepare.outputs.apps }}
-      php_versions: ${{ needs.prepare.outputs.php_versions }}
-      force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
-      security: ${{ needs.prepare.outputs.security }}
-
-  ##########################################################
-
-  server-cache:
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 20
-    needs: [prepare, cli, fpm]
-    # Skipped parents only mean that the apps input did not name them
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: helper_lookups
-          path: /tmp/helper_cache/
-
-      - uses: actions/checkout@v7
-
-      - name: Prepare cache
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
-          DOCKERHUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
-          PREPARED_TAG_PREFIX: ${{ needs.prepare.outputs.tag_prefix }}
-          PREPARED_PHP_VERSIONS: ${{ needs.prepare.outputs.php_versions }}
-        run: |
-          set -e
-          . ./build/helpers.sh
-          mapfile -t php_versions < <(jq -r '.[]' <<< "$PREPARED_PHP_VERSIONS")
-          cache_server_digests "$PREPARED_TAG_PREFIX" "${php_versions[@]}"
-          ls -lh /tmp/helper_cache/ | awk '{ if(NR>1) printf "%10s  %s\n", $5, $9 }'
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: helper_lookups
-          overwrite: true
-          path: |
-            /tmp/helper_cache/*.cache
-            /tmp/helper_cache/ipe-supported-extensions
-
-  ##########################################################
-
-  popular-apps:
-    name: ${{ matrix.app }}
-    uses: ./.github/workflows/template-php.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
-    secrets: inherit
-    needs: [prepare, server-cache]
-    # Skipped parents only mean that the apps input did not name them
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
     strategy:
       fail-fast: false
       matrix:
-        app:
-          - app-cakephp5
-          - app-codeigniter4
-          - app-drupal
-          - app-espocrm
-          - app-flarum
-          - app-flightphp
-          - app-grav
-          - app-hyperf
-          - app-kirby
-          - app-laravel
-          - app-magento
-          - app-matomo
-          - app-mautic
-          - app-phpmyadmin
-          - app-symfony
-          - app-wordpress
-          - app-yii
-        server:
-          - ""
+        php_version: ${{ fromJSON(needs.prepare.outputs.php_versions) }}
     with:
-      app_name: ${{ matrix.app }}
-      apps: ${{ needs.prepare.outputs.apps }}
-      server: ${{ matrix.server }}
+      php_version: ${{ matrix.php_version }}
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
-      php_versions: ${{ needs.prepare.outputs.php_versions }}
-      force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
-
-  other-apps:
-    name: ${{ matrix.app }}
-    uses: ./.github/workflows/template-php.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
-    secrets: inherit
-    needs: [prepare, server-cache]
-    # Skipped parents only mean that the apps input did not name them
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        app:
-          - app-spiral
-    with:
-      app_name: ${{ matrix.app }}
       apps: ${{ needs.prepare.outputs.apps }}
-      tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
-      php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
-
-  extended-apps:
-    name: ${{ matrix.app }}
-    uses: ./.github/workflows/template-php.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
-    secrets: inherit
-    needs: [prepare, popular-apps]
-    # Skipped parents only mean that the apps input did not name them
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        app:
-          - app-bagisto
-          - app-bedrock
-          - app-coolify
-          - app-craftcms
-          - app-invoiceshelf
-          - app-joomla
-          - app-nextcloud
-          - app-prestashop
-          - app-shopware
-          - app-statamic
-          - app-sulu
-          - app-tempest
-    with:
-      app_name: ${{ matrix.app }}
-      apps: ${{ needs.prepare.outputs.apps }}
-      tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
-      php_versions: ${{ needs.prepare.outputs.php_versions }}
-      force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
+      security: ${{ needs.prepare.outputs.security }}
 
 ################################################################################
 ################################################################################
@@ -426,7 +234,7 @@ jobs:
 
   readme:
     name: Docker Hub READMEs
-    needs: [prepare, s6-overlay, linux-s6, fpm, cli, zts, popular-apps, other-apps, extended-apps]
+    needs: [prepare, s6-overlay, linux-s6, php]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && !inputs.dry_run }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
@@ -472,7 +280,7 @@ jobs:
 
   scan:
     name: Trivy scan
-    needs: [s6-overlay, linux-s6, fpm, cli, zts, popular-apps, other-apps, extended-apps]
+    needs: [s6-overlay, linux-s6, php]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 90

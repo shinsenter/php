@@ -1,0 +1,185 @@
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+
+name: Build Template Version
+
+################################################################################
+################################################################################
+
+# A group waits only for the groups it is built on, in its own PHP version.
+# GitHub allows four levels of reusable workflows, do not nest deeper
+
+on:
+  workflow_call:
+    inputs:
+      php_version:
+        required: true
+        type: string
+      tag_prefix:
+        required: false
+        type: string
+        default: ""
+      apps:
+        required: false
+        type: string
+        default: ""
+      force_build:
+        required: false
+        type: boolean
+        default: false
+      security:
+        required: false
+        type: string
+        default: ""
+
+################################################################################
+################################################################################
+
+jobs:
+  fpm:
+    uses: ./.github/workflows/template-common.yml
+    permissions: &build_permissions
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+    secrets: inherit
+    with:
+      group_apps: fpm
+      php_version: ${{ inputs.php_version }}
+      apps: ${{ inputs.apps }}
+      tag_prefix: ${{ inputs.tag_prefix }}
+      force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}
+
+  cli:
+    uses: ./.github/workflows/template-common.yml
+    permissions: *build_permissions
+    secrets: inherit
+    with:
+      group_apps: cli
+      php_version: ${{ inputs.php_version }}
+      apps: ${{ inputs.apps }}
+      tag_prefix: ${{ inputs.tag_prefix }}
+      force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}
+
+  zts:
+    uses: ./.github/workflows/template-common.yml
+    permissions: *build_permissions
+    secrets: inherit
+    with:
+      group_apps: zts
+      php_version: ${{ inputs.php_version }}
+      apps: ${{ inputs.apps }}
+      tag_prefix: ${{ inputs.tag_prefix }}
+      force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}
+
+  ##########################################################
+
+  fpm-servers:
+    needs: fpm
+    if: ${{ !cancelled() && needs.fpm.result == 'success' }}
+    uses: ./.github/workflows/template-common.yml
+    permissions: *build_permissions
+    secrets: inherit
+    with:
+      group_apps: with-apache with-nginx
+      php_version: ${{ inputs.php_version }}
+      apps: ${{ inputs.apps }}
+      tag_prefix: ${{ inputs.tag_prefix }}
+      force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}
+
+  cli-servers:
+    needs: cli
+    if: ${{ !cancelled() && needs.cli.result == 'success' }}
+    uses: ./.github/workflows/template-common.yml
+    permissions: *build_permissions
+    secrets: inherit
+    with:
+      group_apps: with-roadrunner utl-rector
+      php_version: ${{ inputs.php_version }}
+      apps: ${{ inputs.apps }}
+      tag_prefix: ${{ inputs.tag_prefix }}
+      force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}
+
+  zts-servers:
+    needs: zts
+    if: ${{ !cancelled() && needs.zts.result == 'success' }}
+    uses: ./.github/workflows/template-common.yml
+    permissions: *build_permissions
+    secrets: inherit
+    with:
+      group_apps: with-f8p
+      php_version: ${{ inputs.php_version }}
+      apps: ${{ inputs.apps }}
+      tag_prefix: ${{ inputs.tag_prefix }}
+      force_build: ${{ inputs.force_build }}
+      security: ${{ inputs.security }}
+
+  ##########################################################
+
+  apps:
+    needs: [fpm-servers, cli-servers]
+    # Skipped parents only mean that the apps input did not name them
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (inputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
+    uses: ./.github/workflows/template-common.yml
+    permissions: *build_permissions
+    secrets: inherit
+    with:
+      group_apps: |
+        app-cakephp5
+        app-codeigniter4
+        app-drupal
+        app-espocrm
+        app-flarum
+        app-flightphp
+        app-grav
+        app-hyperf
+        app-kirby
+        app-laravel
+        app-magento
+        app-matomo
+        app-mautic
+        app-phpmyadmin
+        app-symfony
+        app-wordpress
+        app-yii
+        app-spiral
+      php_version: ${{ inputs.php_version }}
+      apps: ${{ inputs.apps }}
+      tag_prefix: ${{ inputs.tag_prefix }}
+      force_build: ${{ inputs.force_build }}
+
+  extended-apps:
+    needs: apps
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (inputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
+    uses: ./.github/workflows/template-common.yml
+    permissions: *build_permissions
+    secrets: inherit
+    with:
+      group_apps: |
+        app-bagisto
+        app-bedrock
+        app-coolify
+        app-craftcms
+        app-invoiceshelf
+        app-joomla
+        app-nextcloud
+        app-prestashop
+        app-shopware
+        app-statamic
+        app-sulu
+        app-tempest
+      php_version: ${{ inputs.php_version }}
+      apps: ${{ inputs.apps }}
+      tag_prefix: ${{ inputs.tag_prefix }}
+      force_build: ${{ inputs.force_build }}
