@@ -21,6 +21,8 @@ env-default ONLIVE_WAIT_CODES "\$(is-debug && echo '^[1-5][0-9]{2}\$')"
 
 if has-cmd s6-service; then
     s6-service roadrunner longrun '#!/bin/bash
+# rr prints only a fatal error there, the finish hook shows it
+exec 2>/run/roadrunner.err
 static="$(roadrunner-static)"
 exec in-app /usr/local/bin/rr \
     -w "$APP_PATH" \

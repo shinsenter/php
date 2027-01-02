@@ -809,14 +809,36 @@ test_defaults() {
             roadrunner-health() { :; }
             roadrunner-static() { static_dir . "$root"; }
             root="$1" ROADRUNNER_COMMAND_OPTIONS=
-            eval "$(sed -n "/s6-service roadrunner longrun/,/^'$/p" "$rr/roadrunner-config.dockerfile" | sed '1d;$d')"
+            eval "$(sed -n "/s6-service roadrunner longrun/,/^'$/p" "$rr/roadrunner-config.dockerfile" |
+                sed "1d;\$d;s#/run/roadrunner.err#$rr_err#")"
         )
     }
-    local space
+    local space rr_err rr_exit
     space="$(mktemp -d)/my public"
     mkdir "$space"
+    rr_err="${space%/*}/err"
     check "roadrunner: a DOCUMENT_ROOT with a space stays one argument" \
         grep -qF "[-o][http.static.dir=$space]" <<<"$(rr_args "$space")"
+
+    # When rr exits, an error in its config stops the container,
+    # another error only shows and rr starts again
+    stub="${space%/*}"
+    rr_exit="$(sed "s#/run/roadrunner.err#$rr_err#; s#/run/s6-linux-init-container-results#$stub#; s#/run/s6/basedir/bin/halt#$stub/halt#" \
+        "$rr/rootfs/etc/hooks/s6-exit-roadrunner/00-config-error")"
+    printf '#!/bin/sh\necho halt\n' >"$stub/halt"
+    printf '#!/bin/sh\necho "pkill $*"\n' >"$stub/pkill"
+    printf '#!/bin/sh\nshift; echo "$*"\n' >"$stub/debug-echo"
+    chmod +x "$stub/halt" "$stub/pkill" "$stub/debug-echo"
+    rr_exits() { printf '%b' "$1" >"$rr_err"; PATH="$stub:$PATH" bash -c "$rr_exit" 2>&1 | paste -sd'|' -; }
+    check_eq "roadrunner: a stop without an error is quiet" "" "$(rr_exits '')"
+    check_eq "roadrunner: an error after the start shows, rr starts again" "serve error from the plugin" \
+        "$(rr_exits 'serve error from the plugin\n')"
+    check_not "roadrunner: and the exit code stays" test -e "$stub/exitcode"
+    check_eq "roadrunner: a config error shows and stops the container" \
+        "handle_serve_command:|  http_plugin_init:|The config above is wrong, so the container stops.|pkill -f ~verify-server/run|halt" \
+        "$(rr_exits 'handle_serve_command:\n  http_plugin_init:\n')"
+    check_eq "roadrunner: with exit code 1" "1" "$(cat "$stub/exitcode")"
+    rm -rf "$stub"
 
     # autorun runs the files of a folder in byte order in any case (~ last),
     # and loads the env again only after a script changed an env file
