@@ -993,11 +993,15 @@ test_defaults() {
     chmod +x "$stub/etc/hooks/loose/mine"
     check "hook: without --strict a failing script does not fail the hook" \
         env APP_PATH="$stub/app" PATH="$stub:$PATH" bash -c "$hk" hook loose
-    # FPM checks the socket folder only when it starts
+    # FPM checks the socket folders only when it starts: the test reads them
+    # from the pools that FPM dumps, yours too
+    printf '#!/bin/sh\nprintf "[t] NOTICE: [www]\\n[t] NOTICE: \\tlisten = %%s\\n[t] NOTICE: [app]\\n[t] NOTICE: \\tpm.status_listen = %%s\\n" "$LISTEN" "$STATUS"\n' >"$stub/php-fpm"
     check_eq "config-test: a socket in a missing folder stops the container" \
-        "PHP_LISTEN=$stub/none/php.sock: the folder $stub/none does not exist." "$(PHP_LISTEN="$stub/none/php.sock" config_error '' '')"
-    PHP_LISTEN="$stub/php.sock" config_test '' '' >/dev/null
-    check_eq "config-test: a socket in a folder that exists passes" "0" "$?"
+        "$stub/none/php.sock: the folder of this socket does not exist." "$(LISTEN="$stub/none/php.sock" config_error '' '')"
+    check_eq "config-test: in a pool of your own too" \
+        "$stub/none/s.sock: the folder of this socket does not exist." "$(LISTEN=9000 STATUS="$stub/none/s.sock" config_error '' '')"
+    LISTEN="$stub/php.sock" STATUS="$stub/s.sock" config_test '' '' >/dev/null
+    check_eq "config-test: sockets in folders that exist pass" "0" "$?"
     # Values PHP or FPM would read as 0
     local v
     for v in 512M 1g -1 1024; do
@@ -1017,7 +1021,9 @@ test_defaults() {
     # The service loads only the generated files, with a renamed pool among them
     printf '#!/bin/sh\necho "$*"; exit 1\n' >"$stub/php-fpm"
     check_eq "config-test: PHP-FPM tests the files the service starts with" \
-        "-t --allow-to-run-as-root -c /gen/php_conf -y /gen/fpm_conf" "$(config_error '' '')"
+        "-tt --allow-to-run-as-root -c /gen/php_conf -y /gen/fpm_conf" "$(config_error '' '')"
+    printf '#!/bin/sh\necho "[t] NOTICE: a dump line"; echo "[t] ERROR: wrong"; exit 1\n' >"$stub/php-fpm"
+    check_eq "config-test: a failing PHP-FPM shows its error without the dump" "[t] ERROR: wrong" "$(config_error '' '')"
     # RoadRunner: the config file, with the service of the image
     local rr_check
     rr_check="$(sed "s#/etc/s6-overlay/user-bundles.d#$stub/s6#" "$rr/rootfs/etc/hooks/config-test/30-roadrunner")"

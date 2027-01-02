@@ -8,12 +8,12 @@
 ################################################################################
 # The files the service starts with, the generated one holds your pool files
 command -v php-fpm >/dev/null || exit 0
-output="$(php-fpm -t --allow-to-run-as-root -c "$(php-envvars php_conf)" -y "$(php-envvars fpm_conf)" 2>&1)" ||
-    { printf '%s\n' "$output" >&2; exit 1; }
-# FPM creates its socket only when it starts, after this test
-case "$PHP_LISTEN" in
-/*) [ -d "${PHP_LISTEN%/*}" ] || { echo "PHP_LISTEN=$PHP_LISTEN: the folder ${PHP_LISTEN%/*} does not exist." >&2; exit 1; } ;;
-esac
+output="$(php-fpm -tt --allow-to-run-as-root -c "$(php-envvars php_conf)" -y "$(php-envvars fpm_conf)" 2>&1)" ||
+    { printf '%s\n' "$output" | grep -v ' NOTICE: ' >&2; exit 1; }
+# FPM creates the sockets of the pools only when it starts, after this test
+while IFS= read -r socket; do
+    [ -d "${socket%/*}" ] || { echo "$socket: the folder of this socket does not exist." >&2; exit 1; }
+done < <(printf '%s\n' "$output" | sed -nE 's#^.* NOTICE:[[:space:]]+(pm\.status_)?listen = (/.*)$#\2#p')
 # FPM reads the mode as octal and takes anything else as 0, no access at all
 if [ -n "$PHP_LISTEN_MODE" ] && [[ ! "$PHP_LISTEN_MODE" =~ ^[0-7]{1,4}$ ]]; then
     echo "PHP_LISTEN_MODE=$PHP_LISTEN_MODE: use an octal mode such as 0660." >&2
