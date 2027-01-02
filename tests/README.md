@@ -88,6 +88,7 @@ Remove the containers of the samples above:
 docker rm -f try try-tests try-config
 ```
 
+If you delete a mounted folder and create it again, Docker Desktop may fail with `must be a directory`. Mounting it once in another container fixes that:
 
 ```sh
 docker run --rm -v "/tmp/hooks:/h" --entrypoint ls shinsenter/php:dev-8.6-fpm-nginx /h
