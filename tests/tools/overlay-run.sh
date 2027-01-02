@@ -19,8 +19,9 @@ label of the image. Example:
   docker logs -f try
 
 Once the container is ready (60 seconds at most), it runs "hook tests" in it:
-the scripts in hooks/tests of the app folder, which you mount with -v. The exit
-code is 1 or the script's own when one fails, and 0 when there are none. The
+the scripts in /etc/hooks/tests and in hooks/tests of the app folder, which you
+mount with -v. The exit code is 1 or the script's own when one fails, and 0 when
+there are none. The
 container keeps running. Example:
   tests/tools/overlay-run.sh shinsenter/php:dev-8.6-fpm-nginx --name try \
       -v "$PWD/_OUTPUTS/hooks/tests:/var/www/html/hooks/tests"
@@ -171,10 +172,17 @@ until docker exec "$cid" sh -c "$ready" >/dev/null 2>&1; do
 done
 
 # The scripts that hook would run: executable files and *.sh
-if ! docker exec "$cid" sh -c 'for f in "$APP_PATH/hooks/tests" "$APP_PATH"/hooks/tests/*; do
-    [ -f "$f" ] && { [ -x "$f" ] || [ "${f%.sh}" != "$f" ]; } && exit 0
+if ! docker exec "$cid" sh -c 'for d in /etc/hooks/tests "$APP_PATH/hooks/tests"; do
+    for f in "$d" "$d"/* "$d"/.[!.]*; do
+        [ -f "$f" ] && { [ -x "$f" ] || [ "${f%.sh}" != "$f" ]; } && exit 0
+    done
 done; exit 1'; then
-    echo "No test scripts in hooks/tests of the app folder."
+    echo "No test scripts in /etc/hooks/tests or hooks/tests of the app folder."
     exit 0
 fi
-docker exec "$cid" hook tests
+# hook returns the status of the app folder only, so a failure in
+# /etc/hooks/tests shows only in the output
+status=0
+docker exec "$cid" hook tests 2>&1 | tee "$tmp/tests.log" || status=$?
+[ "$status" -ne 0 ] || status="$(sed -n 's/^autorun: .*hooks\/tests.* exited with return code //p' "$tmp/tests.log" | tail -n 1)"
+exit "${status:-0}"
