@@ -1946,6 +1946,18 @@ test_properties() {
         fi
     done
 
+    # A UID or GID that is not a number stops the container, no ID that stays walks the disk
+    local bad
+    for bad in "g abc u 1:APP_GID must be a number, not abc." "g 1 u 1a:APP_UID must be a number, not 1a."; do
+        : >"$log"
+        PATH="$stubs:$PATH" LOG="$log" S_UID=1 S_GID=1 bash "$u/ownership" ${bad%%:*} >/dev/null 2>&1
+        check_eq "ownership: ${bad#*:} (exit code)" "1" "$?"
+        check "ownership: ${bad#*:}" grep -qxF -- "-c ${bad#*:}" "$log"
+    done
+    : >"$log"
+    PATH="$stubs:$PATH" LOG="$log" S_UID=33 S_GID=33 bash "$u/ownership" g 33 u 0 >/dev/null 2>&1
+    check_not "ownership: no files change when the IDs stay" grep -q '^find' "$log"
+
     # The cleanup hook removes a package group only when apt takes nothing else with it (#451)
     local safe extra pkgs
     safe="$(sed -n '/^safe() {/,/^}/p' src/php/common/os/rootfs/etc/hooks/cleanup/10-toolchain-leftovers)"
