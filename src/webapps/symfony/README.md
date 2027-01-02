@@ -57,12 +57,12 @@ Set PHP and container options with environment variables, for example `PHP_MEMOR
 
 ## Deploy tasks
 
-Both are off by default and run at every start.
+Both are off by default, so an existing setup does not change. Turned on, they run at every start, the cache first, so that the migrations read the current config.
 
 | Variable | What it runs |
 |---|---|
+| `SYMFONY_AUTO_OPTIMIZE=1` | `cache:clear` for the current `APP_ENV`, which also warms the cache, with `SYMFONY_AUTO_OPTIMIZE_OPTIONS` |
 | `SYMFONY_AUTO_MIGRATION=1` | `doctrine:migrations:migrate`, with `SYMFONY_AUTO_MIGRATION_OPTIONS` |
-| `SYMFONY_AUTO_OPTIMIZE=1` | `cache:clear` for the current `APP_ENV`, with `SYMFONY_AUTO_OPTIMIZE_OPTIONS` |
 
 Run a Messenger consumer with `WORKER_COMMAND="php bin/console messenger:consume async"`, and wait for the database with `WAIT_FOR=db:3306`.
 

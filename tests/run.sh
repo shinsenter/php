@@ -694,6 +694,19 @@ test_defaults() {
     check_eq "apache: DEBUG runs one process" "-E /dev/stderr -DFOREGROUND -X" "$(run_apache 1)"
     check_eq "apache: which stops on SIGTERM, as it ignores SIGWINCH then" "SIGTERM" "$(cat "$bin/apache-svc/down-signal")"
 
+    # Symfony: the cache is rebuilt before migrations read it
+    local app="$bin/app-stubs"
+    mkdir "$app"
+    cp src/php/common/os/rootfs/usr/local/utils/is-true "$app/"
+    mkdir -p "$app/sf/bin"
+    touch "$app/sf/bin/console"
+    printf '#!/bin/sh\n[ "$2" = --help ] || echo "$1"\n' >"$app/console"
+    printf '#!/bin/sh\necho "$*"\n' >"$app/debug-echo"
+    chmod +x "$app"/*
+    check_eq "symfony: cache:clear runs before the migrations" "cache:clear"$'\n'"doctrine:migrations:migrate" \
+        "$(APP_PATH="$app/sf" SYMFONY_AUTO_MIGRATION=1 SYMFONY_AUTO_OPTIMIZE=1 PATH="$app:$PATH" \
+            bash src/webapps/symfony/rootfs/etc/hooks/application/init-symfony)"
+
     # with-env: APP_ROOT from the default env file, or from the file in ENV
     local with_env
     with_env="$(sed "s#/etc/environment#$bin/none#; s#/usr/local/etc/.env#$bin/default.env#" src/php/common/os/rootfs/usr/local/utils/with-env)"
