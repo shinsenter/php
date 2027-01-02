@@ -1191,6 +1191,18 @@ test_defaults() {
     done
     rm -rf "$stub"
 
+    # A broken ini skips the project setup, so Composer does not repeat its error
+    stub="$(mktemp -d)"
+    printf '#!/bin/sh\necho "PHP:  syntax error, unexpected END_OF_LINE in /x.ini on line 2" >&2\n' >"$stub/php"
+    printf '#!/bin/sh\necho composer >>"$LOG"\n' >"$stub/composer"
+    printf '#!/bin/sh\necho "$*" >>"$LOG"\n' >"$stub/debug-echo"
+    printf '#!/bin/sh\ncommand -v "$1" >/dev/null\n' >"$stub/has-cmd"
+    chmod +x "$stub"/*
+    mkdir "$stub/app"
+    LOG="$stub/log" APP_PATH="$stub/app" PATH="$stub:$PATH" bash "$common/os/rootfs/etc/hooks/bootstrap/10-create-project" >/dev/null 2>&1
+    check_eq "create-project: a broken ini skips Composer" "-w PHP cannot read an ini file, so the project is not set up." "$(cat "$stub/log")"
+    rm -rf "$stub"
+
     local health="$rr/rootfs/usr/local/bin/roadrunner-health"
     stub="$(mktemp -d)"
     printf '#!/bin/sh\nfor a; do u=$a; done\necho "$u"\n' >"$stub/curl"

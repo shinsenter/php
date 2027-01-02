@@ -7,6 +7,12 @@
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
 if ! has-cmd php; then exit 0; fi
+# Composer would print an ini error of PHP on every call.
+# The config test shows it once and stops the container
+if php -r '' 2>&1 | grep -qE '^PHP: +syntax error'; then
+    debug-echo -w "PHP cannot read an ini file, so the project is not set up." >&2
+    exit 0
+fi
 
 ENV_PATH="$APP_PATH/.env"
 CONF_PATH="$APP_PATH/composer.json"
