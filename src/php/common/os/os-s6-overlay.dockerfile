@@ -130,6 +130,11 @@ until healthcheck >/dev/null 2>&1; do
 done
 in-app hook onlive || true
 '
+        # The entrypoint hands the container over to s6,
+        # so onexit runs when s6 stops the services
+        s6-service \~onexit oneshot '#!/bin/sh
+exit 0'
+        s6-service \~onexit down 'exec hook onexit'
         s6-service worker longrun '#!/bin/bash
 [ -n "$WORKER_COMMAND" ] || exec s6-svc -Od .
 cd "$(app-path)" && exec web-do bash -c "$WORKER_COMMAND" 2>&1

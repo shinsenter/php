@@ -61,7 +61,7 @@ Supported hooks:
 | `migration` | Run database migrations | Apply DB migrations |
 | `onready` | After `migration`, when the app is almost ready | Warm up caches |
 | `onlive` | After the web server starts and `healthcheck` passes | Trigger a webhook |
-| `onexit` | When the container stops | Flush or notify |
+| `onexit` | When the services stop, in the server images. Not with a command of your own | Flush or notify |
 | `post-create-project` | After a new project is created | Run the app installer |
 
 Example: To install PHP modules on first run, add `hooks/first-run` or `hooks/first-run/install-modules`.

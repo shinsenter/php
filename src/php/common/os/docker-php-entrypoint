@@ -122,8 +122,6 @@ fi
 
 hook migration onready
 
-trap "hook onexit" SIGINT SIGTERM SIGQUIT EXIT
-
 echo "$(date) root@${HOSTNAME:-$(hostname)}:$PWD\$ ${0##*/} $*" >>/var/log/startup.log
 
 exec in-app "$@"
