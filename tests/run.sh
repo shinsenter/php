@@ -51,6 +51,9 @@ check_not() {
 check_eq() {
     if [ "$2" = "$3" ]; then
         PASSED=$((PASSED + 1))
+    elif [ -z "$2" ]; then
+        fail "$1"
+        quote "$3" 20
     elif [[ "$2$3" == *$'\n'* ]]; then
         fail "$1"
         echo "    expected:" >&2; quote "$2" 20
