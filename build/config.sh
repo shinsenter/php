@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -298,6 +298,7 @@ BUILD_DOCKERFILE_SQUASHED=
 BUILD_FINGERPRINT=
 BUILD_FROM_IMAGE="$DEFAULT_BUILD_NAME"
 BUILD_NAME="$DEFAULT_BUILD_NAME"
+BUILD_PARENT=
 BUILD_PLATFORM="$(set_platforms default)"
 BUILD_README=
 BUILD_REVISION="$(git rev-parse HEAD)"
@@ -321,6 +322,7 @@ UPDATE_README=0
 PREFIX="${APP#app-}"
 IS_APP=0
 IS_SERVER=0
+PARENT_TAG=
 case "$APP" in
     app-*|utl-*) IS_APP=1 ;;
     with-*)      IS_SERVER=1 ;;
@@ -407,7 +409,8 @@ case "$APP" in
         apply_app_rules "$APP_NAME"
         PARENT_TAG="${BUILD_TAG_PREFIX}php${PHP_VERSION%-rc}${SUFFIX}"
         [ "$BUILD_FROM_IMAGE" = "$DEFAULT_BUILD_NAME" ] && PARENT_TAG="${BUILD_TAG_PREFIX}${PHP_VERSION%-rc}-cli${SUFFIX}"
-        BUILD_CACHE_KEY="($BUILD_FROM_IMAGE@$(get_dockerhub_tag_digest_or_now "$BUILD_FROM_IMAGE" "$PARENT_TAG"))"
+        PARENT_SHA="$(get_dockerhub_tag_digest_or_now "$BUILD_FROM_IMAGE" "$PARENT_TAG")"
+        BUILD_CACHE_KEY="($BUILD_FROM_IMAGE@$PARENT_SHA)"
         ;;
     *)
         S6_VERSION=
@@ -593,6 +596,7 @@ if [ "$SKIP_BUILD" != "1" ]; then
     [ "$APP" = "with-nginx" ] && add_cache_key "nginx@$NGINX_VERSION"
     [ "$APP" = "with-apache" ] && add_cache_key "apache@$APACHE_VERSION"
     [ "$APP" = "utl-rector" ] && add_cache_key "rector@$(get_github_latest_tag "rectorphp/rector" | head -c19)"
+    [ "$IS_APP$IS_SERVER" != 00 ] && add_cache_key "layers:parent"
 
     if [ -z "$PHP_VERSION" ] && [ -n "$OS_BASE" ]; then
         OS_SHA="$(get_dockerhub_tag_digest_or_now "library/$OS_BASE" "$OS_VERSION")"
@@ -656,6 +660,12 @@ BUILD_TMP_NAME="localhost:5000/$(path_hash "$BUILD_CACHE_KEY" | head -c10)"
 ################################################################################
 [ -n "$MIRROR_REPO" ] && BUILD_FROM_IMAGE="${BUILD_FROM_IMAGE//$DEFAULT_REPO/$MIRROR_REPO}"
 
+# Pins the parent a server or app is squashed onto, if Docker Hub knows the tag
+if [ -n "$PARENT_TAG" ]; then
+    BUILD_PARENT="$BUILD_FROM_IMAGE:$PARENT_TAG"
+    [[ "$PARENT_SHA" = sha256:* ]] && BUILD_PARENT="$BUILD_PARENT@$PARENT_SHA"
+fi
+
 ################################################################################
 ################################################################################
 [ "$IS_APP" = 1 ] && PHP_VARIANT="$SUFFIX"
@@ -699,6 +709,7 @@ github_env BUILD_DOCKERFILE_SQUASHED "$BUILD_DOCKERFILE_SQUASHED"
 github_env BUILD_FINGERPRINT "$BUILD_FINGERPRINT"
 github_env BUILD_FROM_IMAGE "$BUILD_FROM_IMAGE"
 github_env BUILD_NAME "$BUILD_NAME"
+github_env BUILD_PARENT "$BUILD_PARENT"
 github_env BUILD_PLATFORM "$BUILD_PLATFORM"
 github_env BUILD_README "$BUILD_README"
 github_env BUILD_REVISION "$BUILD_REVISION"

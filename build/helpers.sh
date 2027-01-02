@@ -51,7 +51,7 @@ fetch_with_cache() {
     url="${url%&}"
     url="${url%\/}"
 
-    local cache_dir="/tmp/helper_cache"
+    local cache_dir="$HELPER_CACHE_DIR"
     local today="$(date +"%Y%m%d")"
     local hash="$(echo -n "$url" | md5sum | awk '{print $1}')"
     local cache_file="${cache_dir}/${today}_${hash}.cache"
@@ -289,22 +289,6 @@ cache_run_inputs() {
     cache_dockerhub_digest "library/ubuntu" latest
 }
 
-cache_server_digests() {
-    local tag_prefix="$1" distro version base
-    shift
-
-    for distro in debian alpine; do
-        [ "$distro" = "debian" ] && distro=""
-        for version; do
-            if verlt "7.1" "$version" || [ "$distro" = "" ]; then
-                for base in phpfpm-nginx phpfpm-apache roadrunner; do
-                    cache_dockerhub_digest "shinsenter/$base" "${tag_prefix}php${version//-rc/}${distro:+-$distro}"
-                done
-            fi
-        done
-    done
-}
-
 ################################################################################
 ################################################################################
 
@@ -373,6 +357,68 @@ get_image_size() {
 }
 
 ################################################################################
+# Squash onto the parent
+################################################################################
+
+# docker-squash falls back to one layer when the parent has no shell:
+# here that is an error.
+# Usage: squash_dockerfile <image> <parent> <platform>
+squash_dockerfile() {
+    local out
+    out="$(DEBUG= "$SQUASH_CMD" "$1" -p --platform "$3" ${2:+--parent "$2"})" || return 1
+    if [ -n "$2" ] && ! grep -qF "FROM $2 AS squashed-" <<<"$out"; then
+        echo "$1 is not squashed onto $2" >&2
+        return 1
+    fi
+    printf '%s\n' "$out"
+}
+
+# Without --platform, Docker 29.4 reads the host variant and gets null
+# when only another platform was pulled
+image_layers() {
+    docker image inspect --platform "$2" --format '{{json .RootFS.Layers}}' "$1"
+}
+
+# The squash must start from the exact parent the image was built on.
+# Usage: check_parent_layers <parent> <image> <platform>
+check_parent_layers() {
+    starts_with_layers "$(image_layers "$1" "$3")" "$(image_layers "$2" "$3")" && return 0
+    echo "$2 is not built on $1" >&2
+    return 1
+}
+
+# True when the JSON list of layers $2 starts with the non-empty list $1
+starts_with_layers() {
+    jq -en --argjson p "$1" --argjson i "$2" \
+        '($p | length) > 0 and $p == $i[:($p | length)]' >/dev/null 2>&1
+}
+
+# Usage: registry_layers <image> <platform>
+registry_layers() {
+    local manifest os arch variant digest repo="${1%@*}"
+    [[ "${repo##*/}" != *:* ]] || repo="${repo%:*}"
+    IFS=/ read -r os arch variant <<<"$2"
+
+    manifest="$(image_manifest "$1")"
+    if jq -e '.manifests' <<<"$manifest" >/dev/null 2>&1; then
+        digest="$(jq -r --arg os "$os" --arg arch "$arch" --arg v "$variant" \
+            '[.manifests[] | select(.platform.os == $os and .platform.architecture == $arch
+                and ($v == "" or .platform.variant == $v))][0].digest // empty' <<<"$manifest")"
+        [ -n "$digest" ] || return 1
+        manifest="$(image_manifest "$repo@$digest")"
+    fi
+
+    jq -c '[.layers[]?.digest]' <<<"$manifest"
+}
+
+# Usage: check_shared_layers <parent> <image> <platform>
+check_shared_layers() {
+    starts_with_layers "$(registry_layers "$1" "$3")" "$(registry_layers "$2" "$3")" && return 0
+    echo "$2 does not share the layers of $1 for $3" >&2
+    return 1
+}
+
+################################################################################
 # Targets of the security rebuild
 ################################################################################
 
@@ -399,16 +445,74 @@ plan_matrix() {
         })'
 }
 
-build_plan() {
-    local matrix skip="${2:-0}"
+env_value() {
+    sed -n "s/^$1=//p" "$2" | tail -n 1
+}
 
-    matrix="$(plan_matrix "$1")"
-    if [ "$matrix" = "[]" ]; then
-        skip=1
-        matrix='[{"platform":"none","slug":"none","runner":"ubuntu-26.04","qemu":""}]'
+# Writes <dir>/<id>.env, and <dir>/<id>.rows with one row per platform
+# when the image needs a build
+plan_image() {
+    local dir="$1" id="$2" os="$3" app="$4" php_version="$5"
+    local env="$dir/$id.env" platforms fingerprint readme
+
+    rm -f "$env" "$dir/$id.rows"
+    if ! GITHUB_ENV=/dev/null BUILD_ENV_FILE="$env" \
+        "$BASE_DIR/build/config.sh" "$os" "$app" "$php_version" >"$dir/$id.log" 2>&1; then
+        cat "$dir/$id.log" >&2
+        return 1
     fi
-    echo "skip=$skip"
+
+    readme="$(env_value BUILD_README "$env")"
+    if [ "$(env_value UPDATE_README "$env")" = "1" ] && [ -n "$readme" ]; then
+        printf '%s\t%s\t%s\n' "$(env_value BUILD_NAME "$env")" "${readme#"$BASE_DIR"/}" "$(env_value BUILD_DESC "$env")" \
+            >"$dir/readme/readme-$(printf '%s' "$(env_value BUILD_NAME "$env") $(env_value BUILD_TAG "$env")" | md5sum | cut -c1-12)"
+    fi
+
+    [ "$(env_value SKIP_BUILD "$env")" = "1" ] && return 0
+    platforms="$(env_value BUILD_PLATFORM "$env")"
+    fingerprint="$(env_value BUILD_FINGERPRINT "$env")"
+    plan_matrix "$platforms" | jq -c --arg id "$id" --arg name "$php_version $app ${os:-debian}" --arg fingerprint "$fingerprint" '
+        map(.slug) as $slugs
+        | map(. + {id: $id, name: $name, fingerprint: $fingerprint, expected: ($slugs | length), slugs: ($slugs | join(" "))})' \
+        >"$dir/$id.rows"
+}
+
+# One plan per app and OS ("debian" is the empty OS). A failed image is
+# reported, the others are still planned.
+plan_images() {
+    local dir="$1" php_version="$2" apps="$3" oses="$4" filter="$5"
+    local app os status=0
+
+    mkdir -p "$dir/readme"
+    for app in $apps; do
+        [ -z "$filter" ] || [[ "$filter" == *" $app "* ]] || continue
+        for os in $oses; do
+            [ "$os" = "debian" ] && os=""
+            plan_image "$dir" "$app-${os:-debian}${php_version:+-$php_version}" "$os" "$app" "$php_version" || {
+                echo "::error::Cannot plan $app ${os:-debian} $php_version"
+                status=1
+            }
+        done
+    done
+    return $status
+}
+
+# The outputs of a plan job: skip, the build rows, and the env of each image
+plan_outputs() {
+    local dir="$1" matrix
+
+    matrix="$(cat "$dir"/*.rows 2>/dev/null | jq -cs 'add // []')"
+    if [ "$matrix" = "[]" ]; then
+        echo "skip=1"
+        echo 'matrix=[{"id":"none","name":"none","platform":"none","slug":"none","runner":"ubuntu-26.04","qemu":""}]'
+        echo "envs={}"
+        return 0
+    fi
+    echo "skip=0"
     echo "matrix=$matrix"
+    echo "envs=$(jq -r '.[].id' <<<"$matrix" | sort -u | while read -r id; do
+        jq -Rs --arg id "$id" '{($id): .}' "$dir/$id.env"
+    done | jq -cs add)"
 }
 
 github_env() {
