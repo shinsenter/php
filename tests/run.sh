@@ -1011,6 +1011,14 @@ test_defaults() {
     for v in abc 256MB 1.5G; do
         check_eq "config-test: PHP_MEMORY_LIMIT=$v stops" "PHP_MEMORY_LIMIT=$v: use a number of bytes, with K, M or G, or -1." "$(PHP_MEMORY_LIMIT="$v" config_error '' '')"
     done
+    for v in 9000 '*:9000' localhost:9000 127.0.0.1:9000 '[::]:9000' php-fpm.local:9000 /run/php-fpm.sock; do
+        PHP_LISTEN="$v" config_test '' '' >/dev/null
+        check_eq "config-test: PHP_LISTEN=$v passes" "0" "$?"
+    done
+    for v in '*:abc' abc php.sock localhost: :9000; do
+        check_eq "config-test: PHP_LISTEN=$v stops" \
+            "PHP_LISTEN=$v: use a port, host:port or a socket path such as /run/php-fpm.sock." "$(PHP_LISTEN="$v" config_error '' '')"
+    done
     for v in 0660 660 0777; do
         PHP_LISTEN_MODE="$v" config_test '' '' >/dev/null
         check_eq "config-test: PHP_LISTEN_MODE=$v passes" "0" "$?"
