@@ -940,7 +940,7 @@ test_defaults() {
     rr_check="$(sed "s#/etc/s6-overlay/user-bundles.d#$stub/s6#" "$rr/rootfs/etc/hooks/config-test/30-roadrunner")"
     mkdir -p "$stub/s6/roadrunner" "$stub/rr"
     cp "$common/os/rootfs/usr/local/utils/has-cmd" "$stub/has-cmd"
-    printf '#!/bin/sh\n! grep -q broken "$2" || { echo "yq: $2 is broken" >&2; exit 1; }\n' >"$stub/yq"
+    printf '#!/bin/sh\n! grep -q broken "$2" || { echo "yq: $2 is broken" >&2; exit 1; }\ncase "$1" in .server.command*) echo "$RR_CMD" ;; esac\n' >"$stub/yq"
     chmod +x "$stub/has-cmd" "$stub/yq"
     rr_test() { APP_PATH="$stub/rr" ROADRUNNER_COMMAND_OPTIONS="$1" PATH="$stub:$PATH" bash -c "$rr_check" 2>&1; }
     check "config-test: RoadRunner without its service is not checked" rr_test ''
@@ -953,6 +953,20 @@ test_defaults() {
     echo 'broken: [1,' >"$stub/rr/.rr.yaml"
     check_eq "config-test: RoadRunner with a broken .rr.yaml stops with the error" "yq: $stub/rr/.rr.yaml is broken" "$(rr_test '')"
     check_not "config-test: and fails" rr_test ''
+    # server.command: only a program or a .php file that does not exist stops
+    echo 'version: "3"' >"$stub/rr/.rr.yaml"
+    touch "$stub/rr/worker.php"
+    local cmd_ok cmd_bad
+    for cmd_ok in '' 'sh worker.php' "sh $stub/rr/worker.php" 'sh -d x=1 worker.php' 'sh ${APP_PATH}/none.php' '$PHP worker.php' 'sh artisan octane:start'; do
+        RR_CMD="$cmd_ok" rr_test '' >/dev/null
+        check_eq "config-test: RoadRunner server.command '$cmd_ok' passes" "0" "$?"
+    done
+    RR_CMD='sh none.php' rr_test '-o server.command=x' >/dev/null
+    check_eq "config-test: RoadRunner server.command set in ROADRUNNER_COMMAND_OPTIONS is not checked" "0" "$?"
+    for cmd_bad in "sh none.php:$stub/rr/none.php" "sh /none/w.php:/none/w.php" "no-such-php worker.php:no-such-php"; do
+        check_eq "config-test: RoadRunner server.command '${cmd_bad%%:*}' stops" \
+            "RoadRunner server.command: ${cmd_bad#*:} not found." "$(RR_CMD="${cmd_bad%%:*}" rr_test '')"
+    done
     rm -rf "$stub"
 
     local health="$rr/rootfs/usr/local/bin/roadrunner-health"

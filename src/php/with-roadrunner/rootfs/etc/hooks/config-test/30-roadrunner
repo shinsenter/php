@@ -17,3 +17,22 @@ if [ ! -f "$config" ]; then
 fi
 has-cmd yq || exit 0
 output="$(yq . "$config" 2>&1 >/dev/null)" || { printf '%s\n' "$output" >&2; exit 1; }
+
+# A worker that cannot start only fails each request, RoadRunner keeps running.
+# Stop for what is certain: a program or a .php file that does not exist
+case " $ROADRUNNER_COMMAND_OPTIONS " in *server.command*) exit 0 ;; esac
+command="$(yq '.server.command // "" | (select(tag == "!!seq") | join(" ")) // .' "$config")"
+set -f
+set -- $command
+set +f
+[ "$#" -gt 0 ] || exit 0
+# A value with $ comes from the env of RoadRunner, not checked here
+if [[ "$1" != *'$'* ]] && ! command -v "$1" >/dev/null; then
+    echo "RoadRunner server.command: $1 not found." >&2
+    exit 1
+fi
+for word; do
+    case "$word" in -* | *'$'*) continue ;; esac
+    case "$word" in /*.php) file="$word" ;; *.php) file="$APP_PATH/$word" ;; *) continue ;; esac
+    [ -f "$file" ] || { echo "RoadRunner server.command: $file not found." >&2; exit 1; }
+done
