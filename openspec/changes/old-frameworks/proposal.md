@@ -16,11 +16,11 @@ Framework hooks ask the project what it has, WordPress picks its release by PHP,
 
 ## Left
 
-| App | Now | Proposed | Default install |
+| App | Now | Tried | Result on PHP 8.1 (2027-01-02) |
 |---|---|---|---|
-| `kirby` | `min=8.2` | 8.1 | 4.x |
-| `flarum` | `min=8.3` | 8.1 | 1.8 |
+| `kirby` | `min=8.2` | `getkirby/starterkit:^4` | Kirby 4.9.8 has no critical or high advisory, but pins `phpmailer/phpmailer` 6.10.0, which Composer blocks for medium advisories. The update fails and the site runs the Kirby 4.8.0 bundled in the starter kit, which has critical and high advisories. |
+| `flarum` | `min=8.3` | `flarum/flarum:^1.8` | Composer blocks `flarum/core` 1.8.24 for a medium advisory, so no package installs and the site returns HTTP 500. |
 
-Not verified: that these tags build and `composer create-project` picks those versions.
+Both keep their `min`. Without a version constraint, `composer create-project` on PHP 8.1 picks the newest skeleton (starter kit 5.2.0, Flarum 2.1.2) and then fails on its PHP requirement.
 
-Before documenting any old version as supported, check its advisories again. On 2026-12-30 only Laravel 12 and 13 had no critical or high advisory against their newest release.
+Retry when Kirby 4 ships a newer PHPMailer or Flarum 1.8 gets a fix, and check the advisories again before documenting an old version as supported.
