@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -24,14 +24,12 @@ mkdir -p "/usr/local/sbin" "/usr/local/aliases"
 
 if [ "$allow_root" -eq 1 ]; then
     target="/usr/local/aliases/$name"
-    command="$@"
-    touch "$target"
+    command="$*"
 else
     target="/usr/local/sbin/$name"
-    command="web-do $@"
+    command="web-do $*"
 fi
 
-echo "#!/usr/bin/env sh
-exec in-app $command \"\$@\"
-" >$target
-chmod +x $target
+# The command is shell code, so "$APP_PATH" in it expands when it runs
+printf '#!/bin/bash\nexec in-app %s "$@"\n\n' "$command" >"$target"
+chmod +x "$target"

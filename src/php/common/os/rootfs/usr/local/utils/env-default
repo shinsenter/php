@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -11,11 +11,11 @@ conf_path="$(env-path @)"
 if [ ! -f "$conf_path" ]; then
     mkdir -p "$(dirname $conf_path)"
     cat <<'ENVVARS' > "$conf_path"
-#!/usr/bin/env bash
+#!/bin/bash
 if [ ! -x "/usr/local/utils/env-path" ]; then return 1; fi
 [ "$TERM" = "dumb" ] && TERM=xterm
 PATH="$(/usr/local/utils/env-path)"
-APP_PATH="$(app-path)"
+APP_PATH="${WEBHOME:-${APP_PATH:-/var/www/html}}"
 APP_ROOT="$(app-root)"
 if command -v composer &>/dev/null; then
     if [ -z "$CACHED_COMPOSER_BIN_DIR" ]; then
@@ -46,7 +46,15 @@ export TERM PATH APP_PATH APP_ROOT
 [ -d "$APP_PATH" ] && cd "$APP_PATH"
 
 # Begin extra sources
-# end extra sources
+# End extra sources
+
+# Asked once for the defaults below, is-debug only when DEBUG is not 0
+case "$DEBUG:$DEBUG_MODE" in
+:|0:|:0|0:0) _debug=0 ;;
+*) if is-debug; then _debug=1; else _debug=0; fi ;;
+esac
+_stdout="${DEFAULT_LOG_PATH:-/dev/stdout}"
+_stderr="${DEFAULT_LOG_PATH:-/dev/stderr}"
 ENVVARS
     chmod +x "$conf_path"
 fi
@@ -57,7 +65,7 @@ case "$1" in
     /*)
         if [ -f "$1" ]; then
             if ! grep -qF -- "source $1" "$conf_path"; then
-                sed -i "/# end extra sources/i source $1" "$conf_path"
+                sed -i "/# End extra sources/i source $1" "$conf_path"
             fi
 
             conf_path="$1"
@@ -89,7 +97,10 @@ name="$1"; shift
 set -- "$(echo "$@" | sed -e 's/\([\\"]\)/\\\1/g')"
 
 newline="export $name=\"\${$name:=\"$@\"}\""
-if grep -qF -- "export $name=" "$conf_path"; then
+# An unchanged line leaves the file as it is, it is set again at each boot
+if grep -qxF -- "$newline" "$conf_path"; then
+    exit 0
+elif grep -qF -- "export $name=" "$conf_path"; then
     sed -i "/export $name=/c\\$newline" "$conf_path"
 else
     echo "$newline" >>"$conf_path"

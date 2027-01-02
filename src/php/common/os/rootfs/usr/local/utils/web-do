@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -8,7 +8,7 @@
 ################################################################################
 # Only root can switch users, others run the command as they are
 [ "$(id -u)" = 0 ] || exec "$@"
-if has-cmd su-exec; then
+if command -v su-exec >/dev/null; then
     exec su-exec "$APP_USER:$APP_GROUP" "$@"
 else
     exec chroot --userspec="$APP_USER:$APP_GROUP" / "$@"

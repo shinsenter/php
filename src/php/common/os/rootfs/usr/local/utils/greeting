@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 welcome_txt=/etc/welcome.txt
 license_txt=/license
 user="${APP_USER:=www-data}"
@@ -35,7 +35,11 @@ Document Root : $APP_ROOT
 ---------------
 "
 if [ -n "$S6_VERSION" ]; then echo "With s6-overlay $S6_VERSION"; fi
-if has-cmd php-fpm;  then php-fpm -v; elif has-cmd php; then php -v; fi
+# php-config is a shell script, `php -v` would boot PHP.
+# PHP_VERSION of these images holds only the minor version
+php_version="$(php-config --version 2>/dev/null)"
+php_version="${php_version:-$PHP_VERSION}"
+if [ -n "$php_version" ]; then echo "PHP $php_version"; fi
 if has-cmd composer; then
     # `composer -V` boots PHP and is about 3x slower
     composer_bin="$(PATH="$(env-path)" command -v composer)"

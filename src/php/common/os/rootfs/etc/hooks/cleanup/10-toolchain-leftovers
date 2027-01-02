@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 has-cmd dpkg-query || exit 0
 
 debug-echo "Remove toolchain leftovers."

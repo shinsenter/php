@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 job=/etc/crontab.d/wordpress
 
 if is-true "$WORDPRESS_CRON" && [ "$(id -u)" = 0 ]; then

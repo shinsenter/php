@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # download <curl arguments>
 # download --tag <owner/repo>: tag of the latest stable GitHub release
 # download --asset <owner/repo> <regex>: URL of its first file that matches
