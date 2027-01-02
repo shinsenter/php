@@ -537,17 +537,23 @@ final class DockerPHP
                 $none = 'session.cookie_samesite' === $key && isset($_ENV[$env_key])
                     && 'none' === strtolower($_ENV[$env_key]);
 
+                // FPM takes a bare port for all addresses: it looks "*" up as
+                // a host name, which musl cannot resolve and glibc binds to ::1
+                $any = 'listen' === $key && isset($_ENV[$env_key])
+                    && 0 === strpos($_ENV[$env_key], '*:');
+
                 if (array_key_exists($key, $defaults)) {
                     $conf[] = "{$key} = {$defaults[$key]}";
                 } elseif ($this->$env_key === '' && !$none) {
                     // Empty is not set: Compose passes ${X} of an unset X as empty
                     $conf[] = ";{$key} = none";
-                } elseif ($dynamic && !$literal) {
+                } elseif ($dynamic && !$literal && !$any) {
                     $conf[] = "{$key} = \${{$env_key}}";
                 } else {
                     if (array_key_exists($env_key, $_ENV)) {
                         $val = $this->clean_val($_ENV[$env_key]);
                         $val = $none ? '"None"' : $val;
+                        $val = $any ? substr($val, 2) : $val;
                     }
 
                     $conf[] = "{$key} = " . ($literal ? $val : $this->ini_val($val));

@@ -7,13 +7,18 @@
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
 # Prints where a web server reaches PHP-FPM: unix:<socket> or <host>:<port>.
-# FPM on *, 0.0.0.0 or [::] listens on every address, so connect locally.
+# FPM on 0.0.0.0 or [::] listens on every address, so connect locally.
+# On * or localhost it binds the first address it resolves, often ::1,
+# and the web servers resolve only 127.0.0.1: ask PHP, it resolves as FPM.
 listen="${PHP_LISTEN:-9000}"
 case "$listen" in
 /*) echo "unix:$listen" ;;
 *:*)
     host="${listen%:*}"
-    case "$host" in ""|"*"|0.0.0.0|"[::]") host=127.0.0.1 ;; esac
+    case "$host" in
+    ""|0.0.0.0|"[::]") host=127.0.0.1 ;;
+    "*"|localhost) host="$(php -n -r '$s = stream_socket_server("tcp://localhost:0"); echo preg_replace("/:[0-9]+$/", "", stream_socket_get_name($s, false));')" ;;
+    esac
     echo "$host:${listen##*:}"
     ;;
 *) echo "127.0.0.1:$listen" ;;

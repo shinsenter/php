@@ -816,12 +816,18 @@ test_defaults() {
 
     # One reading of PHP_LISTEN for the web servers
     local handler listen upstream
+    # On * and localhost FPM binds where PHP resolves, a stub answers ::1 here
+    local stub
+    stub="$(mktemp -d)"
+    printf '#!/bin/sh\necho "[::1]"\n' >"$stub/php"
+    chmod +x "$stub/php"
     for listen in /run/php-fpm.sock=unix:/run/php-fpm.sock 9000=127.0.0.1:9000 127.0.0.1:9001=127.0.0.1:9001 \
-        0.0.0.0:9000=127.0.0.1:9000 '*:9000=127.0.0.1:9000' '[::1]:9000=[::1]:9000' '[::]:9000=127.0.0.1:9000' \
-        fpm:9000=fpm:9000 =127.0.0.1:9000; do
+        0.0.0.0:9000=127.0.0.1:9000 '*:9000=[::1]:9000' localhost:9000=[::1]:9000 '[::1]:9000=[::1]:9000' \
+        '[::]:9000=127.0.0.1:9000' fpm:9000=fpm:9000 =127.0.0.1:9000; do
         check_eq "php-listen: PHP_LISTEN=${listen%%=*}" "${listen#*=}" \
-            "$(PHP_LISTEN="${listen%%=*}" bash "$common/os/rootfs/usr/local/utils/php-listen")"
+            "$(PHP_LISTEN="${listen%%=*}" PATH="$stub:$PATH" bash "$common/os/rootfs/usr/local/utils/php-listen")"
     done
+    rm -r "$stub"
     handler="$(sed -n '/^# Apache names a Unix socket/,/^esac$/p' "$apache/rootfs/etc/hooks/server/init-apache")"
     check "apache: the PHP handler code is found" test -n "$handler"
     for listen in '/run/php-fpm.sock=proxy:unix:/run/php-fpm.sock|fcgi://localhost' 9000=proxy:fcgi://127.0.0.1:9000 \
@@ -1110,7 +1116,9 @@ php_restarts() {
     for case in 'memory_limit = 256M|write_static_config|PHP_MEMORY_LIMIT=256M' \
         'pm.max_children = 7|write_static_config|PHP_POOL_NAME=app PHP_PM_MAX_CHILDREN=7' \
         'disable_functions = exec,shell_exec,passthru,system,proc_open,popen|write_static_config|PHP_DISABLE_FUNCTIONS=exec,shell_exec,passthru,system,proc_open,popen' \
-        'disable_functions = ${PHP_DISABLE_FUNCTIONS}|write_dynamic_config|PHP_DISABLE_FUNCTIONS=exec,shell_exec,passthru,system,proc_open,popen'; do
+        'disable_functions = ${PHP_DISABLE_FUNCTIONS}|write_dynamic_config|PHP_DISABLE_FUNCTIONS=exec,shell_exec,passthru,system,proc_open,popen' \
+        'listen = 9000|write_static_config|PHP_LISTEN=*:9000' 'listen = 9000|write_dynamic_config|PHP_LISTEN=*:9000' \
+        'listen = ${PHP_LISTEN}|write_dynamic_config|PHP_LISTEN=127.0.0.1:9000'; do
         IFS='|' read -r want action vars <<<"$case"
         rm -rf "$tmp/php" "$tmp/php-fpm.d" "$tmp/env"
         # shellcheck disable=SC2086
@@ -1243,6 +1251,7 @@ test_helpers() {
     for listen in 9000 0.0.0.0:9000 '[::]:9000' 127.0.0.1:9000; do
         check_eq "wait-for reads $listen as an address" "Timeout waiting for tcp://127.0.0.1:9000." "$(waited "$listen")"
     done
+    check_eq "wait-for reads * as FPM binds it, on a local address" "Timeout waiting for tcp://localhost:9000." "$(waited '*:9000')"
 
     check_eq "parse_json first value" "a" "$(parse_json '[{"n":"a"},{"n":"b"}]' 1 '.[].n')"
     check_eq "parse_json two values" "a b" "$(parse_json '[{"n":"a"},{"n":"b"}]' 2 '.[].n' | join_lines)"

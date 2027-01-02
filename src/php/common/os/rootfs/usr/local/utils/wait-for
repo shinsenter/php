@@ -16,7 +16,7 @@ if [ "$#" -gt 0 ]; then
         # A port or host:port, as PHP_LISTEN takes it
         if [[ "$1" =~ ^((.*):)?([0-9]+)$ ]]; then
             host="${BASH_REMATCH[2]//[\[\]]/}"
-            case "$host" in ""|"*"|0.0.0.0|::) host=127.0.0.1 ;; esac
+            case "$host" in ""|0.0.0.0|::) host=127.0.0.1 ;; "*") host=localhost ;; esac
             target="tcp://$host:${BASH_REMATCH[3]}"
             shift
         fi
