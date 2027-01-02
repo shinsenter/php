@@ -655,6 +655,28 @@ test_defaults() {
     check_eq "healthcheck: another URL is kept" "curl http://127.0.0.1/up" "$(health http://127.0.0.1/up 1)"
     check_eq "healthcheck: no URL pings PHP-FPM" "php -n /usr/local/utils/fpm-ping" "$(health '' 1)"
     check_not "healthcheck: no URL and no PHP-FPM fails" health '' ''
+
+    # The entrypoint of the php image, with the block the build writes in it
+    local init="$bin/init" stubs="$bin/init-stubs" block
+    block="$(sed -n '/^    sed -i .\/exec "\$@"\/c\\$/,/^exec "\$@"'"'"' \/init$/p' src/php/common/php/php-extensions.dockerfile)"
+    check "entrypoint: the block for /init is found" test -n "$block"
+    mkdir "$stubs"
+    # As GNU sed writes it: the lines after c\, without their \n\ ends
+    { printf '#!/bin/sh\nset -e\nif [ "${1#-}" != "$1" ]; then\n\tset -- php-fpm "$@"\nfi\n\n'
+      sed -e 1d -e 's/\\n\\$//' -e "s/' \/init\$//" <<<"$block"; } >"$init"
+    printf '#!/bin/sh\necho "$CONF/$1"\n' >"$stubs/php-envvars"
+    for cmd in php-fpm web-do args; do printf '#!/bin/sh\nprintf "[%%s]" %s "$@"\n' "$cmd" >"$stubs/$cmd"; done
+    chmod +x "$stubs"/*
+    touch "$stubs/php_conf" "$stubs/fpm_conf"
+    entry() { CONF="$stubs" PATH="$stubs:$PATH" bash "$init" "$@"; }
+    local fpm="[php-fpm][-c][$stubs/php_conf][-y][$stubs/fpm_conf][--allow-to-run-as-root][-d][clear_env=no]"
+    check_eq "entrypoint: arguments that name php-fpm pass as they are" "[args][echo a; : php-fpm x; echo b]" \
+        "$(entry args 'echo a; : php-fpm x; echo b')"
+    check_eq "entrypoint: an argument php does not switch the user" "[args][true php]" "$(entry args 'true php')"
+    check_eq "entrypoint: php-fpm gets the generated files" "$fpm[-F]" "$(entry php-fpm -F)"
+    check_eq "entrypoint: an option alone runs php-fpm" "$fpm[-F][-R]" "$(entry -F -R)"
+    check_eq "entrypoint: php runs as the app user" "[web-do][php][-r][echo 1;]" "$(entry php -r 'echo 1;')"
+    check_eq "entrypoint: php-fpm without the generated files runs as is" "[php-fpm][-t]" "$(CONF=/none PATH="$stubs:$PATH" bash "$init" php-fpm -t)"
     rm -rf "$bin"
 
     local nginx=src/php/with-nginx apache=src/php/with-apache f8p=src/php/with-f8p rr=src/php/with-roadrunner

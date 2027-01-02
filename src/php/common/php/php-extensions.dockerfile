@@ -274,17 +274,19 @@ has-cmd pecl     && web-cmd root pecl     "$(type -P pecl)"
 has-cmd composer && web-cmd root composer "$(type -P composer)"
 
 if grep -qF -- 'exec "$@"' /init && has-cmd php; then
+    # Only the command itself is read: its arguments pass as they are
     sed -i '/exec "$@"/c\
-if [[ " $@ " == *" php-fpm "* ]]; then\n\
+case "$1" in\n\
+php-fpm)\n\
     php_conf="$(php-envvars php_conf)"\n\
     fpm_conf="$(php-envvars fpm_conf)"\n\
     if [ -f "$php_conf" ] && [ -f "$fpm_conf" ]; then\n\
-        options="php-fpm -c $php_conf -y $fpm_conf --allow-to-run-as-root -d clear_env=no"\n\
-        set -- ${@/php-fpm/$options}\n\
+        shift\n\
+        set -- php-fpm -c "$php_conf" -y "$fpm_conf" --allow-to-run-as-root -d clear_env=no "$@"\n\
     fi\n\
-elif [[ " $@ " == *" php "* ]]; then\n\
-    set -- web-do "$@"\n\
-fi\n\
+    ;;\n\
+php) set -- web-do "$@" ;;\n\
+esac\n\
 \n\
 exec "$@"' /init
 fi
