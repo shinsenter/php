@@ -983,13 +983,13 @@ EOF
     check_eq "start: an empty target list changes nothing" \
         "$start php_versions=8.5" "$(run_updates 0 '' '' start_build "8.5" "")"
     check_eq "start: targets add their version and are passed" \
-        "$start php_versions=8.5 8.4 -f security=cli:debian:8.4=ab fpm:debian:8.4=ab -f security_keys=ab" \
+        "$start php_versions=8.5 8.4 -f apps=cli:debian:8.4=ab fpm:debian:8.4=ab" \
         "$(run_updates 0 '' '' start_build "8.5" "cli:debian:8.4=ab fpm:debian:8.4=ab")"
     check_eq "start: base targets alone do not build every version" \
-        "$start php_versions=8.6 -f security=base-os:ubuntu:-=ab -f security_keys=ab" \
+        "$start php_versions=8.6 -f apps=base-os:ubuntu:-=ab" \
         "$(run_updates 0 '' '' start_build "" "base-os:ubuntu:-=ab")"
-    check_eq "start: the run name gets each key once" "ab cd" \
-        "$(bash -c 'source "$1"; security_keys "x:a:1=cd y:a:1=ab z:a:1=ab"' _ "$BASE_DIR/build/check-updates.sh")"
+    check_eq "start: each key comes first once, before the repeats" "x:a:1=cd y:a:1=ab z:a:1=cd w:a:1=ab" \
+        "$(bash -c 'source "$1"; security_order "x:a:1=cd y:a:1=ab z:a:1=cd w:a:1=ab"' _ "$BASE_DIR/build/check-updates.sh")"
     check_eq "start: targets wait for a running build" "" "$(run_updates 1 '' '' start_build "" "cli:debian:8.4=ab")"
 
     # trivy_report <name> <family> <release> <eosl> [<package>:<status>:<severity>...]
@@ -1035,7 +1035,9 @@ EOF
     check "cve: every target has an 8 character key" grep -qE '^cli:debian:8\.4=[0-9a-f]{8}$' "$tmp/targets"
 
     check_eq "cve: the same fix 2 days ago, no target" "" \
-        "$(cve_run "$(iso_ago 172800) success Build all (security $keyed)")"
+        "$(cve_run "$(iso_ago 172800) success Build all (security cli:debian:8.4=$keyed fpm:debian:8.4=$keyed)")"
+    check_eq "cve: a run name cut inside a target still blocks its fix" "" \
+        "$(cve_run "$(iso_ago 172800) success Build all (security cli:debian:8.4=$keyed fpm:deb")"
     check_eq "cve: a running build blocks its fix" "" \
         "$(cve_run "$(iso_ago 3600) running Build all (security $keyed)")"
     check_eq "cve: a failed or cancelled build is tried again" "$cli84" \

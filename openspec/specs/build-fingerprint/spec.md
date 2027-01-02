@@ -29,7 +29,7 @@ A version lookup answered by anything but HTTP 200 or 404 SHALL NOT be cached: i
 ### Requirement: Security rebuild
 
 An image SHALL be rebuilt, with the same fingerprint, when its distro has fixed a HIGH or CRITICAL CVE and its package manager can install the fix now. Only the image with the finding is forced (`cli`, `fpm`, `zts` count as one); children follow their parent digest.
-A distro past end of life SHALL NOT be rebuilt for this. The same fixes start at most one build in 7 days. `CVE_REBUILD=off` turns it off. A failed scan SHALL NOT block the other builds.
+A distro past end of life SHALL NOT be rebuilt for this. The same fixes start at most one build in 7 days. Watch updates passes the targets in `apps` as `<app>:<os>:<version>=<key>`, one target of each key first: the keys in the run name block a repeat, and GitHub cuts the name at 512 characters. `CVE_REBUILD=off` turns it off. A failed scan SHALL NOT block the other builds.
 
 #### Scenario: Fix not installable yet
 - **WHEN** the scanner reports a fix that the package manager does not offer
@@ -49,7 +49,7 @@ A failed digest lookup SHALL fail the job: read as "not ready", the tags would n
 ### Requirement: Partial builds and dry runs
 
 `apps` of Build all SHALL take the names `tests/build-test.sh` takes, refuse an unknown one, and build only those (parents come from the registry). Empty builds everything.
-`dry_run` SHALL build the selected images and write nothing to a registry or Docker Hub. Only a dry run takes `tag_prefix`.
+`dry_run` SHALL build the selected images and write nothing to a registry or Docker Hub. Only a dry run takes `tag_prefix`. Each description of the manual form SHALL fit in 30 characters, or the Run button falls off a phone screen.
 
 #### Scenario: Test one app
 - **WHEN** `apps` is `app-laravel`

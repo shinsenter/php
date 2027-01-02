@@ -10,7 +10,7 @@ name: Build all
 
 # The keys in the name stop the same CVE fix from starting a build again.
 # Empty gives the default name
-run-name: ${{ inputs.dry_run && 'Build all (dry run)' || inputs.security != '' && format('Build all (security {0})', inputs.security_keys) || '' }}
+run-name: ${{ inputs.dry_run && 'Build all (dry run)' || contains(inputs.apps, ':') && format('Build all (security {0})', inputs.apps) || '' }}
 
 ################################################################################
 ################################################################################
@@ -20,38 +20,33 @@ run-name: ${{ inputs.dry_run && 'Build all (dry run)' || inputs.security != '' &
 on:
   workflow_dispatch:
     inputs:
+      # Forcing versions leaves base-os and base-s6 alone
       php_versions:
-        description: "PHP versions to build, separated by spaces (empty = all versions). Forcing versions leaves base-os and base-s6 alone"
+        description: "PHP versions (empty = all)"
         required: false
         type: string
         default: ""
+      # Names as tests/build-test.sh takes them, parents come from the registry.
+      # Watch updates adds CVE fix targets: <app>:<os>:<version>=<key>,
+      # base-os uses - as version
       apps:
-        description: "Images to build, by the names tests/build-test.sh takes, such as fpm with-nginx app-laravel (empty = all). Parents that are not named come from the registry"
+        description: "Images (empty = all)"
         required: false
         type: string
         default: ""
       force_build:
-        description: "Build even when the published image is up to date"
+        description: "Force rebuild"
         required: false
         type: boolean
         default: false
       dry_run:
-        description: "Debug: build without pushing anything"
+        description: "Build only, no push"
         required: false
         type: boolean
         default: false
+      # Parent images with this prefix must exist
       tag_prefix:
-        description: "Dry run only: tag prefix instead of the default (dev- off main). Parent images with this prefix must exist"
-        required: false
-        type: string
-        default: ""
-      security:
-        description: "Images to build for an OS CVE fix, as <app>:<os>:<version> (base-os uses - as version)"
-        required: false
-        type: string
-        default: ""
-      security_keys:
-        description: "Keys of the fixes, shown in the run name (set by Watch updates)"
+        description: "Tag prefix (dry run)"
         required: false
         type: string
         default: ""
@@ -106,7 +101,6 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           REQUESTED_PREFIX: ${{ inputs.tag_prefix }}
           REQUESTED_APPS: ${{ inputs.apps }}
-          REQUESTED_SECURITY: ${{ inputs.security }}
         run: |
           set -e
           . ./build/helpers.sh
@@ -131,21 +125,24 @@ jobs:
           php_versions_json=$(printf '%s\n' "${php_versions[@]}" | jq -R . | jq -sc .)
           build_base=true
           if [ -n "${REQUESTED_VERSIONS// /}" ] && [ "$force_build" = true ]; then build_base=false; fi
-          security="$(printf '%s' "$REQUESTED_SECURITY" | tr -s '[:space:]' ' ')"
-          case "$security" in *base-os:*) build_base=true ;; esac
 
           # Spaces around every name, so that the templates match whole names
           apps=
+          security=
           for app in $REQUESTED_APPS; do
-              case "$app" in
+              name="${app%%:*}"
+              case "$name" in
               cli | fpm | zts) ;;
               base-os | base-s6) build_base=true ;;
-              with-*) [ -d "src/php/$app" ] ;;
-              utl-*) [ -d "src/utilities/${app#utl-}" ] ;;
-              app-*) [ -d "src/webapps/${app#app-}" ] ;;
+              with-*) [ -d "src/php/$name" ] ;;
+              utl-*) [ -d "src/utilities/${name#utl-}" ] ;;
+              app-*) [ -d "src/webapps/${name#app-}" ] ;;
               *) false ;;
               esac || { echo "::error::Unknown app: $app"; exit 1; }
-              apps="$apps $app"
+              case "$app" in
+              *:*) security="${security:+$security }$app" ;;
+              *) apps="$apps $app" ;;
+              esac
           done
           [ -z "$apps" ] || apps="$apps "
 
