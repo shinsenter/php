@@ -189,6 +189,6 @@ The two use different C libraries, so a few things do not behave alike.
 For the same results on both, format and transliterate with `intl` (`NumberFormatter`, `transliterator_transliterate`). On Alpine, add the full locale data, about 30 MB:
 
 ```Dockerfile
-FROM shinsenter/php:8.4-fpm-alpine
+FROM shinsenter/php:8.6-fpm-alpine
 RUN pkg-add icu-data-full
 ```

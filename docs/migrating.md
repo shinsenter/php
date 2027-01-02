@@ -21,11 +21,11 @@
 
 ```Dockerfile
 # before
-FROM php:8.4-fpm
+FROM php:8.6-fpm
 RUN apt-get update && apt-get install -y libicu-dev && docker-php-ext-install intl
 
 # after
-FROM shinsenter/php:8.4-fpm-nginx
+FROM shinsenter/php:8.6-fpm-nginx
 RUN phpaddmod intl
 ```
 

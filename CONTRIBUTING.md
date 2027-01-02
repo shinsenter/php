@@ -14,7 +14,7 @@ Thanks for helping. Bug reports, fixes, docs and new web application images are 
 
 ## Report a bug or ask for a feature
 
-Open an [issue](https://code.shin.company/php/issues/new) with the image tag (for example `shinsenter/php:8.4-fpm-apache`), the OS, the command or compose file you ran, what you expected and what happened. Run with `-e DEBUG=1` for more logs.
+Open an [issue](https://code.shin.company/php/issues/new) with the image tag (for example `shinsenter/php:8.6-fpm-apache`), the OS, the command or compose file you ran, what you expected and what happened. Run with `-e DEBUG=1` for more logs.
 
 Check [KNOWN_ISSUES.md](KNOWN_ISSUES.md) first. For a security problem, follow [SECURITY.md](SECURITY.md) instead.
 

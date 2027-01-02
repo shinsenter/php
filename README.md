@@ -60,7 +60,7 @@ docker run -p 80:80 -p 443:443 -p 443:443/udp \
 **Add extensions in one line.** With the official image you install the system libraries yourself, and you still need a web server:
 
 ```Dockerfile
-FROM php:8.4-fpm
+FROM php:8.6-fpm
 RUN  apt-get update && apt-get install -y libicu-dev libzip-dev \
     && docker-php-ext-install intl zip
 ```
@@ -68,7 +68,7 @@ RUN  apt-get update && apt-get install -y libicu-dev libzip-dev \
 Here Nginx is already set up, and `phpaddmod` finds the libraries for you:
 
 ```Dockerfile
-FROM shinsenter/php:8.4-fpm-nginx
+FROM shinsenter/php:8.6-fpm-nginx
 RUN  phpaddmod intl zip
 ```
 
@@ -81,7 +81,7 @@ docker run -p 80:80 --cpus 2 --memory 1g \
     -e PHP_UPLOAD_MAX_FILESIZE=100M \
     -e PHP_POST_MAX_SIZE=100M \
     -e ENABLE_TUNING_FPM=1 \
-    shinsenter/php:8.4-fpm-nginx
+    shinsenter/php:8.6-fpm-nginx
 ```
 
 **Start a new project with one command.** Run this with an empty folder and open http://localhost when the install finishes:
@@ -108,7 +108,7 @@ Examples:
 - `shinsenter/php:8.6-fpm-apache`
 - `shinsenter/php:8.6-fpm-nginx`
 - `shinsenter/php:8.6-roadrunner` <sup>(1)</sup>
-- `shinsenter/php:8.5-frankenphp` <sup>(2)</sup>
+- `shinsenter/php:8.6-frankenphp` <sup>(2)</sup>
 
 Add `-alpine` for the Alpine build.
 
@@ -212,7 +212,7 @@ The images start PHP-FPM with one generated file, `/usr/local/etc/php-fpm.d/zz-d
 
 ```shell
 docker run -v ./custom-www.conf:/usr/local/etc/php-fpm.d/custom-www.conf:ro \
-    shinsenter/php:8.3-fpm
+    shinsenter/php:8.6-fpm
 ```
 
 ```ini
