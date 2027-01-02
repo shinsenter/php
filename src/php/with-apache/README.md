@@ -1,8 +1,10 @@
 # shinsenter/phpfpm-apache
 
-🪶 (PHP) PHP-FPM + Apache, production-ready with HTTPS out of the box
+🪶 (PHP) PHP-FPM + Apache, production-ready with HTTPS out of the box.
 
 _Production-ready PHP. Pull, code, ship - no Dockerfile homework._
+
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter) [![Docker pulls](https://img.shields.io/docker/pulls/shinsenter/phpfpm-apache?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/phpfpm-apache) [![Image size](https://img.shields.io/docker/image-size/shinsenter/phpfpm-apache/latest?label=image%20size)](https://hub.docker.com/r/shinsenter/phpfpm-apache/tags) [![GitHub stars](https://img.shields.io/github/stars/shinsenter/php?style=flat&logo=github)](https://code.shin.company/php) [![License](https://img.shields.io/github/license/shinsenter/php)](https://code.shin.company/php/blob/main/LICENSE)
 
 - Docker Hub: https://hub.docker.com/r/shinsenter/phpfpm-apache
 - GitHub Packages: https://code.shin.company/php/pkgs/container/phpfpm-apache
@@ -47,7 +49,7 @@ The full list (cron, SSH, autorun switches) is in the [shinsenter/php](https://h
 
 ## HTTPS
 
-The image ships a self-signed certificate for local tests:
+Each container makes its own self-signed certificate for local tests:
 
 - `/etc/ssl/site/server.crt`
 - `/etc/ssl/site/server.key`
@@ -111,12 +113,20 @@ docker push your-repo/phpfpm-apache:stable
 ```
 
 
+## Related images
+
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+- [shinsenter/phpfpm-nginx](https://hub.docker.com/r/shinsenter/phpfpm-nginx)
+- [shinsenter/frankenphp](https://hub.docker.com/r/shinsenter/frankenphp)
+- [shinsenter/roadrunner](https://hub.docker.com/r/shinsenter/roadrunner)
+- [shinsenter/rector](https://hub.docker.com/r/shinsenter/rector)
+
+
 ## Support the project
 
-Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:
+Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, please consider a donation to keep them going. Thank you! ❤️
 
-- ☕ [Donate via PayPal](https://www.paypal.me/shinsenter)
-- 💖 [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter)
 
 Reporting a bug, sharing the project or giving it a star on [GitHub](https://code.shin.company/php) also helps.
 

@@ -1,0 +1,6 @@
+################################################################################
+#     Part of shinsenter/php: https://code.shin.company/php
+#     Copyright (c) Mai Nhut Tan <shin@shin.company>
+#     SPDX-License-Identifier: GPL-3.0-or-later
+#     If you reuse it, keep this notice and credit the project.
+################################################################################

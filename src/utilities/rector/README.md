@@ -1,8 +1,10 @@
 # shinsenter/rector
 
-♻️ (PHP) Upgrade your project to a newer PHP version with Rector, in one step
+♻️ (PHP) Upgrade your project to a newer PHP version with Rector, in one step.
 
 _Production-ready PHP. Pull, code, ship - no Dockerfile homework._
+
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter) [![Docker pulls](https://img.shields.io/docker/pulls/shinsenter/rector?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/rector) [![Image size](https://img.shields.io/docker/image-size/shinsenter/rector/latest?label=image%20size)](https://hub.docker.com/r/shinsenter/rector/tags) [![GitHub stars](https://img.shields.io/github/stars/shinsenter/php?style=flat&logo=github)](https://code.shin.company/php) [![License](https://img.shields.io/github/license/shinsenter/php)](https://code.shin.company/php/blob/main/LICENSE)
 
 - Docker Hub: https://hub.docker.com/r/shinsenter/rector
 - GitHub Packages: https://code.shin.company/php/pkgs/container/rector
@@ -241,12 +243,18 @@ docker push your-repo/rector:stable
 ```
 
 
+## Related images
+
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+- [shinsenter/laravel](https://hub.docker.com/r/shinsenter/laravel)
+- [shinsenter/symfony](https://hub.docker.com/r/shinsenter/symfony)
+
+
 ## Support the project
 
-Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:
+Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, please consider a donation to keep them going. Thank you! ❤️
 
-- ☕ [Donate via PayPal](https://www.paypal.me/shinsenter)
-- 💖 [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter)
 
 Reporting a bug, sharing the project or giving it a star on [GitHub](https://code.shin.company/php) also helps.
 

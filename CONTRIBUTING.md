@@ -45,28 +45,22 @@ A failing test is a finding. Fix the cause, do not edit the test.
 
 Use [Conventional Commits](https://www.conventionalcommits.org), one line in English, for example `fix: keep sshd password auth off for accounts without a password`. `fix:` bumps the patch version, `feat:` the minor, and `!` (for example `feat!:`) the major. `refactor:`, `docs:`, `test:` and `chore:` do not bump it.
 
-If you fix a bug from an issue, also add it to [KNOWN_ISSUES.md](KNOWN_ISSUES.md) under the release that ships the fix. Read the issue first and do not guess the cause.
+If you fix a bug from an issue, also add it to [KNOWN_ISSUES.md](KNOWN_ISSUES.md) (format: conventions spec). Read the issue first and do not guess the cause.
 
 
 ## Code style
 
-- Formatting and comments follow [the conventions spec](openspec/specs/conventions/spec.md).
-- In image layers use `pkg-add` and `pkg-del`, not `apk` or `apt-get`, so Debian and Alpine behave the same.
-- Keep the author header on every new file (copy it from `src/php/base-php/base-php.dockerfile`).
-- One mechanism serves every PHP version: put differences in data (for example a patch folder), not in `if` branches.
-- No extra files or packages in the base image. Check the result in the build log, not with files shipped in the image.
+Follow the rules in [AGENTS.md](AGENTS.md) and [the conventions spec](openspec/specs/conventions/spec.md).
 
 
 ## Add a security backport
 
-Only data changes. Add a patch to `src/php-backports/php<major.minor>/` and a row to the table in `src/php-backports/README.md`. Do not edit `php-backports.dockerfile`, `base-php.dockerfile` or `build/config.sh`. Do not rename or reorder patches: the file name order is the apply order and part of the image fingerprint. Name a new one `<YYYYMMDD>-<NN>-<name>.patch`. Details: [src/php-backports/README.md](src/php-backports/README.md).
+Only data changes: see [src/php-backports/README.md](src/php-backports/README.md).
 
 
 ## Documentation
 
-The READMEs in `src/` are published on Docker Hub. Line 3 of each file is the short description: `<emoji> (PHP) <caption>`, under 90 characters (no `(PHP)` for the base OS images). Each web application and web server README links back to [shinsenter/php](https://hub.docker.com/r/shinsenter/php). Add a new image to [llms.txt](llms.txt).
-
-A change in behavior (variable, endpoint, path) starts as an OpenSpec change, see [openspec/specs/conventions](openspec/specs/conventions/spec.md).
+The READMEs in `src/` are published on Docker Hub. Their rules, and how a change in behavior starts, are in [the conventions spec](openspec/specs/conventions/spec.md).
 
 Write docs short and plain, like a person. See also [accessibility](docs/accessibility.md).
 

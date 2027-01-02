@@ -1,0 +1,49 @@
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# The "Related images" block of each Docker Hub page, at most five links.
+# page: related images. tests/run.sh lint compares the READMEs with this file.
+
+php: phpfpm-nginx phpfpm-apache frankenphp roadrunner rector
+phpfpm-nginx: php phpfpm-apache frankenphp roadrunner rector
+phpfpm-apache: php phpfpm-nginx frankenphp roadrunner rector
+frankenphp: php phpfpm-nginx phpfpm-apache roadrunner rector
+roadrunner: php phpfpm-nginx phpfpm-apache frankenphp rector
+base-os: php
+base-s6: php
+rector: php laravel symfony
+
+bagisto: phpfpm-nginx php rector
+bedrock: phpfpm-apache php rector wordpress
+cakephp5: phpfpm-apache php rector
+codeigniter4: phpfpm-apache php rector
+coolify: phpfpm-nginx php rector
+craftcms: phpfpm-nginx php rector
+drupal: phpfpm-apache php rector
+espocrm: phpfpm-apache php rector
+flarum: phpfpm-nginx php rector
+flightphp: phpfpm-nginx php rector
+grav: phpfpm-apache php rector
+hyperf: phpfpm-nginx php rector
+invoiceshelf: phpfpm-nginx php rector
+joomla: phpfpm-apache php rector
+kirby: phpfpm-apache php rector
+laravel: phpfpm-nginx php rector statamic
+magento: phpfpm-nginx php rector
+matomo: phpfpm-apache php rector
+mautic: phpfpm-apache php rector
+nextcloud: phpfpm-apache php rector
+phpmyadmin: phpfpm-nginx php rector
+prestashop: phpfpm-apache php rector
+shopware: phpfpm-nginx php rector
+spiral: roadrunner php rector
+statamic: phpfpm-nginx php rector laravel
+sulu: phpfpm-apache php rector
+symfony: phpfpm-apache php rector
+tempest: phpfpm-nginx php rector
+wordpress: phpfpm-apache php rector bedrock
+yii: phpfpm-apache php rector

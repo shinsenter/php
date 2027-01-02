@@ -36,7 +36,3 @@ WordPress below PHP 7.4 SHALL install the newest release that supports that PHP.
 #### Scenario: Old Laravel
 - **WHEN** a project has no `storage:link` command
 - **THEN** the hook skips it
-
-### Requirement: One-off commands
-
-`healthcheck` SHALL check the web server or PHP-FPM with no argument and fail where there is neither. `app-info` SHALL only print. `phpaddmod` SHALL try PIE only for a `vendor/package` name the installer failed on.

@@ -2,9 +2,9 @@
 ░▀▀█░█▀█░░█░░█░█░▀▀█░█▀▀░█░█░░█░░█▀▀░█▀▄░▄▀░░█▀▀░█▀█░█▀▀
 ░▀▀▀░▀░▀░▀▀▀░▀░▀░▀▀▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀░▀░▀░░░▀░░░▀░▀░▀░░
 
-Docs: https://raw.githubusercontent.com/shinsenter/php/main/llms.txt
+Docs   : https://code.shin.company/php
+For AI : https://raw.githubusercontent.com/shinsenter/php/main/llms.txt
+Donate : https://www.paypal.me/shinsenter
 
-If you find my Docker images useful, consider donating via PayPal:
- -> https://www.paypal.me/shinsenter
-
-(To edit this welcome message, add your text to %PATH%)
+Enjoying these images? A small donation helps keep them maintained.
+To change this message, edit %PATH%

@@ -1,6 +1,6 @@
 # PHP Docker Images <!-- omit from toc -->
 
-🐘 (PHP) Production-ready PHP. Pull, code, ship - no Dockerfile homework
+🐘 (PHP) Production-ready PHP. Pull, code, ship - no Dockerfile homework.
 
 Lightweight images for PHP 5.6 to 8.6, on Debian and Alpine, ready to run.
 
@@ -9,15 +9,7 @@ Lightweight images for PHP 5.6 to 8.6, on Debian and Alpine, ready to run.
 - Pre-built images for popular PHP applications and frameworks: https://hub.docker.com/u/shinsenter
 - For AI agents and scripts: [llms.txt](https://raw.githubusercontent.com/shinsenter/php/main/llms.txt)
 
-[![Build all](https://code.shin.company/php/actions/workflows/build-all.yml/badge.svg)](https://code.shin.company/php/actions/workflows/build-all.yml)
-[![Watch updates](https://code.shin.company/php/actions/workflows/watch-updates.yml/badge.svg)](https://code.shin.company/php/actions/workflows/watch-updates.yml)
-[![Docker-Sponsored OSS](https://img.shields.io/badge/Docker-Sponsored_OSS-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/php)
-[![Docker pulls](https://img.shields.io/docker/pulls/shinsenter/php?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/php)
-[![Image size](https://img.shields.io/docker/image-size/shinsenter/php/latest?label=image%20size)](https://hub.docker.com/r/shinsenter/php/tags)
-[![Signed with cosign](https://img.shields.io/badge/signed-cosign-5D3FD3?logo=sigstore&logoColor=white)](https://code.shin.company/php/pkgs/container/php)
-[![GitHub stars](https://img.shields.io/github/stars/shinsenter/php?logo=github)](https://code.shin.company/php)
-[![License](https://img.shields.io/github/license/shinsenter/php)](https://code.shin.company/php/blob/main/LICENSE)
-[![Sponsor](https://img.shields.io/badge/sponsor-GitHub-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter) [![Build all](https://code.shin.company/php/actions/workflows/build-all.yml/badge.svg)](https://code.shin.company/php/actions/workflows/build-all.yml) [![Watch updates](https://code.shin.company/php/actions/workflows/watch-updates.yml/badge.svg)](https://code.shin.company/php/actions/workflows/watch-updates.yml) [![Docker-Sponsored OSS](https://img.shields.io/badge/Docker-Sponsored_OSS-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/php) [![Docker pulls](https://img.shields.io/docker/pulls/shinsenter/php?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/php) [![Image size](https://img.shields.io/docker/image-size/shinsenter/php/latest?label=image%20size)](https://hub.docker.com/r/shinsenter/php/tags) [![Signed with cosign](https://img.shields.io/badge/signed-cosign-5D3FD3?logo=sigstore&logoColor=white)](https://code.shin.company/php/pkgs/container/php) [![GitHub stars](https://img.shields.io/github/stars/shinsenter/php?style=flat&logo=github)](https://code.shin.company/php) [![License](https://img.shields.io/github/license/shinsenter/php)](https://code.shin.company/php/blob/main/LICENSE)
 
 
 > [!NOTE]
@@ -102,8 +94,7 @@ Examples:
 
 Add `-alpine` for the Alpine build.
 
-> <sup>(1)</sup> RoadRunner variant - requires PHP >= 8.0.<br>
-> <sup>(2)</sup> FrankenPHP variant is BETA - requires PHP >= 8.2.<br>
+> <sup>(1)</sup> RoadRunner variant - requires PHP >= 8.0.<br><sup>(2)</sup> FrankenPHP variant is BETA - requires PHP >= 8.2.<br>
 
 See all tags on our [Docker Hub](https://hub.docker.com/r/shinsenter/php/tags).
 
@@ -181,17 +172,17 @@ services:
 
 ##### Explanation
 
-| Environment Variable          | What it does                                      | Equivalent php.ini / fpm setting |
-|-------------------------------|---------------------------------------------------|----------------------------------|
-| PHP_DISPLAY_ERRORS=1          | Show errors during development                    | `display_errors = 1`             |
-| PHP_POST_MAX_SIZE=100M        | Set max POST size (default 8M)                    | `post_max_size = 100M`           |
-| PHP_UPLOAD_MAX_FILESIZE=100M  | Set max upload file size (default 2M)             | `upload_max_filesize = 100M`     |
-| PHP_SESSION_COOKIE_HTTPONLY=1 | Enable HttpOnly on session cookies                | `session.cookie_httponly = 1`    |
+| Environment Variable | What it does | Equivalent php.ini / fpm setting |
+|---|---|---|
+| PHP_DISPLAY_ERRORS=1 | Show errors during development | `display_errors = 1` |
+| PHP_POST_MAX_SIZE=100M | Set max POST size (default 8M) | `post_max_size = 100M` |
+| PHP_UPLOAD_MAX_FILESIZE=100M | Set max upload file size (default 2M) | `upload_max_filesize = 100M` |
+| PHP_SESSION_COOKIE_HTTPONLY=1 | Enable HttpOnly on session cookies | `session.cookie_httponly = 1` |
 
 
 ### Customizing PHP-FPM
 
-The images start PHP-FPM with one generated file, `/usr/local/etc/php-fpm.d/zz-docker-shinsenter-php.conf`. They do not load `php-fpm.conf` or the other files in `/usr/local/etc/php-fpm.d/`, so a mounted `www.conf` has no effect. These sources apply, and the first one wins:
+The images start PHP-FPM with one generated file, `/usr/local/etc/php-fpm.d/zz-docker-shinsenter-php.conf`. They do not load `php-fpm.conf` or the other files in `/usr/local/etc/php-fpm.d/`, so a mounted `www.conf` has no effect, but a file there that PHP-FPM cannot read still stops the container. These sources apply, and the first one wins:
 
 1. `custom-*.conf` files in `/usr/local/etc/php-fpm.d/`.
 2. `PHP_*` variables you pass to the container.
@@ -241,12 +232,12 @@ This example sets the document root to `/app/public`.
 
 Override the default user and group with environment variables:
 
-| Environment Variable | Description                     | Default        |
-|----------------------|---------------------------------|----------------|
-| `APP_USER`           | Username inside the container   | `www-data`     |
-| `APP_GROUP`          | Group name inside the container | `www-data`     |
-| `APP_UID`            | Numeric UID for the user        | UID in container |
-| `APP_GID`            | Numeric GID for the group       | GID in container |
+| Environment Variable | Description | Default |
+|---|---|---|
+| `APP_USER` | Username inside the container | `www-data` |
+| `APP_GROUP` | Group name inside the container | `www-data` |
+| `APP_UID` | Numeric UID for the user | UID in container |
+| `APP_GID` | Numeric GID for the group | GID in container |
 
 Example (run as user `myapp` with UID 5000):
 
@@ -277,8 +268,8 @@ In Compose, with your own user id so the files it writes stay yours:
 
 - Your project folder must be writable by that user or by group `0`. The image does not change its owner.
 - `APP_USER`, `APP_GROUP`, `APP_UID` and `APP_GID` are ignored.
-- `healthcheck`, `app-info`, `WAIT_FOR`, `WORKER_COMMAND` and the framework deploy tasks work the same.
-- Cron (also `WORDPRESS_CRON`), SSH, `phpaddmod` and package installs need root. Add them in a derived image. An application that needs `npm` or `git` at first start, such as Laravel for its front-end assets, skips that step.
+- `healthcheck`, `app-info`, `WAIT_FOR`, `WORKER_COMMAND`, `WORDPRESS_CRON` and the framework deploy tasks work the same.
+- Cron, SSH, `phpaddmod` and package installs need root. Add them in a derived image. An application that needs `npm` or `git` at first start, such as Laravel for its front-end assets, skips that step.
 - Where ports 80 and 443 are refused, set `SERVER_HTTP_PORT=8080` and `SERVER_HTTPS_PORT=8443`.
 
 
@@ -338,10 +329,7 @@ These notes apply to the web images (`fpm-nginx`, `fpm-apache`, `roadrunner`, `f
 
 ### HTTPS
 
-The images ship a self-signed certificate for local tests:
-
-- `/etc/ssl/site/server.crt`
-- `/etc/ssl/site/server.key`
+Each container makes its own self-signed certificate for local tests on its first start, in `/etc/ssl/site/server.crt` and `/etc/ssl/site/server.key`. A read-only or mounted `/etc/ssl/site` keeps the files it has.
 
 For production, mount your own files over them, or copy them in your Dockerfile:
 
@@ -354,6 +342,8 @@ docker run -p 80:80 -p 443:443 -p 443:443/udp \
 ```
 
 Non-root containers need a key that group 0 can read, not `600` owned by root.
+
+For a certificate your browser trusts on your machine, run `mkcert -install` and `mkcert -cert-file server.crt -key-file server.key localhost` on the host, then mount both files read-only. The CA key stays on the host.
 
 If a proxy or load balancer ends TLS for you, see the next section.
 
@@ -425,12 +415,13 @@ For load balancers, send traffic to port 80 and point the health check at port 2
 | Variable | Default | Effect |
 |---|---|---|
 | `SHUTDOWN_DELAY` | `0` | Seconds to wait after the stop signal, so the load balancer can remove the replica |
-| `S6_SERVICES_GRACETIME`, `S6_KILL_GRACETIME` | `25000` | Milliseconds that servers get to finish running requests. Keep it below `terminationGracePeriodSeconds` (30 s by default) |
+| `S6_SERVICES_GRACETIME` | `25000` | Milliseconds that servers get to finish running requests. Keep it below `terminationGracePeriodSeconds` (30 s by default) |
+| `S6_KILL_GRACETIME` | `3000` | Milliseconds that other processes get after the servers have stopped |
 | `CADDY_GRACE_PERIOD` | `20s` | FrankenPHP: time for running requests on stop |
 
 On `SIGTERM` the container waits `SHUTDOWN_DELAY`, then stops the servers gracefully: running requests finish and new connections are refused.
 
-Every stop takes the whole `S6_KILL_GRACETIME`, even with no request running, and Docker kills a container after 10 seconds by default. For a fast stop, such as in development, use `-e S6_KILL_GRACETIME=3000`. To give requests the full time, set `stop_grace_period: 30s` in Compose. A `WORKER_COMMAND` process must exit on `SIGTERM`.
+Docker kills a container after 10 seconds by default. To give requests the full time, set `stop_grace_period: 30s` in Compose. A `WORKER_COMMAND` process must exit on `SIGTERM`.
 
 To scale out:
 
@@ -470,16 +461,16 @@ We use `msmtp` as a lightweight sendmail replacement, so libraries like [PHPMail
 
 To use PHP's `mail()` function, configure SMTP via these environment variables:
 
-| Environment Variable | Description                             | Example Value        |
-|----------------------|-----------------------------------------|----------------------|
-| `SMTP_HOST`          | SMTP server hostname or IP              | `smtp.gmail.com`     |
-| `SMTP_PORT`          | SMTP port                               | `587`                |
-| `SMTP_LOG`           | Path to SMTP log file                   | `/path/to/email.log` |
-| `SMTP_FROM`          | Sender email address                    | `admin@example.com`  |
-| `SMTP_USER`          | SMTP username                           | Your smtp username  |
-| `SMTP_PASSWORD`      | SMTP password                           | Your smtp password  |
-| `SMTP_AUTH`          | Enable SMTP authentication (`on`/`off`) | `on`                 |
-| `SMTP_TLS`           | Use TLS for the connection (`on`/`off`). Not set by default, so msmtp decides | (empty)              |
+| Environment Variable | Description | Example Value |
+|---|---|---|
+| `SMTP_HOST` | SMTP server hostname or IP | `smtp.gmail.com` |
+| `SMTP_PORT` | SMTP port | `587` |
+| `SMTP_LOG` | Path to SMTP log file | `/path/to/email.log` |
+| `SMTP_FROM` | Sender email address | `admin@example.com` |
+| `SMTP_USER` | SMTP username | Your smtp username |
+| `SMTP_PASSWORD` | SMTP password | Your smtp password |
+| `SMTP_AUTH` | Enable SMTP authentication (`on`/`off`) | `on` |
+| `SMTP_TLS` | Use TLS for the connection (`on`/`off`). Not set by default, so msmtp decides | (empty) |
 
 > [!TIP]
 > If you don't have an SMTP server, try using a local SMTP container like [Mailpit](https://hub.docker.com/r/axllent/mailpit). With Mailpit, set `SMTP_HOST=mailpit` and `SMTP_PORT=1025` in your container.
@@ -528,6 +519,15 @@ The most used variables are below. Every other setting, with its default, is in 
 [muken](https://github.com/shinsenter/muken) (in development) is a separate command-line tool that deploys these images to a VPS with no downtime and rolls back on a failed health check. It can also create the server and the DNS records (DigitalOcean, Hetzner, Cloudflare). Start with `muken init`. See [docs/muken.md](https://code.shin.company/php/blob/main/docs/muken.md) and the guide in the muken repository.
 
 
+## Related images
+
+- [shinsenter/phpfpm-nginx](https://hub.docker.com/r/shinsenter/phpfpm-nginx)
+- [shinsenter/phpfpm-apache](https://hub.docker.com/r/shinsenter/phpfpm-apache)
+- [shinsenter/frankenphp](https://hub.docker.com/r/shinsenter/frankenphp)
+- [shinsenter/roadrunner](https://hub.docker.com/r/shinsenter/roadrunner)
+- [shinsenter/rector](https://hub.docker.com/r/shinsenter/rector)
+
+
 ## About This Project
 
 The platforms, stable tags, update process and security updates are in [docs/project.md](https://code.shin.company/php/blob/main/docs/project.md).
@@ -535,10 +535,9 @@ The platforms, stable tags, update process and security updates are in [docs/pro
 
 ### Support the project
 
-Keeping these images rebuilt for every PHP release takes work. The images are free for everyone, with or without a donation. If they save you time, you can help:
+Keeping these images rebuilt for every PHP release takes work. The images are free for everyone, with or without a donation. If they save you time, please consider a donation. Thank you! ❤️
 
-- ☕ [Donate via PayPal](https://www.paypal.me/shinsenter)
-- 💖 [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter)
 
 Bug reports, fixes and docs are welcome too. See [CONTRIBUTING.md](https://code.shin.company/php/blob/main/CONTRIBUTING.md) or open an [issue](https://code.shin.company/php/issues/new).
 

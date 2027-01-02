@@ -12,36 +12,31 @@
 
 ## Purpose
 
-Writing rules that the code cannot show.
+Writing and change rules, beyond those in `AGENTS.md`.
 
 ## Requirements
 
-### Requirement: Comments and formatting
+### Requirement: Comments
 
-Files SHALL match their neighbours: 4 spaces in Dockerfiles and shell, 2 in YAML, one command per `RUN` line chained with `&&`.
-Default is no comment. Write one only for what the code cannot show (a trap, a limit, a why), short, plain English, wrapped near 80 columns at sense breaks, never inside a word, command or URL. Section labels only in long files, no final period. Always kept: author and license headers, shebangs, directives, printed usage lines, examples in shipped config.
+Section labels have no final period. Author and license headers, shebangs, directives, printed usage lines and examples in shipped config are always kept.
 
 #### Scenario: Comment-only change
 - **WHEN** only comments are edited
 - **THEN** `grep -v '^ *#'` of the file is unchanged
 
-### Requirement: Writing style
-
-Docs and comments SHALL read as written by a person: plain and direct.
-Markdown: full sentences end with a period; headings, labels, fragments, the slogan and README line 3 do not; a table cell only when it holds more than one sentence.
-
 ### Requirement: Published docs
 
-Line 3 of each image `README.md` in `src/` SHALL be the one-line description (`build/config.sh` publishes it to Docker Hub), with absolute links. Every image doc SHALL be listed in `llms.txt`.
+Line 3 of each image `README.md` in `src/` SHALL be the one-line description that `build/config.sh` publishes to Docker Hub: `<emoji> (PHP) <caption>.`, under 90 characters. Links in these READMEs SHALL be absolute, and web server and app READMEs SHALL link back to `shinsenter/php`.
+Docker Hub shows every source newline as a line break, so a paragraph and a group of badges SHALL each be one source line.
+Every image doc SHALL be listed in `llms.txt`. Each image README SHALL have a "Related images" block near its end, of at most five links, built from `build/related.txt`.
 
 ### Requirement: KNOWN_ISSUES.md
 
-A fixed GitHub issue SHALL be recorded in the same change, under the release that ships it (or `Open`): link, symptom, cause, fix, one or two sentences each. The cause comes from the issue, or is "not recorded". No commit hashes: squash merge changes them.
+An entry goes under the release that ships the fix (or `Open`): link, symptom, cause, fix, one or two sentences each. The cause comes from the issue, or is "not recorded". No commit hashes: squash merge changes them.
 
 ### Requirement: Changes
 
 A change to behavior or contract (variable, endpoint, path, fingerprint, backport rule) SHALL start as `openspec/changes/<id>/proposal.md` (plus `design.md`, `tasks.md` when needed). When it ships, fold its rules into `openspec/specs/` and delete the folder in the same change; git keeps the history. A bug fix that keeps behavior needs no folder.
-Specs hold only rules that matter for behavior and cannot be read from the code.
 
 ### Requirement: Release notes
 

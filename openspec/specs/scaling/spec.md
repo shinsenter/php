@@ -27,7 +27,7 @@ Web images SHALL answer health checks on `HEALTH_PORT` (default `2020`), on all 
 | frankenphp | `/healthz` | `/readyz` |
 | roadrunner | `/healthz`, HTTP plugin | `/readyz`, HTTP plugin ready |
 
-RoadRunner has no `/healthz`, so a small `s6-tcpserver` service answers on `HEALTH_PORT` and forwards to the RoadRunner status server on `127.0.0.1:2114`. The older `/health?plugin=http` and `/ready?plugin=http` URLs SHALL keep answering with the same status codes.
+RoadRunner cannot serve `/healthz` itself, so `roadrunner-health` answers on `HEALTH_PORT`. The older `/health?plugin=http` and `/ready?plugin=http` URLs SHALL keep answering with the same status codes.
 
 Why a separate port: it does not depend on `Host`, HTTPS redirects or app routes, and a public load balancer cannot reach it.
 
@@ -55,7 +55,7 @@ RoadRunner SHALL NOT enable `proxy_ip_parser`: it takes the first `X-Forwarded-F
 
 The idle keep-alive of Nginx and Apache SHALL stay longer than that of the proxy in front (default 120 s), or the proxy answers 502.
 Nginx SHALL NOT keep FastCGI connections to PHP-FPM open (`fastcgi_keep_conn off`): an idle one holds an FPM child, and other requests wait for it.
-`PHP_LISTEN` SHALL never keep a web server from starting. Nginx reaches PHP-FPM on the socket or on `127.0.0.1:9000`; Apache only on the socket.
+`PHP_LISTEN` SHALL never keep a web server from starting. Nginx reaches PHP-FPM on the socket or on `127.0.0.1:9000`; Apache on the socket or the TCP address in `PHP_LISTEN`.
 On `SIGTERM` the container SHALL wait `SHUTDOWN_DELAY` (default `0`), then let running requests finish, and stop the web server before PHP-FPM.
 
 #### Scenario: Stop with a delay
@@ -65,7 +65,7 @@ On `SIGTERM` the container SHALL wait `SHUTDOWN_DELAY` (default `0`), then let r
 ### Requirement: Load balancer labels
 
 Web images SHALL carry `traefik.enable=true`; `phpmyadmin` and `coolify` SHALL carry `traefik.enable=false`, so admin tools are routed only on opt-in.
-RoadRunner load balancer checks SHALL use `/health`, never `/ready`, which answers 503 while all workers are busy.
+RoadRunner load balancer checks SHALL use `/healthz`, never `/readyz`, which answers 503 while all workers are busy.
 
 #### Scenario: Admin tool behind Traefik
 - **WHEN** `phpmyadmin` starts with no extra label

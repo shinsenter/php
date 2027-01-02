@@ -1,8 +1,10 @@
 # shinsenter/joomla
 
-🧭 (PHP) Joomla CMS ready in one command
+🧭 (PHP) Joomla CMS ready in one command.
 
 _Production-ready PHP. Pull, code, ship - no Dockerfile homework._
+
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter) [![Docker pulls](https://img.shields.io/docker/pulls/shinsenter/joomla?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/joomla) [![Image size](https://img.shields.io/docker/image-size/shinsenter/joomla/latest?label=image%20size)](https://hub.docker.com/r/shinsenter/joomla/tags) [![GitHub stars](https://img.shields.io/github/stars/shinsenter/php?style=flat&logo=github)](https://code.shin.company/php) [![License](https://img.shields.io/github/license/shinsenter/php)](https://code.shin.company/php/blob/main/LICENSE)
 
 - Docker Hub: https://hub.docker.com/r/shinsenter/joomla
 - GitHub Packages: https://code.shin.company/php/pkgs/container/joomla
@@ -90,12 +92,18 @@ ADD --chown=$APP_USER:$APP_GROUP ./joomla/ /var/www/html/
 [All tags](https://hub.docker.com/r/shinsenter/joomla/tags) come in Debian and Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
 
 
+## Related images
+
+- [shinsenter/phpfpm-apache](https://hub.docker.com/r/shinsenter/phpfpm-apache)
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+- [shinsenter/rector](https://hub.docker.com/r/shinsenter/rector)
+
+
 ## Support the project
 
-Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:
+Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, please consider a donation to keep them going. Thank you! ❤️
 
-- [Donate via PayPal](https://www.paypal.me/shinsenter)
-- [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter)
 
 Reporting a bug, sharing the project or giving it a star on [GitHub](https://code.shin.company/php) also helps.
 

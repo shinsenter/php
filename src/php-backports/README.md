@@ -6,9 +6,9 @@ before the rest of `base-php.dockerfile` runs. Other versions are not touched.
 
 - One folder per version: `php<major.minor>/` (for example `php8.1/`).
 - Every `*.patch` in the folder is applied in file name order. Name them
-  `<YYYYMMDD>-<NN>-<name>.patch`: release date, then the order within that day.
+  `<YYYYMMDD>-<NN>-<name>.patch`: release date, then `90` for a security fix or `10` for a build fix. Never rename, reorder or skip a patch: the order is part of the image fingerprint.
 - `*.alpine.patch` and `*.debian.patch` are applied on that OS only.
-- To add a backport, add a patch file to the folder. Nothing else changes.
+- To add a backport, add a patch file to the folder and a row to the table below. No code changes.
 - A patch can start with lines `Backport-Fix: <text>` (for people to read, under 80 characters: put the vulnerabilities fixed by the same patch on one line when it fits, otherwise one line each). The build adds them, in patch order, at the end of the Zend Engine info of `php -v` and `phpinfo()`, after the extension lines (`    with Zend OPcache ...`). Text before the first `diff` line is ignored by `patch`.
 - To drop a version, delete its folder.
 - Verify from the build log: it prints each patch and each patched file. The build stops if a patch does not apply.

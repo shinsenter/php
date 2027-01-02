@@ -12,7 +12,7 @@
 
 ## Purpose
 
-What `build/` and `.github/workflows/` must keep true. How they do it is in the code. Checks: `tests/run.sh config|fingerprint|helpers|updates`.
+What `build/` and `.github/workflows/` must keep true. Checks: `tests/run.sh config|fingerprint|helpers|updates`, and `tests/tools/workflow-check.sh` after a workflow change.
 
 ## Requirements
 
@@ -20,49 +20,29 @@ What `build/` and `.github/workflows/` must keep true. How they do it is in the 
 
 A published image SHALL carry a fingerprint of everything that changes its content, and SHALL be rebuilt only when it changes (except a security rebuild). An input the fingerprint misses gives a stale image.
 An image that is not a server SHALL leave out each `common/*.dockerfile` it does not `INCLUDE`; one that includes none hashes them all.
-A version lookup answered by anything but HTTP 200 or 404 SHALL NOT be cached: it would change fingerprints and rebuild images.
 
-#### Scenario: Change one server
-- **WHEN** a file in `with-nginx/` changes
-- **THEN** only Nginx images and the apps built on them get a new fingerprint
+### Requirement: Shared layers
+
+`cli`, `fpm`, `zts` and the OS bases SHALL be squashed into one layer. A server, app or utility SHALL be squashed onto the exact parent it was built on (pinned by digest when Docker Hub knows it), so a host that has the parent pulls only one more layer.
+The cleanup hooks SHALL still run on the whole image, and the new layer SHALL hold the same files as a one-layer squash. When the image cannot share the parent's layers (parent moved, parent without a shell, pushed blobs differ), the build SHALL fail, not fall back to one layer.
 
 ### Requirement: Security rebuild
 
 An image SHALL be rebuilt, with the same fingerprint, when its distro has fixed a HIGH or CRITICAL CVE and its package manager can install the fix now. Only the image with the finding is forced (`cli`, `fpm`, `zts` count as one); children follow their parent digest.
-A distro past end of life SHALL NOT be rebuilt for this. The same fixes start at most one build in 7 days. Watch updates passes the targets in `apps` as `<app>:<os>:<version>=<key>`, one target of each key first: the keys in the run name block a repeat, and GitHub cuts the name at 512 characters. `CVE_REBUILD=off` turns it off. A failed scan SHALL NOT block the other builds.
+A distro past end of life SHALL NOT be rebuilt for this. The same fixes start at most one build in 7 days. `CVE_REBUILD=off` turns it off. A failed scan SHALL NOT block the other builds.
 
-#### Scenario: Fix not installable yet
-- **WHEN** the scanner reports a fix that the package manager does not offer
-- **THEN** no build starts
+### Requirement: Latest PHP
 
-### Requirement: Source builds and skips
-
-Nginx and Apache SHALL be built from source; `os` or an empty version is refused.
-A build SHALL be skipped, not failed, only when Docker Hub answers 404 for its starting image. An outage or rate limit SHALL NOT skip a build (#469).
 `LATEST_PHP` SHALL name the newest PHP whose images build complete.
 
-### Requirement: Few resources
+### Requirement: Dry runs
 
-A run SHALL look up and download each input once, run no job without work, and set `timeout-minutes` on every job. After a workflow change `tests/tools/workflow-check.sh` MUST exit 0.
-A failed digest lookup SHALL fail the job: read as "not ready", the tags would never be published.
-
-### Requirement: Partial builds and dry runs
-
-`apps` of Build all SHALL take the names `tests/build-test.sh` takes, refuse an unknown one, and build only those (parents come from the registry). Empty builds everything.
-`dry_run` SHALL build the selected images and write nothing to a registry or Docker Hub. Only a dry run takes `tag_prefix`. Each description of the manual form SHALL fit in 30 characters, or the Run button falls off a phone screen.
-
-#### Scenario: Test one app
-- **WHEN** `apps` is `app-laravel`
-- **THEN** only Laravel images are built, on the published `fpm-nginx`
+A `dry_run` of Build all SHALL write nothing to a registry or Docker Hub. Each input description of the manual form SHALL fit in 30 characters, or the Run button falls off a phone screen.
 
 ### Requirement: Newest versions
 
-Actions and upstream images SHALL follow a moving tag, not a digest, so rebuilds pick up upstream fixes; decline a scanner's request to pin. Where an action has no major tag (`sigstore/cosign-installer`), use the exact latest tag and let Dependabot raise it.
+Actions and upstream images SHALL follow a moving tag, so rebuilds pick up upstream fixes; decline a scanner's request to pin a digest. Where an action has no major tag (`sigstore/cosign-installer`), use the exact latest tag and let Dependabot raise it.
 
 ### Requirement: Security scope
 
 A release SHALL be judged on what the images contain: OS, PHP, servers, bundled tools. App source is installed at container start, and its advisories are the user's.
-
-#### Scenario: Composer refuses the newest app dependencies
-- **WHEN** security advisories refuse `composer update` at first start
-- **THEN** the upstream `composer.lock` is installed and one log line says to run `composer audit`

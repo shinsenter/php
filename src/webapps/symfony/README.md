@@ -1,8 +1,10 @@
 # shinsenter/symfony
 
-🎼 (PHP) Symfony project ready in one command
+🎼 (PHP) Symfony project ready in one command.
 
 _Production-ready PHP. Pull, code, ship - no Dockerfile homework._
+
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter) [![Docker pulls](https://img.shields.io/docker/pulls/shinsenter/symfony?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/symfony) [![Image size](https://img.shields.io/docker/image-size/shinsenter/symfony/latest?label=image%20size)](https://hub.docker.com/r/shinsenter/symfony/tags) [![GitHub stars](https://img.shields.io/github/stars/shinsenter/php?style=flat&logo=github)](https://code.shin.company/php) [![License](https://img.shields.io/github/license/shinsenter/php)](https://code.shin.company/php/blob/main/LICENSE)
 
 - Docker Hub: https://hub.docker.com/r/shinsenter/symfony
 - GitHub Packages: https://code.shin.company/php/pkgs/container/symfony
@@ -57,12 +59,12 @@ Set PHP and container options with environment variables, for example `PHP_MEMOR
 
 ## Deploy tasks
 
-Both are off by default and run at every start.
+Both are off by default, so an existing setup does not change. Turned on, they run at every start, the cache first, so that the migrations read the current config.
 
 | Variable | What it runs |
 |---|---|
+| `SYMFONY_AUTO_OPTIMIZE=1` | `cache:clear` for the current `APP_ENV`, which also warms the cache, with `SYMFONY_AUTO_OPTIMIZE_OPTIONS` |
 | `SYMFONY_AUTO_MIGRATION=1` | `doctrine:migrations:migrate`, with `SYMFONY_AUTO_MIGRATION_OPTIONS` |
-| `SYMFONY_AUTO_OPTIMIZE=1` | `cache:clear` for the current `APP_ENV`, with `SYMFONY_AUTO_OPTIMIZE_OPTIONS` |
 
 Run a Messenger consumer with `WORKER_COMMAND="php bin/console messenger:consume async"`, and wait for the database with `WAIT_FOR=db:3306`.
 
@@ -89,12 +91,18 @@ ADD --chown=$APP_USER:$APP_GROUP ./symfony/ /var/www/html/
 Tags start at PHP 7.2. Existing projects were tested with Symfony 2.8 (`php7.2`), 3.4 (`php7.4`) and 5.4 (`php7.2` and `php8.0`). For 2.8 and 3.4, the image serves `web/` when there is no `public/`. Projects with `app/console` work too. A new project gets Symfony 5.4 up to `php8.0`.
 
 
+## Related images
+
+- [shinsenter/phpfpm-apache](https://hub.docker.com/r/shinsenter/phpfpm-apache)
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+- [shinsenter/rector](https://hub.docker.com/r/shinsenter/rector)
+
+
 ## Support the project
 
-Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:
+Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, please consider a donation to keep them going. Thank you! ❤️
 
-- [Donate via PayPal](https://www.paypal.me/shinsenter)
-- [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter)
 
 Reporting a bug, sharing the project or giving it a star on [GitHub](https://code.shin.company/php) also helps.
 

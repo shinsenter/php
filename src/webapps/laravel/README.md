@@ -1,8 +1,10 @@
 # shinsenter/laravel
 
-🦄 (PHP) Laravel with queue, scheduler and Horizon switches built in
+🦄 (PHP) Laravel with queue, scheduler and Horizon switches built in.
 
 _Production-ready PHP. Pull, code, ship - no Dockerfile homework._
+
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter) [![Docker pulls](https://img.shields.io/docker/pulls/shinsenter/laravel?logo=docker&logoColor=white)](https://hub.docker.com/r/shinsenter/laravel) [![Image size](https://img.shields.io/docker/image-size/shinsenter/laravel/latest?label=image%20size)](https://hub.docker.com/r/shinsenter/laravel/tags) [![GitHub stars](https://img.shields.io/github/stars/shinsenter/php?style=flat&logo=github)](https://code.shin.company/php) [![License](https://img.shields.io/github/license/shinsenter/php)](https://code.shin.company/php/blob/main/LICENSE)
 
 [![Laravel logo](https://avatars.githubusercontent.com/u/958072?s=96&v=4)](https://laravel.com)
 
@@ -104,16 +106,22 @@ ADD --chown=$APP_USER:$APP_GROUP ./laravel/ /var/www/html/
 
 [All tags](https://hub.docker.com/r/shinsenter/laravel/tags) come in Debian and, from PHP 7.1, Alpine. They are rebuilt when PHP, the base OS or Composer publish an update, so for production copy a tag to your own registry.
 
-Tags start at PHP 5.6. Below PHP 8.0 no new project is installed: mount your own.
-Laravel releases before 12 have known security issues, so plan an upgrade.
+Tags start at PHP 5.6. Below PHP 8.0 no new project is installed: mount your own. Laravel releases before 12 have known security issues, so plan an upgrade.
+
+
+## Related images
+
+- [shinsenter/phpfpm-nginx](https://hub.docker.com/r/shinsenter/phpfpm-nginx)
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+- [shinsenter/rector](https://hub.docker.com/r/shinsenter/rector)
+- [shinsenter/statamic](https://hub.docker.com/r/shinsenter/statamic)
 
 
 ## Support the project
 
-Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:
+Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, please consider a donation to keep them going. Thank you! ❤️
 
-- [Donate via PayPal](https://www.paypal.me/shinsenter)
-- [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter)
 
 Reporting a bug, sharing the project or giving it a star on [GitHub](https://code.shin.company/php) also helps.
 

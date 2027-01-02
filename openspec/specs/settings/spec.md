@@ -38,6 +38,10 @@ A value SHALL never run as a shell command.
 
 `PHP_*` FPM variables SHALL apply only to the pool `PHP_POOL_NAME` (default `www`). Other pools SHALL keep what FPM read from their files, container defaults not forced. Writing the files again SHALL give a config FPM accepts.
 
+### Requirement: A wrong config stops the container
+
+When the servers start (no command of your own, `php-fpm`, or `KEEP_S6_SERVICES`), `hook --strict config-test` SHALL run once, after the server hooks and before the services start. It runs the executable files in `/etc/hooks/config-test/`, then in `$APP_PATH/hooks/config-test/`, in name order, and stops at the first failure: PHP (an ini file it cannot parse), PHP-FPM (`php-fpm -tt`), then the test each web server image ships, then your own checks. A failure SHALL stop the container with the error and exit code 1. Without `--strict`, a hook still runs all its scripts. It SHALL NOT skip, replace or repair the config. A valid config never stops the container, and a command of your own runs without the test.
+
 ### Requirement: Boot hooks load the environment
 
 A hook that runs `composer` SHALL run it through `with-env`. Hooks do not have the wrappers of `/usr/local/aliases` on `PATH`, and with runtime variables on, PHP without the environment reads `memory_limit` 0: Composer crashes.
@@ -45,4 +49,4 @@ A `php -r` call that only needs stdout needs no `with-env`.
 
 ### Requirement: The generator parses on every PHP
 
-The script inside `php-envvars` SHALL parse on PHP 5.6 (no `??`). The image build SHALL fail when it does not.
+The PHP script inside `php-envvars` SHALL parse on PHP 5.6 (no `??`).

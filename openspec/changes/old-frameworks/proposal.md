@@ -8,19 +8,17 @@
 ################################################################################
 -->
 
-# Older framework versions: what is left
+# Older versions of Kirby and Flarum
 
-## Done
+## Why
 
-Framework hooks ask the project what it has, WordPress picks its release by PHP, Laravel starts at PHP 5.6, Symfony at 7.2, Sulu and Kirby at 8.2. Rules: spec `helpers`.
+Both keep their PHP minimum in `build/config.sh` (tried on PHP 8.1, 2027-01-02):
+
+| App | Minimum | Blocked by |
+|---|---|---|
+| `kirby` | 8.2 | Kirby 4 pins a `phpmailer/phpmailer` with medium advisories, so the update fails and the Kirby 4.8.0 of the starter kit runs, which has critical and high ones |
+| `flarum` | 8.3 | `flarum/core` 1.8 has a medium advisory, so nothing installs and the site returns HTTP 500 |
 
 ## Left
 
-| App | Now | Proposed | Default install |
-|---|---|---|---|
-| `kirby` | `min=8.2` | 8.1 | 4.x |
-| `flarum` | `min=8.3` | 8.1 | 1.8 |
-
-Not verified: that these tags build and `composer create-project` picks those versions.
-
-Before documenting any old version as supported, check its advisories again. On 2026-12-30 only Laravel 12 and 13 had no critical or high advisory against their newest release.
+- [ ] Retry when Kirby 4 ships a newer PHPMailer or Flarum 1.8 gets a fix. Before PHP 8.1 the project needs a version constraint (`^4`, `^1.8`), and the advisories must be checked again.

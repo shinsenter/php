@@ -1,8 +1,10 @@
 # Linux Docker images with s6-overlay <!-- omit from toc -->
 
-🐧 (PHP) Debian, Ubuntu and Alpine bases with s6-overlay and autorun
+🐧 (PHP) Debian, Ubuntu and Alpine bases with s6-overlay and autorun.
 
 _Production-ready PHP. Pull, code, ship - no Dockerfile homework._
+
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter) [![GitHub stars](https://img.shields.io/github/stars/shinsenter/php?style=flat&logo=github)](https://code.shin.company/php) [![License](https://img.shields.io/github/license/shinsenter/php)](https://code.shin.company/php/blob/main/LICENSE)
 
 - Main documentation (PHP images built on these bases): [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
 
@@ -63,12 +65,12 @@ Override the default user and group settings by setting environment variables wh
 
 Available variables:
 
-| Environment Variable | Description                             | Default          |
-|----------------------|-----------------------------------------|------------------|
-| `APP_USER`           | Username inside the container           | `www-data`       |
-| `APP_GROUP`          | Group name inside the container         | `www-data`       |
-| `APP_UID`            | Numeric UID of the user                 | UID in container |
-| `APP_GID`            | Numeric GID of the group                | GID in container |
+| Environment Variable | Description | Default |
+|---|---|---|
+| `APP_USER` | Username inside the container | `www-data` |
+| `APP_GROUP` | Group name inside the container | `www-data` |
+| `APP_UID` | Numeric UID of the user | UID in container |
+| `APP_GID` | Numeric GID of the group | GID in container |
 
 For example, to run a container as user `myapp` with UID `5000`:
 
@@ -90,19 +92,17 @@ services:
 
 ## Hooks
 
-Hooks are useful for customizing the behavior of a running container.<br/>
-These images support the following hooks:
+Hooks are useful for customizing the behavior of a running container.<br/> These images support the following hooks:
 
-| Hook name   | Description                                          | Example usage              |
-|-------------|------------------------------------------------------|----------------------------|
-| `onboot`    | Runs when the container starts or restarts          | Send startup notification |
-| `first-run` | Runs only the first time the container starts       | Initialize database       |
-| `rebooted`  | Runs whenever the container restarts                | Check crash logs          |
-| `migration` | Runs migration scripts                              | Run DB migrations         |
-| `onready`   | Runs after `migration`, when the app is nearly ready| Warm up caches            |
+| Hook name | Description | Example usage |
+|---|---|---|
+| `onboot` | Runs when the container starts or restarts | Send startup notification |
+| `first-run` | Runs only the first time the container starts | Initialize database |
+| `rebooted` | Runs whenever the container restarts | Check crash logs |
+| `migration` | Runs migration scripts | Run DB migrations |
+| `onready` | Runs after `migration`, when the app is nearly ready | Warm up caches |
 
-To use hooks, create a `hooks` folder inside `$APP_PATH` and add executable files named after the hook, or in subfolders with the same name.
-Example: to install PHP modules at `first-run`, add a script `hooks/first-run` or `hooks/first-run/install-modules`.
+To use hooks, create a `hooks` folder inside `$APP_PATH` and add executable files named after the hook, or in subfolders with the same name. Example: to install PHP modules at `first-run`, add a script `hooks/first-run` or `hooks/first-run/install-modules`.
 
 Set `DEBUG=1` to see which hooks are executed.
 
@@ -155,11 +155,9 @@ services:
 
 > **Note**: This is a supporting feature. If you require more advanced capabilities beyond basic `crontab` functionality, please consider building your own Docker image and installing an alternative scheduling tool (e.g., [supercronic](https://github.com/aptible/supercronic)) that better suits your needs.
 
-To enable cron jobs in containers, you can start the container with `ENABLE_CRONTAB=1`.
-This setting activates the Crontab service, which loads settings from the directory specified by `$CRONTAB_DIR` (default is `/etc/crontab.d`).
+To enable cron jobs in containers, you can start the container with `ENABLE_CRONTAB=1`. This setting activates the Crontab service, which loads settings from the directory specified by `$CRONTAB_DIR` (default is `/etc/crontab.d`).
 
-The cron jobs will run as the user defined by `$APP_USER:$APP_GROUP`, which by default is `www-data:www-data`,
-and with the home directory set by `$CRONTAB_HOME` (default is `/var/www/html`).
+The cron jobs will run as the user defined by `$APP_USER:$APP_GROUP`, which by default is `www-data:www-data`, and with the home directory set by `$CRONTAB_HOME` (default is `/var/www/html`).
 
 Here is an example Dockerfile to add a crontab:
 
@@ -204,8 +202,7 @@ For more information on environment variables for cron jobs, refer to the [Other
 
 ## Debug Mode
 
-Enable "debug mode" for more verbose logging by setting `DEBUG=1` as an environment variable.
-This can be used both with `docker run` and in `docker-compose.yml`.
+Enable "debug mode" for more verbose logging by setting `DEBUG=1` as an environment variable. This can be used both with `docker run` and in `docker-compose.yml`.
 
 #### Command Line <!-- omit from toc -->
 
@@ -228,34 +225,38 @@ services:
 
 These Docker images include additional environment variables for fine-tuning container behavior:
 
-| Setting Name                       | Default Value    | Description           | Example |
-|------------------------------------|------------------|-----------------------|---------|
-| `DEFAULT_LOG_PATH`                 | `/proc/1/fd/2`   | Specifies where logs are written. By default, logs are sent to the container's standard output. | `/var/log/container.txt` |
-| `DEBUG` or `DEBUG_MODE`            | Not set          | Enables verbose logging when set to `1` | `1` |
-| `TZ`                               | `UTC`            | Sets the container's default timezone. See the [full list of timezones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). | `Asia/Tokyo` |
-| `DISABLE_AUTORUN_SCRIPTS`          | Not set          | Disables all autorun scripts when set to `1` | `1` |
-| `DISABLE_AUTORUN_FIX_OWNER_GROUP`  | Not set          | When set to `1`, no command changes the owner of files in `APP_PATH` or `DOCUMENT_ROOT`: no ownership fix, no owner on created directories, and no UID/GID migration there. Files and directories the container creates there, such as a missing `DOCUMENT_ROOT` or `index.php`, belong to root, so set the owner of paths that `APP_USER` must write to yourself. The UID and GID change from `APP_UID` and `APP_GID` still runs for the rest of the image and never touches mount points, sockets or devices. | `1` |
-| `DISABLE_GREETING`                 | Not set          | Suppresses the startup greeting message when set to `1` | `1` |
-| `ENABLE_SSHD`                      | Not set          | When set to `1`, enable the SSH server inside the container | `1` |
-| `SSHD_AUTHORIZED_KEYS`             | Not set          | Public SSH keys (one per line) for authentication. When not empty, they replace the content of the container's `~/.ssh/authorized_keys` at every start. | `ssh-rsa XXXX...` |
-| `ENABLE_CRONTAB`                   | Not set          | Enables the Crontab service when set to `1`, loading job definitions from `$CRONTAB_DIR` (default: `/etc/crontab.d`) | `1` |
-| `ENABLE_CRONTAB_DEBUG`             | Not set          | When set to `1`, adds a debug cron job that runs every minute and prints environment variables visible to cron. When set, it takes priority over `DEBUG`, so `0` removes the job even if `DEBUG=1`. | `1` |
-| `CRONTAB_DIR`                      | `/etc/crontab.d` | Directory where cron job definitions are located. Jobs run as the user specified in `$APP_USER`. | `/path/for/crontab/schedules` |
-| `CRONTAB_HOME`                     | `$APP_PATH`      | Sets the `$HOME` directory used during cron job execution | `/path/for/crontab` |
-| `CRONTAB_MAILTO`                   | `$APP_ADMIN`     | Email address to receive cron job output | `admin@example.com` |
-| `CRONTAB_PATH`                     | `$PATH`          | Defines the executable search path used by cron jobs | `/path/for/crontab/bin` |
-| `CRONTAB_SETTINGS`                 | Not set          | Allows defining cron jobs directly in `docker-compose.yml`, making it easy to manage scheduled tasks inside the container | `0 0 * * * echo "Hello new day!"` |
-| `CRONTAB_SHELL`                    | `/bin/bash`      | Specifies the default shell used for cron job execution | `/bin/bash` |
-| `CRONTAB_TZ`                       | `$TZ`            | Sets the timezone for cron jobs. See the [full list of timezones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). | `Asia/Tokyo` |
-| `SUPERVISOR_PHP_COMMAND`           | Not set          | Overrides the container's default entrypoint with a custom PHP command to serve the application. Quotes group arguments that contain spaces.  | `php -S localhost:80 index.php` |
+| Setting Name | Default Value | Description | Example |
+|---|---|---|---|
+| `DEFAULT_LOG_PATH` | `/proc/1/fd/2` | Specifies where logs are written. By default, logs are sent to the container's standard output. | `/var/log/container.txt` |
+| `DEBUG` or `DEBUG_MODE` | Not set | Enables verbose logging when set to `1` | `1` |
+| `TZ` | `UTC` | Sets the container's default timezone. See the [full list of timezones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). | `Asia/Tokyo` |
+| `DISABLE_AUTORUN_SCRIPTS` | Not set | Disables all autorun scripts when set to `1` | `1` |
+| `DISABLE_AUTORUN_FIX_OWNER_GROUP` | Not set | When set to `1`, no command changes the owner of files in `APP_PATH` or `DOCUMENT_ROOT`: no ownership fix, no owner on created directories, and no UID/GID migration there. Files and directories the container creates there, such as a missing `DOCUMENT_ROOT` or `index.php`, belong to root, so set the owner of paths that `APP_USER` must write to yourself. The UID and GID change from `APP_UID` and `APP_GID` still runs for the rest of the image and never touches mount points, sockets or devices. | `1` |
+| `DISABLE_GREETING` | Not set | Suppresses the startup greeting message when set to `1` | `1` |
+| `ENABLE_SSHD` | Not set | When set to `1`, enable the SSH server inside the container | `1` |
+| `SSHD_AUTHORIZED_KEYS` | Not set | Public SSH keys (one per line) for authentication. When not empty, they replace the content of the container's `~/.ssh/authorized_keys` at every start. | `ssh-rsa XXXX...` |
+| `ENABLE_CRONTAB` | Not set | Enables the Crontab service when set to `1`, loading job definitions from `$CRONTAB_DIR` (default: `/etc/crontab.d`) | `1` |
+| `ENABLE_CRONTAB_DEBUG` | Not set | When set to `1`, adds a debug cron job that runs every minute and prints environment variables visible to cron. When set, it takes priority over `DEBUG`, so `0` removes the job even if `DEBUG=1`. | `1` |
+| `CRONTAB_DIR` | `/etc/crontab.d` | Directory where cron job definitions are located. Jobs run as the user specified in `$APP_USER`. | `/path/for/crontab/schedules` |
+| `CRONTAB_HOME` | `$APP_PATH` | Sets the `$HOME` directory used during cron job execution | `/path/for/crontab` |
+| `CRONTAB_MAILTO` | `$APP_ADMIN` | Email address to receive cron job output | `admin@example.com` |
+| `CRONTAB_PATH` | `$PATH` | Defines the executable search path used by cron jobs | `/path/for/crontab/bin` |
+| `CRONTAB_SETTINGS` | Not set | Allows defining cron jobs directly in `docker-compose.yml`, making it easy to manage scheduled tasks inside the container | `0 0 * * * echo "Hello new day!"` |
+| `CRONTAB_SHELL` | `/bin/bash` | Specifies the default shell used for cron job execution | `/bin/bash` |
+| `CRONTAB_TZ` | `$TZ` | Sets the timezone for cron jobs. See the [full list of timezones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). | `Asia/Tokyo` |
+| `SUPERVISOR_PHP_COMMAND` | Not set | Overrides the container's default entrypoint with a custom PHP command to serve the application. Quotes group arguments that contain spaces. | `php -S localhost:80 index.php` |
+
+
+## Related images
+
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
 
 
 ## Support the project
 
-Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:
+Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, please consider a donation to keep them going. Thank you! ❤️
 
-- ☕ [Donate via PayPal](https://www.paypal.me/shinsenter)
-- 💖 [Sponsor on GitHub](https://github.com/sponsors/shinsenter)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on_GitHub-%E2%9D%A4-ea4aaa?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/shinsenter) [![Donate with PayPal](https://img.shields.io/badge/Donate_with-PayPal-0070ba?style=flat&logo=paypal&logoColor=white)](https://www.paypal.me/shinsenter)
 
 Reporting a bug, sharing the project or giving it a star on [GitHub](https://code.shin.company/php) also helps.
 
