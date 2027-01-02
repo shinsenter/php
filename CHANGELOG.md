@@ -4,22 +4,17 @@ All notable changes to this project are documented in this file.
 
 
 ## [7.1.0] - Unreleased
-- **Changed:** a wrong config now stops the container with its error, instead of a server restarting in a loop. This covers what PHP or a server rejects, and values that would silently do nothing, such as `PHP_MEMORY_LIMIT=1GB` or `PHP_LISTEN=php.sock`. Add your own checks in `$APP_PATH/hooks/config-test/`.
+- **Changed:** a wrong config now stops the container with its error, instead of a restart loop or a silently ignored value.
 - **Changed:** a failing `migration` or `onready` script is logged, and the container keeps running.
-- **Changed:** each container makes its own test certificate, as the one in the image is public. Mounted certificates are used as they are.
-- **Changed:** `/var/www/html` is no longer writable by every user, and FrankenPHP and RoadRunner no longer expose their admin ports 2019 and 6001.
-- **Changed:** `docker stop` gives the services 3 s, not 25 (`S6_KILL_GRACETIME`), and the `onexit` hook now runs.
-- **Changed:** hook files run in name order, `~` names last. Empty `PHP_*` variables count as not set, and `php` or `php-fpm` as a mere argument is left alone.
-- Add `org.shinsenter.deploy.*` image labels with the ports, health path and app commands, for deploy tools.
-- App images now share the layers of their server image. Expect one full download of each.
-- `WORDPRESS_CRON=1` works without root, with `--user <uid>:0`.
-- Fix Symfony auto migrations missing new migrations in prod, as the cache was cleared after them.
-- Fix `PHP_LISTEN`: Nginx and Apache follow it, and `*:9000` listens on all addresses.
-- Fix PHP and PHP-FPM settings or the main pool lost after a restart or with custom pool files.
-- Fix RoadRunner never turning healthy with `DEBUG=1`, and on Apache `docker stop` with `DEBUG=1` and `REQUEST_SCHEME` behind a TLS proxy.
-- Fix `SSHD_SFTP_ONLY` on Alpine, the first boot copy from `/source/`, `APP_ROOT` from the `ENV` file, and the app user's `.profile` and `.bashrc`.
-- A `TZ` with no zone file gives a warning, and containers start with fewer processes.
-- Each Docker Hub page links related images. Before upgrading from 6.x, read [the upgrade notes](docs/migrating.md#upgrading-from-6x).
+- **Changed:** each container makes its own test certificate, as the one in the image is public.
+- **Changed:** `/var/www/html` is no longer writable by every user, and admin ports 2019 and 6001 are not exposed.
+- **Changed:** `docker stop` gives services 3 s, not 25, and the `onexit` hook now runs.
+- Add `org.shinsenter.deploy.*` image labels for deploy tools.
+- `WORDPRESS_CRON=1` now works without root.
+- App images share the layers of their server image, so expect one full download.
+- Fix Symfony auto migrations missing new ones in prod, and settings lost after a restart.
+- Fix `PHP_LISTEN`, SFTP on Alpine, RoadRunner health checks and other startup bugs.
+- Upgrading? Read [the upgrade notes](docs/migrating.md#upgrading-from-6x).
 
 ## [7.0.0] - 2027-01-01
 - **Breaking:** `latest` is PHP 8.6, which rejects unknown session IDs. Some apps stay on 8.5 or 8.4.
