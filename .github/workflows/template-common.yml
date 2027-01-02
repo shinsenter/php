@@ -199,11 +199,24 @@ jobs:
           image: mirror.gcr.io/tonistiigi/binfmt:latest
 
       -
+        id: buildx
         uses: docker/setup-buildx-action@v4
-        with:
+        continue-on-error: true
+        with: &buildx_inputs
           driver-opts: |
             network=host
             image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+
+      - # One retry for a network error while pulling the BuildKit image
+        if: ${{ steps.buildx.outcome == 'failure' }}
+        name: Wait before setting up Buildx again
+        run: sleep 60
+
+      -
+        if: ${{ steps.buildx.outcome == 'failure' }}
+        name: Set up Buildx again
+        uses: docker/setup-buildx-action@v4
+        with: *buildx_inputs
 
       -
         uses: ./.github/actions/registry-login
