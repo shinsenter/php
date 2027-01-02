@@ -50,7 +50,10 @@ export TZ="${TZ:=UTC}"
 if [ ! -f "/usr/share/zoneinfo/$TZ" ]; then
     debug-echo -w "TZ=$TZ has no file in /usr/share/zoneinfo, so the system and cron stay on UTC." >&2
 elif [ "$uid" = 0 ]; then
-    ln -nsf "/usr/share/zoneinfo/$TZ" /etc/localtime
+    if ! ln -nsf "/usr/share/zoneinfo/$TZ" /etc/localtime 2>/dev/null; then
+        debug-echo -c "Cannot write to /etc. Is the filesystem read-only?" >&2
+        exit 1
+    fi
     echo "$TZ" >/etc/timezone
 fi
 
