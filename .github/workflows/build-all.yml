@@ -182,7 +182,7 @@ jobs:
   s6-overlay:
     if: ${{ needs.prepare.outputs.build_base == 'true' && (needs.prepare.outputs.apps == '' || contains(needs.prepare.outputs.apps, ' base-s6 ')) }}
     uses: ./.github/workflows/template-common.yml
-    permissions:
+    permissions: &build_permissions
       contents: read
       actions: read
       packages: write
@@ -190,32 +190,20 @@ jobs:
     secrets: inherit
     needs: [prepare]
     with:
-      app_name: "base-s6"
-      os: "alpine"
+      group_apps: "base-s6"
+      oses: "alpine"
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
 
   linux-s6:
-    name: ${{ matrix.os == '' && 'debian' || matrix.os }}-s6
     if: ${{ needs.prepare.outputs.build_base == 'true' && (needs.prepare.outputs.apps == '' || contains(needs.prepare.outputs.apps, ' base-os ')) }}
     uses: ./.github/workflows/template-common.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
+    permissions: *build_permissions
     secrets: inherit
     needs: [prepare]
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ""
-          - "ubuntu"
-          - "alpine"
     with:
-      app_name: "base-os"
-      os: ${{ matrix.os }}
+      group_apps: "base-os"
+      oses: "debian ubuntu alpine"
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
       security: ${{ needs.prepare.outputs.security }}
@@ -224,16 +212,12 @@ jobs:
 
   fpm:
     uses: ./.github/workflows/template-stack.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
+    permissions: *build_permissions
     secrets: inherit
     needs: [prepare]
     with:
       base: fpm
-      servers: '["with-apache","with-nginx"]'
+      servers: "with-apache with-nginx"
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       apps: ${{ needs.prepare.outputs.apps }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
@@ -242,16 +226,12 @@ jobs:
 
   cli:
     uses: ./.github/workflows/template-stack.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
+    permissions: *build_permissions
     secrets: inherit
     needs: [prepare]
     with:
       base: cli
-      servers: '["with-roadrunner","utl-rector"]'
+      servers: "with-roadrunner utl-rector"
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       apps: ${{ needs.prepare.outputs.apps }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
@@ -260,16 +240,12 @@ jobs:
 
   zts:
     uses: ./.github/workflows/template-stack.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
+    permissions: *build_permissions
     secrets: inherit
     needs: [prepare]
     with:
       base: zts
-      servers: '["with-f8p"]'
+      servers: "with-f8p"
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
       apps: ${{ needs.prepare.outputs.apps }}
       php_versions: ${{ needs.prepare.outputs.php_versions }}
@@ -317,14 +293,10 @@ jobs:
 
   ##########################################################
 
-  popular-apps:
-    name: ${{ matrix.app }}
-    uses: ./.github/workflows/template-php.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
+  apps:
+    name: apps ${{ matrix.php_version }}
+    uses: ./.github/workflows/template-common.yml
+    permissions: *build_permissions
     secrets: inherit
     needs: [prepare, server-cache]
     # Skipped parents only mean that the apps input did not name them
@@ -332,91 +304,38 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app:
-          - app-cakephp5
-          - app-codeigniter4
-          - app-drupal
-          - app-espocrm
-          - app-flarum
-          - app-flightphp
-          - app-grav
-          - app-hyperf
-          - app-kirby
-          - app-laravel
-          - app-magento
-          - app-matomo
-          - app-mautic
-          - app-phpmyadmin
-          - app-symfony
-          - app-wordpress
-          - app-yii
-        server:
-          - ""
+        php_version: ${{ fromJSON(needs.prepare.outputs.php_versions) }}
     with:
-      app_name: ${{ matrix.app }}
-      apps: ${{ needs.prepare.outputs.apps }}
-      server: ${{ matrix.server }}
-      tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
-      php_versions: ${{ needs.prepare.outputs.php_versions }}
-      force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
-
-  other-apps:
-    name: ${{ matrix.app }}
-    uses: ./.github/workflows/template-php.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
-    secrets: inherit
-    needs: [prepare, server-cache]
-    # Skipped parents only mean that the apps input did not name them
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        app:
-          - app-spiral
-    with:
-      app_name: ${{ matrix.app }}
+      group_apps: >-
+        app-cakephp5 app-codeigniter4 app-drupal app-espocrm app-flarum
+        app-flightphp app-grav app-hyperf app-kirby app-laravel app-magento
+        app-matomo app-mautic app-phpmyadmin app-symfony app-wordpress app-yii
+        app-spiral
+      php_version: ${{ matrix.php_version }}
       apps: ${{ needs.prepare.outputs.apps }}
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
-      php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
 
+  # Built on the apps above
   extended-apps:
-    name: ${{ matrix.app }}
-    uses: ./.github/workflows/template-php.yml
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-      id-token: write
+    name: extended-apps ${{ matrix.php_version }}
+    uses: ./.github/workflows/template-common.yml
+    permissions: *build_permissions
     secrets: inherit
-    needs: [prepare, popular-apps]
-    # Skipped parents only mean that the apps input did not name them
+    needs: [prepare, apps]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.prepare.outputs.apps != '' || !contains(needs.*.result, 'skipped')) }}
     strategy:
       fail-fast: false
       matrix:
-        app:
-          - app-bagisto
-          - app-bedrock
-          - app-coolify
-          - app-craftcms
-          - app-invoiceshelf
-          - app-joomla
-          - app-nextcloud
-          - app-prestashop
-          - app-shopware
-          - app-statamic
-          - app-sulu
-          - app-tempest
+        php_version: ${{ fromJSON(needs.prepare.outputs.php_versions) }}
     with:
-      app_name: ${{ matrix.app }}
+      group_apps: >-
+        app-bagisto app-bedrock app-coolify app-craftcms app-invoiceshelf
+        app-joomla app-nextcloud app-prestashop app-shopware app-statamic
+        app-sulu app-tempest
+      php_version: ${{ matrix.php_version }}
       apps: ${{ needs.prepare.outputs.apps }}
       tag_prefix: ${{ needs.prepare.outputs.tag_prefix }}
-      php_versions: ${{ needs.prepare.outputs.php_versions }}
       force_build: ${{ fromJSON(needs.prepare.outputs.force_build) }}
 
 ################################################################################
@@ -426,7 +345,7 @@ jobs:
 
   readme:
     name: Docker Hub READMEs
-    needs: [prepare, s6-overlay, linux-s6, fpm, cli, zts, popular-apps, other-apps, extended-apps]
+    needs: [prepare, s6-overlay, linux-s6, fpm, cli, zts, apps, extended-apps]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && !inputs.dry_run }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
@@ -472,7 +391,7 @@ jobs:
 
   scan:
     name: Trivy scan
-    needs: [s6-overlay, linux-s6, fpm, cli, zts, popular-apps, other-apps, extended-apps]
+    needs: [s6-overlay, linux-s6, fpm, cli, zts, apps, extended-apps]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 90

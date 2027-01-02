@@ -1481,11 +1481,43 @@ test_helpers() {
     check_not "security targets: another os" is_security_target "cli:debian:8.4" cli alpine 8.4
     check_not "security targets: a longer app name" is_security_target "with-nginx:debian:8.4" nginx "" 8.4
 
-    check_eq "build_plan: skip defaults to 0" "skip=0" "$(build_plan linux/amd64 | sed -n 1p)"
-    check_eq "build_plan: skip=1 is kept" "skip=1" "$(build_plan linux/amd64 1 | sed -n 1p)"
-    check_eq "build_plan: one entry per platform" "3" "$(build_plan linux/amd64,linux/arm/v7,linux/arm64/v8 0 | sed -n 2p | sed 's/^matrix=//' | jq length)"
-    check_eq "build_plan: no platform skips" "skip=1" "$(build_plan '' 0 | sed -n 1p)"
-    check_eq "build_plan: no platform keeps a dummy entry" "none" "$(build_plan '' 0 | sed -n 2p | sed 's/^matrix=//' | jq -r '.[0].slug')"
+    # A config.sh that builds fpm on two platforms, skips cli and fails on zts
+    local stub="$tmp/plan-stub" out
+    mkdir -p "$stub/build"
+    cat >"$stub/build/config.sh" <<'STUB'
+#!/usr/bin/env bash
+case "$2" in zts) exit 1 ;; cli) skip=1 ;; *) skip=0 ;; esac
+{
+    echo "SKIP_BUILD=$skip"
+    echo "BUILD_PLATFORM=linux/amd64,linux/arm64"
+    echo "BUILD_FINGERPRINT=fp-$2-$1"
+    echo "BUILD_NAME=shinsenter/php"
+    echo "BUILD_TAG=shinsenter/php:$3-$2"
+    echo "BUILD_README=$BASE_DIR/src/php/$2/README.md"
+    echo "BUILD_DESC=a b"
+    echo "UPDATE_README=$([ "$2" = cli ] && echo 1 || echo 0)"
+} >>"$BUILD_ENV_FILE"
+STUB
+    chmod +x "$stub/build/config.sh"
+    planned() { BASE_DIR="$stub" plan_images "$tmp/plan-$1" 8.5 "$2" "debian alpine" "$3" >/dev/null 2>&1; }
+    rows() { BASE_DIR="$stub" plan_outputs "$tmp/plan-$1" | sed -n 's/^matrix=//p'; }
+
+    planned all "cli fpm" ""
+    check_eq "plan: rows only for the images that need a build" "fpm-alpine-8.5 fpm-debian-8.5" \
+        "$(rows all | jq -r '[.[].id] | unique | join(" ")')"
+    check_eq "plan: one row per platform" "4" "$(rows all | jq length)"
+    check_eq "plan: each row knows its platforms" "2|linux-amd64 linux-arm64|fp-fpm-alpine" \
+        "$(rows all | jq -r 'map(select(.id == "fpm-alpine-8.5"))[0] | "\(.expected)|\(.slugs)|\(.fingerprint)"')"
+    out="$(BASE_DIR="$stub" plan_outputs "$tmp/plan-all")"
+    check_eq "plan: the env of each image" "BUILD_TAG=shinsenter/php:8.5-fpm" \
+        "$(sed -n 's/^envs=//p' <<<"$out" | jq -r '.["fpm-debian-8.5"]' | grep '^BUILD_TAG=')"
+    check_eq "plan: a README record for the image that updates it" "shinsenter/php|src/php/cli/README.md|a b" \
+        "$(cat "$tmp/plan-all"/readme/readme-* | sort -u | tr '\t' '|')"
+
+    planned only "cli fpm" " cli "
+    check_eq "plan: the apps filter" "skip=1" "$(BASE_DIR="$stub" plan_outputs "$tmp/plan-only" | sed -n 1p)"
+    check_not "plan: a failed image fails the plan" planned failed "zts fpm" ""
+    check_eq "plan: the other images still build" "4" "$(rows failed | jq length)"
 
     local data='# comment
 apcu 8.4 8.5

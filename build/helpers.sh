@@ -434,16 +434,75 @@ plan_matrix() {
         })'
 }
 
-build_plan() {
-    local matrix skip="${2:-0}"
+env_value() {
+    sed -n "s/^$1=//p" "$2" | tail -n 1
+}
 
-    matrix="$(plan_matrix "$1")"
-    if [ "$matrix" = "[]" ]; then
-        skip=1
-        matrix='[{"platform":"none","slug":"none","runner":"ubuntu-26.04","qemu":""}]'
+# Writes <dir>/<id>.env, and <dir>/<id>.rows with one row per platform
+# when the image needs a build
+plan_image() {
+    local dir="$1" id="$2" os="$3" app="$4" php_version="$5"
+    local env="$dir/$id.env" platforms fingerprint readme
+
+    rm -f "$env" "$dir/$id.rows"
+    if ! GITHUB_ENV=/dev/null BUILD_ENV_FILE="$env" \
+        "$BASE_DIR/build/config.sh" "$os" "$app" "$php_version" >"$dir/$id.log" 2>&1; then
+        cat "$dir/$id.log" >&2
+        return 1
     fi
-    echo "skip=$skip"
+
+    readme="$(env_value BUILD_README "$env")"
+    if [ "$(env_value UPDATE_README "$env")" = "1" ] && [ -n "$readme" ]; then
+        printf '%s\t%s\t%s\n' "$(env_value BUILD_NAME "$env")" "${readme#"$BASE_DIR"/}" "$(env_value BUILD_DESC "$env")" \
+            >"$dir/readme/readme-$(printf '%s' "$(env_value BUILD_NAME "$env") $(env_value BUILD_TAG "$env")" | md5sum | cut -c1-12)"
+    fi
+
+    [ "$(env_value SKIP_BUILD "$env")" = "1" ] && return 0
+    platforms="$(env_value BUILD_PLATFORM "$env")"
+    fingerprint="$(env_value BUILD_FINGERPRINT "$env")"
+    plan_matrix "$platforms" | jq -c --arg id "$id" --arg name "$php_version $app ${os:-debian}" --arg fingerprint "$fingerprint" '
+        map(.slug) as $slugs
+        | map(. + {id: $id, name: $name, fingerprint: $fingerprint, expected: ($slugs | length), slugs: ($slugs | join(" "))})' \
+        >"$dir/$id.rows"
+}
+
+# One plan for a group of images of one PHP version: each app on each OS
+# ("debian" stands for the empty OS), only the apps named in the filter
+# when it is set. A failed image is reported, the others are still planned.
+plan_images() {
+    local dir="$1" php_version="$2" apps="$3" oses="$4" filter="$5"
+    local app os status=0
+
+    mkdir -p "$dir/readme"
+    for app in $apps; do
+        [ -z "$filter" ] || [[ "$filter" == *" $app "* ]] || continue
+        for os in $oses; do
+            [ "$os" = "debian" ] && os=""
+            plan_image "$dir" "$app-${os:-debian}${php_version:+-$php_version}" "$os" "$app" "$php_version" || {
+                echo "::error::Cannot plan $app ${os:-debian} $php_version"
+                status=1
+            }
+        done
+    done
+    return $status
+}
+
+# The outputs of a plan job: skip, the build rows, and the env of each image
+plan_outputs() {
+    local dir="$1" matrix
+
+    matrix="$(cat "$dir"/*.rows 2>/dev/null | jq -cs 'add // []')"
+    if [ "$matrix" = "[]" ]; then
+        echo "skip=1"
+        echo 'matrix=[{"id":"none","name":"none","platform":"none","slug":"none","runner":"ubuntu-26.04","qemu":""}]'
+        echo "envs={}"
+        return 0
+    fi
+    echo "skip=0"
     echo "matrix=$matrix"
+    echo "envs=$(jq -r '.[].id' <<<"$matrix" | sort -u | while read -r id; do
+        jq -Rs --arg id "$id" '{($id): .}' "$dir/$id.env"
+    done | jq -cs add)"
 }
 
 github_env() {
