@@ -85,6 +85,37 @@ finish() {
     [ "$FAILED" -eq 0 ]
 }
 
+# The README of a Docker Hub page in build/related.txt, empty when none
+readme_of() {
+    local file
+    case "$1" in
+        php)           file=README.md ;;
+        phpfpm-nginx)  file=src/php/with-nginx/README.md ;;
+        phpfpm-apache) file=src/php/with-apache/README.md ;;
+        frankenphp)    file=src/php/with-f8p/README.md ;;
+        roadrunner)    file=src/php/with-roadrunner/README.md ;;
+        base-os|base-s6) file="src/php/$1/README.md" ;;
+        *) file="src/webapps/$1/README.md"
+           [ -f "$BASE_DIR/$file" ] || file="src/utilities/$1/README.md" ;;
+    esac
+    [ -f "$BASE_DIR/$file" ] && echo "$file"
+}
+
+# The "Related images" block that build/related.txt gives a page
+related_block() {
+    local name
+    echo "## Related images"
+    echo
+    for name in $(sed -n "s/^$1://p" "$BASE_DIR/build/related.txt"); do
+        echo "- [shinsenter/$name](https://hub.docker.com/r/shinsenter/$name)"
+    done
+}
+
+# The block in a README, up to the next heading. $( ) drops the blank lines
+readme_block() {
+    awk '/^## / { on = ($0 == "## Related images") } on' "$1"
+}
+
 test_lint() {
     cd "$BASE_DIR" || exit 1
 
@@ -137,6 +168,23 @@ test_lint() {
     # Docker Hub cuts a longer description
     check_eq "READMEs over the Docker Hub limit of 25000 bytes" "" \
         "$(find README.md src -name README.md -size +25000c)"
+
+    # Each image page links the images that build/related.txt lists for it
+    local page name names readme unknown="" unlisted=""
+    while IFS=: read -r page names; do
+        readme="$(readme_of "$page")"
+        for name in $page $names; do
+            [ -n "$(readme_of "$name")" ] || unknown="$unknown $name"
+        done
+        [ -n "$readme" ] || continue
+        check_eq "Related images in $readme differ from build/related.txt" \
+            "$(related_block "$page")" "$(readme_block "$readme")"
+    done < <(grep -E '^[a-z0-9-]+:' build/related.txt)
+    check_eq "names in build/related.txt with no image folder" "" "${unknown# }"
+    for readme in README.md src/php/with-*/README.md src/php/base-*/README.md src/webapps/*/README.md src/utilities/*/README.md; do
+        grep -q '^## Related images$' "$readme" || unlisted="$unlisted $readme"
+    done
+    check_eq "image READMEs without related images" "" "${unlisted# }"
 
     # PHP that reads its script from stdin has no STDIN, STDOUT or STDERR
     # before PHP 8.3. php -r and script files have them

@@ -89,6 +89,13 @@ ADD --chown=$APP_USER:$APP_GROUP ./symfony/ /var/www/html/
 Tags start at PHP 7.2. Existing projects were tested with Symfony 2.8 (`php7.2`), 3.4 (`php7.4`) and 5.4 (`php7.2` and `php8.0`). For 2.8 and 3.4, the image serves `web/` when there is no `public/`. Projects with `app/console` work too. A new project gets Symfony 5.4 up to `php8.0`.
 
 
+## Related images
+
+- [shinsenter/phpfpm-apache](https://hub.docker.com/r/shinsenter/phpfpm-apache)
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+- [shinsenter/rector](https://hub.docker.com/r/shinsenter/rector)
+
+
 ## Support the project
 
 Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:

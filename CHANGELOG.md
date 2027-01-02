@@ -23,7 +23,7 @@ All notable changes to this project are documented in this file.
 - Fix the first boot copy from `/source/`: copied symlinks belong to the app user, a failed copy says so, and zip projects extract quietly.
 - Fix the app user's `.profile` and `.bashrc`, which it could not read, and `APP_ROOT` from the `ENV` file, which `with-env` ignored.
 - A `TZ` the system has no zone for now gives a warning, and a read-only filesystem a clear error.
-- The upgrade notes list every change from 6.x in [Upgrading from 6.x](docs/migrating.md#upgrading-from-6x). Containers start faster, with fewer processes.
+- The upgrade notes list every change from 6.x in [Upgrading from 6.x](docs/migrating.md#upgrading-from-6x), and each Docker Hub page links its related images. Containers start faster, with fewer processes.
 
 ## [7.0.0] - 2027-01-01
 - **Breaking:** `latest` is PHP 8.6, which rejects unknown session IDs. Some apps stay on 8.5 or 8.4.

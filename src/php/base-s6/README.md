@@ -42,6 +42,11 @@ ENTRYPOINT ["/init"]
 - linux/s390x
 
 
+## Related images
+
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+
+
 ## Support the project
 
 Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:

@@ -250,6 +250,11 @@ These Docker images include additional environment variables for fine-tuning con
 | `SUPERVISOR_PHP_COMMAND` | Not set | Overrides the container's default entrypoint with a custom PHP command to serve the application. Quotes group arguments that contain spaces. | `php -S localhost:80 index.php` |
 
 
+## Related images
+
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+
+
 ## Support the project
 
 Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:

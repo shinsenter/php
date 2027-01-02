@@ -241,6 +241,13 @@ docker push your-repo/rector:stable
 ```
 
 
+## Related images
+
+- [shinsenter/php](https://hub.docker.com/r/shinsenter/php)
+- [shinsenter/laravel](https://hub.docker.com/r/shinsenter/laravel)
+- [shinsenter/symfony](https://hub.docker.com/r/shinsenter/symfony)
+
+
 ## Support the project
 
 Keeping these images rebuilt for every PHP release takes ongoing work. If they save you time, you can help keep them going:

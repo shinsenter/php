@@ -32,7 +32,7 @@ Markdown: full sentences end with a period; headings, labels, fragments, the slo
 
 ### Requirement: Published docs
 
-Line 3 of each image `README.md` in `src/` SHALL be the one-line description (`build/config.sh` publishes it to Docker Hub), with absolute links. Every image doc SHALL be listed in `llms.txt`.
+Line 3 of each image `README.md` in `src/` SHALL be the one-line description (`build/config.sh` publishes it to Docker Hub), with absolute links. Every image doc SHALL be listed in `llms.txt`. Each image README SHALL have a "Related images" block near its end, of at most five links, built from `build/related.txt`; `tests/run.sh lint` fails on a difference.
 
 ### Requirement: KNOWN_ISSUES.md
 
