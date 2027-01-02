@@ -3,6 +3,20 @@
 All notable changes to this project are documented in this file.
 
 
+## [7.1.0] - 2027-01-03
+- **Changed:** a wrong config stops the container with its error, instead of a restart loop or a silently ignored value.
+- **Changed:** a failing `first-run`, `rebooted`, `onboot` or `bootstrap` script stops the container, now also in `/etc/hooks/`. A failing `migration` or `onready` script in your app is only logged, and the container keeps running.
+- **Changed:** each container makes its own test certificate, `/var/www/html` is no longer writable by every user, and ports 2019 and 6001 are not exposed.
+- **Changed:** `docker stop` takes seconds, not 25, when no request is running, and the `onexit` hook now runs.
+- Server images share the layers of their PHP image, and app images those of their server, so updates pull less. Expect one full download first.
+- `build/docker-squash` gets `--parent`, which squashes an image onto the one it was built on and keeps its layers.
+- Build all runs each PHP version as its own chain of image groups, so a version waits for no other.
+- Add `org.shinsenter.deploy.*` image labels for deploy tools, and `WORDPRESS_CRON=1` works without root.
+- Fix the RoadRunner PHP 8.0 sample app that never started, FrankenPHP HTTPS for clients connecting by IP, and a false `nginx -t` warning in the build.
+- Fix `PHP_LISTEN`, Symfony auto migrations missing new ones in prod, settings lost after a restart, SFTP on Alpine and RoadRunner health checks.
+- The license is now stated as GPL-3.0-or-later in file headers, image labels and docs.
+- Upgrading? Read [the upgrade notes](docs/migrating.md#upgrading-from-6x).
+
 ## [7.0.0] - 2027-01-01
 - **Breaking:** `latest` is PHP 8.6, which rejects unknown session IDs. Some apps stay on 8.5 or 8.4.
 - **Breaking:** Apache trusts `X-Forwarded-*` only from `TRUSTED_PROXIES` (#456), and RoadRunner serves static files from `DOCUMENT_ROOT` only.
@@ -177,7 +191,7 @@ If these images help you, you can donate via [PayPal](https://www.paypal.me/shin
 
 ## License
 
-This project is licensed under the terms of the [GNU General Public License v3.0](https://code.shin.company/php/blob/main/LICENSE).
+This project is licensed under the terms of the [GNU General Public License v3.0 or later](https://code.shin.company/php/blob/main/LICENSE).
 
 If you use or build on any of its ideas, please credit the author.
 
