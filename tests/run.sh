@@ -420,6 +420,7 @@ echo 'user = www-data'
 echo 'group = www-data'
 echo 'listen = 9000'
 echo 'pm = dynamic'
+echo 'request_terminate_timeout = 0'
 echo 'pm.max_children = 5'
 echo '[two]'
 echo 'user = www-data'
@@ -467,6 +468,13 @@ STUB
         "[01-Jan-2027 00:00:00] ERROR: [bad.conf:5] unable to parse" \
         "$(env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config 2>&1 >/dev/null)"
     check_not "FPM pools: and the generated file has no pool" grep -q '^\[www\]' "$tmp/php-fpm.d/zz-docker-shinsenter-php.conf"
+    rm "$tmp"/php-fpm.d/*.conf
+
+    # FPM refuses an empty time, and Compose passes ${X} of an unset X as empty
+    env PATH="$tmp:$PATH" PHP_INI_DIR="$tmp/php" PHP_REQUEST_TERMINATE_TIMEOUT= \
+        bash "$BASE_DIR/src/php/common/php/shell-php/php-envvars" write_static_config >/dev/null 2>&1
+    check_not "FPM pools: an empty variable writes no empty setting" \
+        grep -qE '^request_terminate_timeout = ?$' "$tmp/php-fpm.d/zz-docker-shinsenter-php.conf"
     rm "$tmp"/php-fpm.d/*.conf
 
     # The service runs FPM as root when a pool names no user

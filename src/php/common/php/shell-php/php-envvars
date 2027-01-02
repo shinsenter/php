@@ -539,7 +539,8 @@ final class DockerPHP
 
                 if (array_key_exists($key, $defaults)) {
                     $conf[] = "{$key} = {$defaults[$key]}";
-                } elseif ($this->$env_key === '' && is_null($val) && !$none) {
+                } elseif ($this->$env_key === '' && !$none) {
+                    // Empty is not set: Compose passes ${X} of an unset X as empty
                     $conf[] = ";{$key} = none";
                 } elseif ($dynamic && !$literal) {
                     $conf[] = "{$key} = \${{$env_key}}";
