@@ -32,7 +32,7 @@ These images are based on the [official PHP Docker images](https://hub.docker.co
 They include the latest Composer and common web servers - [Apache2](https://httpd.apache.org), [Nginx](https://nginx.org), [RoadRunner](https://roadrunner.dev), and [FrankenPHP](https://frankenphp.dev) - so you don't need to install them separately.
 
 > [!NOTE]
-> We slim these images down with the [docker-squash](https://code.shin.company/docker-squash) project, so pulls are faster and they use less disk and memory than the official images they're based on.
+> We slim these images down with the [docker-squash](https://code.shin.company/docker-squash) project to keep pulls and disk use small.
 >
 > New builds use zstd layer compression, which makes images smaller to pull. Pulling them needs Docker Engine 23.0 or later, or containerd 1.5 or later (Kubernetes included). On an older runtime the pull fails. A tag that has not been rebuilt yet keeps its gzip layers.
 
@@ -57,15 +57,7 @@ docker run -p 80:80 -p 443:443 -p 443:443/udp \
 
 ## Why use these images
 
-**Add extensions in one line.** With the official image you install the system libraries yourself, and you still need a web server:
-
-```Dockerfile
-FROM php:8.6-fpm
-RUN  apt-get update && apt-get install -y libicu-dev libzip-dev \
-    && docker-php-ext-install intl zip
-```
-
-Here Nginx is already set up, and `phpaddmod` finds the libraries for you:
+**Add extensions in one line.** Nginx is already set up, and `phpaddmod` finds the system libraries for you:
 
 ```Dockerfile
 FROM shinsenter/php:8.6-fpm-nginx
@@ -91,8 +83,6 @@ docker run -p 80:80 -p 443:443 \
     -v ./my-app:/var/www/html \
     shinsenter/laravel:latest
 ```
-
-**Pull less.** Compressed size of `8.4-fpm-nginx` on amd64, read from Docker Hub on 2026-12-30: 85 MB here and 198 MB for `serversideup/php`. On arm64 it is 81 MB and 190 MB; on Alpine the gap is small (47 MB and 51 MB on amd64).
 
 
 ## Getting Started
