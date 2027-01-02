@@ -14,8 +14,8 @@ echo 'Configure Apache2'
 
 env-default '# Environment variables for Apache2'
 env-default APACHE_LOG_LEVEL 'error'
-env-default APACHE_ERROR_LOG '$(log-path stderr)'
-env-default APACHE_ACCESS_LOG '$(log-path stdout)'
+env-default APACHE_ERROR_LOG '$_stderr'
+env-default APACHE_ACCESS_LOG '$_stdout'
 env-default APACHE_ALLOW_OVERRIDE 'all'
 env-default APACHE_BROTLI_QUALITY '5'
 env-default APACHE_DEFLATE_LEVEL '5'
@@ -93,11 +93,14 @@ fi
 
 if has-cmd s6-service; then
     s6-service apache requires php-fpm
-    s6-service apache longrun '#!/usr/bin/env bash
+    s6-service apache longrun '#!/bin/bash
 if [ -f /etc/apache2/envvars ]; then source /etc/apache2/envvars; fi
 \rm -f "${APACHE_PID:-/run/apache2.pid}" || true
+# With -X, Apache ignores SIGWINCH and stops only on SIGTERM
+debug=""
+if is-debug; then echo SIGTERM >down-signal || true; debug="-X"; fi
 exec wait-for "$(s6-service apache depends php-fpm && echo $PHP_LISTEN)" \
-    apache2 -E "$(log-path stderr)" -DFOREGROUND $(is-debug && echo '-X')
+    apache2 -E "$(log-path stderr)" -DFOREGROUND $debug
 '
     # SIGWINCH is the graceful stop of Apache
     s6-service apache down-signal SIGWINCH

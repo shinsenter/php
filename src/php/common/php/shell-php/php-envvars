@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -7,9 +7,29 @@
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
 if ! has-cmd php; then exit 0; fi
+
+# The files this script writes, PHP below gets them as its first arguments
+if [ -n "$PHP_INI_DIR" ]; then
+    php_conf="$PHP_INI_DIR/conf.d/zz-docker-shinsenter-php.ini"
+    fpm_conf="$PHP_INI_DIR-fpm.d/zz-docker-shinsenter-php.conf"
+else
+    php_conf=/etc/php/conf.d/zz-docker-shinsenter-php.ini
+    fpm_conf=/etc/php/php-fpm.d/zz-docker-shinsenter-php.conf
+fi
+
+# The services ask for a path at each start, it needs no PHP
+case "$*" in
+php_conf) printf '%s' "$php_conf"; exit 0 ;;
+fpm_conf) printf '%s' "$fpm_conf"; exit 0 ;;
+esac
+
+# Files of old releases
 if [ -d "$PHP_INI_DIR" ]; then find "$PHP_INI_DIR"* -type f -name '*generated-settings*' -delete; fi
 
-exec with-env php -d variables_order=EGPCS -- "$@" <<'DockerPHP'
+# The settings of the user are for the apps: this script runs commands and
+# writes files outside their folders, and must not load their code
+exec with-env php -d variables_order=EGPCS -d disable_functions= -d open_basedir= \
+    -d auto_prepend_file= -d auto_append_file= -- "$php_conf" "$fpm_conf" "$@" <<'DockerPHP'
 <?php
 
 define('DEBUG_MODE', (bool) trim((string) shell_exec('is-debug && echo 1 || echo 0')));
@@ -86,20 +106,14 @@ final class DockerPHP
     private $loaded = false;
 
     public function __construct(
-        $php_env_file  = '',
-        $php_conf_file = 'custom.ini',
-        $fpm_conf_file = 'custom.conf',
+        $php_env_file,
+        $php_conf_path,
+        $fpm_conf_path,
         $prefix = null
     ) {
-        $this->php_env_file = $php_env_file;
-
-        if (!empty($_ENV['PHP_INI_DIR'])) {
-            $this->php_conf_path = "{$_ENV['PHP_INI_DIR']}/conf.d/$php_conf_file";
-            $this->fpm_conf_path = "{$_ENV['PHP_INI_DIR']}-fpm.d/$fpm_conf_file";
-        } else {
-            $this->php_conf_path = "/etc/php/conf.d/$php_conf_file";
-            $this->fpm_conf_path = "/etc/php/php-fpm.d/$fpm_conf_file";
-        }
+        $this->php_env_file  = $php_env_file;
+        $this->php_conf_path = $php_conf_path;
+        $this->fpm_conf_path = $fpm_conf_path;
     }
 
     public function __set($key, $val)
@@ -188,7 +202,7 @@ final class DockerPHP
         }, $content);
 
         if (null === $content) {
-            fwrite(STDERR, "Cannot update $file\n");
+            file_put_contents('php://stderr', "Cannot update $file\n");
             return;
         }
 
@@ -291,28 +305,29 @@ final class DockerPHP
 
     private function get_fpm_ini()
     {
-        // The last run may have renamed the main pool. Next to [www] that is
-        // two pools on one address, and FPM then dumps nothing
-        $written = null;
-        if ('www' !== $this->pool_name() && is_writable($this->fpm_conf_path)) {
-            $written = file_get_contents($this->fpm_conf_path);
-            $headers = ["\n[{$this->pool_name()}]\n", "\n[\${PHP_POOL_NAME}]\n"];
-            file_put_contents($this->fpm_conf_path, str_replace($headers, "\n[www]\n", $written));
-        }
+        // FPM reads every pool file but the last generated one: with a wrong
+        // value or a renamed pool in it, FPM would dump nothing
+        $files = array_diff(glob(dirname($this->fpm_conf_path) . '/*.conf'), [$this->fpm_conf_path]);
+        $main  = tempnam(sys_get_temp_dir(), 'fpm');
+        file_put_contents($main, "[global]\ninclude=" . implode("\ninclude=", $files) . "\n");
 
         exec(
-            "php-fpm -n -d log_level=notice -tt 2>&1 | sed -e 's#^.*\?NOTICE:[ \t]*##' | uniq | grep '[=\[]'",
+            "php-fpm -n -d log_level=notice -tt --allow-to-run-as-root -y $main 2>&1 | sed -e 's#^.*\?NOTICE:[ \t]*##' | uniq | grep '[=\[]'",
             $lines
         );
-
-        if (null !== $written) {
-            file_put_contents($this->fpm_conf_path, $written);
-        }
+        unlink($main);
 
         $outputs = [];
         $scope   = 'global';
 
         foreach ($lines as $line) {
+            // A file FPM cannot read, the generated one has no pool then
+            // and the config test stops the container
+            if (preg_match('/\] (?:ERROR|ALERT): /', $line)) {
+                file_put_contents('php://stderr', "$line\n");
+                continue;
+            }
+
             if (preg_match("/^\[(.+)\]/", $line, $matches)) {
                 $scope = (strtolower($matches[1]) == 'general') ? 'global' : $matches[1];
                 continue;
@@ -522,16 +537,23 @@ final class DockerPHP
                 $none = 'session.cookie_samesite' === $key && isset($_ENV[$env_key])
                     && 'none' === strtolower($_ENV[$env_key]);
 
+                // FPM takes a bare port for all addresses: it looks "*" up as
+                // a host name, which musl cannot resolve and glibc binds to ::1
+                $any = 'listen' === $key && isset($_ENV[$env_key])
+                    && 0 === strpos($_ENV[$env_key], '*:');
+
                 if (array_key_exists($key, $defaults)) {
                     $conf[] = "{$key} = {$defaults[$key]}";
-                } elseif ($this->$env_key === '' && is_null($val) && !$none) {
+                } elseif ($this->$env_key === '' && !$none) {
+                    // Empty is not set: Compose passes ${X} of an unset X as empty
                     $conf[] = ";{$key} = none";
-                } elseif ($dynamic && !$literal) {
+                } elseif ($dynamic && !$literal && !$any) {
                     $conf[] = "{$key} = \${{$env_key}}";
                 } else {
                     if (array_key_exists($env_key, $_ENV)) {
                         $val = $this->clean_val($_ENV[$env_key]);
                         $val = $none ? '"None"' : $val;
+                        $val = $any ? substr($val, 2) : $val;
                     }
 
                     $conf[] = "{$key} = " . ($literal ? $val : $this->ini_val($val));
@@ -548,13 +570,16 @@ final class DockerPHP
 ################################################################################
 date_default_timezone_set(empty($_ENV['TZ']) ? 'UTC' : $_ENV['TZ']);
 
+// The shell part above passes the two config paths first
 $arguments = $argv;
 array_shift($arguments);
+$php_conf_path = array_shift($arguments);
+$fpm_conf_path = array_shift($arguments);
 
 $instance = new DockerPHP(
     '',
-    'zz-docker-shinsenter-php.ini',
-    'zz-docker-shinsenter-php.conf',
+    $php_conf_path,
+    $fpm_conf_path,
     'PHP'
 );
 

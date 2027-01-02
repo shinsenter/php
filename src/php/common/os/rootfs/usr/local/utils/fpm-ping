@@ -1,6 +1,7 @@
 <?php
 // FastCGI by hand, as the images ship no FastCGI client
-$listen = getenv('PHP_LISTEN') ?: '9000';
+// FPM binds * to a local address, which PHP cannot resolve
+$listen = preg_replace('/^\*:/', 'localhost:', getenv('PHP_LISTEN') ?: '9000');
 $path = getenv('PHP_PING_PATH') ?: '/ping';
 
 if ($listen[0] === '/') {

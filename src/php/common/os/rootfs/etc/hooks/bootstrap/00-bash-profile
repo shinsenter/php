@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -15,13 +15,11 @@ env_check='[ -f "$ENV" ] && [ -z "$ENV_LOADED" ] && source "$ENV" &>/dev/null &&
 for profile in {"$user_dir",/root}/{.bashrc,.profile}; do
     if [ -z "$profile" ]; then continue; fi
     [ -e "$profile" ] || touch "$profile"
-    if [[ "$(<"$profile")" != *"$env_check"* ]]; then
-        tmp_file="$(mktemp)"
-        {
-            echo "$env_check"
-            echo ""
-            cat "$profile"
-        } >"$tmp_file"
-        mv -f "$tmp_file" "$profile"
+    # Written in place, so the file keeps its owner and mode
+    content="$(<"$profile")"
+    if [[ "$content" != *"$env_check"* ]]; then
+        printf '%s\n\n%s\n' "$env_check" "$content" >"$profile"
     fi
+    # Older releases left them 0600 root, which the app user cannot read
+    find "$profile" -user 0 -perm 600 -exec chmod 644 {} +
 done

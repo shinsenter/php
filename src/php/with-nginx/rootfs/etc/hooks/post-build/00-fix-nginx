@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 ################################################################################
 #     These setups are part of the project: https://code.shin.company/php
 #     Please respect the intellectual effort that went into creating them.
@@ -6,6 +6,13 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
+# init-nginx writes these at start, nginx -t needs them now
+vars=/etc/nginx/custom.d/00-set-variables.conf
+if [ ! -e "$vars" ]; then
+    trap 'rm -f "$vars"' EXIT
+    printf 'set $APP_PATH /;\nset $APP_ROOT /;\n' >"$vars"
+fi
+
 # Disable TLSv1.3 when not supported
 if nginx-has-error 'invalid value "TLSv1.3"'; then
     echo 'Disable TLSv1.3 because it is not supported in this Nginx version'

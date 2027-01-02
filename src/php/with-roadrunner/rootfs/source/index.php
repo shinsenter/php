@@ -1,40 +1,25 @@
 <?php
 require __DIR__ . '/vendor/autoload.php';
 
-use Nyholm\Psr7\Response;
-use Nyholm\Psr7\Factory\Psr17Factory;
-
+use Spiral\Goridge\Frame;
+use Spiral\Goridge\Relay;
+use Spiral\RoadRunner\Environment;
 use Spiral\RoadRunner\Worker;
-use Spiral\RoadRunner\Http\PSR7Worker;
 
-$worker  = Worker::create();
-$factory = new Psr17Factory();
-$psr7    = new PSR7Worker($worker, $factory, $factory, $factory);
+// No spiral/roadrunner-http: each release for PHP 8.0 has a security advisory.
+// The header is the protobuf message Response{status: 200}.
+$relay  = Relay::create(Environment::fromGlobals()->getRelayAddress());
+$worker = new Worker($relay);
+$header = "\x08\xC8\x01";
 
-while (true) {
-    try {
-        $request = $psr7->waitRequest();
-        if ($request === null) {
-            break;
-        }
-    } catch (\Throwable $e) {
-        $psr7->respond(new Response(400));
-        continue;
+while ($worker->waitPayload()) {
+    ob_start();
+    if ((bool) trim((string) shell_exec('is-debug && echo 1 || echo 0'))) {
+        phpinfo();
+    } else {
+        echo 'It works!';
     }
 
-    try {
-        ob_start();
-        if ((bool) trim((string) shell_exec('is-debug && echo 1 || echo 0'))) {
-            phpinfo();
-        } else {
-            echo 'It works!';
-        }
-        $html = ob_get_contents();
-        ob_clean();
-
-        $psr7->respond(new Response(200, [], $html));
-    } catch (\Throwable $e) {
-        $psr7->respond(new Response(500, [], 'Something went wrong!'));
-        $psr7->getWorker()->error((string)$e);
-    }
+    $body = (string) ob_get_clean();
+    $relay->send(new Frame($header . $body, [strlen($header)], Frame::CODEC_PROTO));
 }

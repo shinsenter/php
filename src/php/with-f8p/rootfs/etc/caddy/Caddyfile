@@ -4,6 +4,9 @@
 	http_port {$CADDY_HTTP_PORT:80}
 	https_port {$CADDY_HTTPS_PORT:443}
 
+	# Certificate for clients that send no name, such as those connecting by IP
+	default_sni {$CADDY_DEFAULT_SNI:localhost}
+
 	{$CADDY_GLOBAL_OPTIONS}
 
 	# Let running requests finish on stop, within the s6 stop timeout

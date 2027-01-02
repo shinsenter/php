@@ -1,0 +1,20 @@
+#!/bin/bash
+################################################################################
+#     These setups are part of the project: https://code.shin.company/php
+#     Please respect the intellectual effort that went into creating them.
+#     If you use or copy these ideas, proper credit would be appreciated.
+#      - Author:  Mai Nhut Tan <shin@shin.company>
+#      - License: https://code.shin.company/php/blob/main/LICENSE
+################################################################################
+# s6 runs this each time rr exits. An error in the config stops rr before
+# it serves ("..._init:"), and would only restart it in a loop
+error=/run/roadrunner.err
+[ -s "$error" ] || exit 0
+cat "$error" >&2
+grep -q '_init:' "$error" || exit 0
+
+debug-echo -c "The config above is wrong, so the container stops." >&2
+echo 1 >/run/s6-linux-init-container-results/exitcode
+# The start waits for a healthy server, the stop would wait for the start
+pkill -f "~verify-server/run" || true
+exec /run/s6/basedir/bin/halt
