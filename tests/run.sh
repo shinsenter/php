@@ -1197,10 +1197,17 @@ test_defaults() {
     printf '#!/bin/sh\necho composer >>"$LOG"\n' >"$stub/composer"
     printf '#!/bin/sh\necho "$*" >>"$LOG"\n' >"$stub/debug-echo"
     printf '#!/bin/sh\ncommand -v "$1" >/dev/null\n' >"$stub/has-cmd"
+    printf '#!/bin/sh\nmkdir -p "$@"\n' >"$stub/web-mkdir"
+    printf '#!/bin/sh\nexit 1\n' >"$stub/is-true"
     chmod +x "$stub"/*
     mkdir "$stub/app"
-    LOG="$stub/log" APP_PATH="$stub/app" PATH="$stub:$PATH" bash "$common/os/rootfs/etc/hooks/bootstrap/10-create-project" >/dev/null 2>&1
+    for script in 10-create-project 20-create-index 30-other-fixes; do
+        LOG="$stub/log" APP_PATH="$stub/app" APP_ROOT="$stub/app/public" PATH="$stub:$PATH" \
+            bash "$common/os/rootfs/etc/hooks/bootstrap/$script" >/dev/null 2>&1
+    done
     check_eq "create-project: a broken ini skips Composer" "-w PHP cannot read an ini file, so the project is not set up." "$(cat "$stub/log")"
+    # A later boot with a fixed ini creates the project in the empty folder
+    check_eq "bootstrap: a broken ini leaves the app folder empty" "" "$(ls -A "$stub/app")"
     rm -rf "$stub"
 
     local health="$rr/rootfs/usr/local/bin/roadrunner-health"

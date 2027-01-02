@@ -7,6 +7,8 @@
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
 if ! has-cmd php; then exit 0; fi
+# After a broken ini, the app folder stays empty for the project setup
+if php -r '' 2>&1 | grep -qE '^PHP: +syntax error'; then exit 0; fi
 
 ################################################################################
 sample_index() {

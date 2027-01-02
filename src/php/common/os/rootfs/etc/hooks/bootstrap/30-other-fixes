@@ -6,8 +6,9 @@
 #      - Author:  Mai Nhut Tan <shin@shin.company>
 #      - License: https://code.shin.company/php/blob/main/LICENSE
 ################################################################################
-# Fix missing APP_ROOT
-if [ "$APP_ROOT" != "$APP_PATH" ]; then
+# Fix missing APP_ROOT.
+# After a broken ini, the app folder stays empty for the project setup
+if [ "$APP_ROOT" != "$APP_PATH" ] && ! php -r '' 2>&1 | grep -qE '^PHP: +syntax error'; then
     web-mkdir "$APP_ROOT"
 fi
 
