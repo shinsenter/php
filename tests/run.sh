@@ -852,6 +852,11 @@ test_defaults() {
     chmod +x "$stub/etc/hooks/loose/mine"
     check "hook: without --strict a failing script does not fail the hook" \
         env APP_PATH="$stub/app" PATH="$stub:$PATH" bash -c "$hk" hook loose
+    # FPM checks the socket folder only when it starts
+    check_eq "config-test: a socket in a missing folder stops the container" \
+        "PHP_LISTEN=$stub/none/php.sock: the folder $stub/none does not exist." "$(PHP_LISTEN="$stub/none/php.sock" config_error '' '')"
+    PHP_LISTEN="$stub/php.sock" config_test '' '' >/dev/null
+    check_eq "config-test: a socket in a folder that exists passes" "0" "$?"
     # The service loads only the generated files, with a renamed pool among them
     printf '#!/bin/sh\necho "$*"; exit 1\n' >"$stub/php-fpm"
     check_eq "config-test: PHP-FPM tests the files the service starts with" \

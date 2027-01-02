@@ -10,3 +10,7 @@
 command -v php-fpm >/dev/null || exit 0
 output="$(php-fpm -t --allow-to-run-as-root -c "$(php-envvars php_conf)" -y "$(php-envvars fpm_conf)" 2>&1)" ||
     { printf '%s\n' "$output" >&2; exit 1; }
+# FPM creates its socket only when it starts, after this test
+case "$PHP_LISTEN" in
+/*) [ -d "${PHP_LISTEN%/*}" ] || { echo "PHP_LISTEN=$PHP_LISTEN: the folder ${PHP_LISTEN%/*} does not exist." >&2; exit 1; } ;;
+esac
