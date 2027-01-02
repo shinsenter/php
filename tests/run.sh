@@ -145,6 +145,21 @@ test_lint() {
                 end = $0; sub(/.*<<-?[ \t]*/, "", end); gsub("[" q "\"]", "", end); sub(/[^[:alnum:]_].*/, "", end)
             }')"
 
+    # A health path in the labels is one the image answers: its server
+    # has the path, and without PHP-FPM /readyz has nothing to ask
+    local path server wrong=""
+    for file in src/php/with-*/with-*.dockerfile; do
+        server="${file%/*}"
+        for path in $(sed -n 's/.*org\.shinsenter\.deploy\.health-path="\([^"]*\)".*/\1/p' "$file"); do
+            grep -rqF "$path" "$server/rootfs" || wrong="$wrong $file:$path"
+        done
+    done
+    for file in $(git ls-files 'src/*.dockerfile' | xargs grep -l 's6-service php-fpm disable'); do
+        path="$(sed -n 's/.*org\.shinsenter\.deploy\.health-path="\([^"]*\)".*/\1/p' "$file")"
+        [ -n "$path" ] && [ "$path" != /readyz ] || wrong="$wrong $file:${path:-/readyz of the parent}"
+    done
+    check_eq "health paths an image cannot answer" "" "${wrong# }"
+
     finish
 }
 
@@ -599,11 +614,6 @@ test_defaults() {
     lacks "nginx: no open_file_cache" src/php/with-nginx/rootfs/etc/nginx/nginx.conf 'open_file_cache'
     has "apache: request read timeout is off by default" src/php/with-apache/apache-config.dockerfile "APACHE_REQUEST_READ_TIMEOUT 'header=0 body=0'"
     lacks "php: session strict mode is not forced" src/php/common/php/php-ini-directives.dockerfile 'PHP_SESSION_USE_STRICT_MODE'
-    # /readyz asks PHP-FPM, so an app that turns it off is healthy at /healthz
-    local app
-    for app in $(grep -l 's6-service php-fpm disable' src/webapps/*/*.dockerfile); do
-        has "labels: $app runs without PHP-FPM, its health path is /healthz" "$app" 'deploy.health-path="/healthz"'
-    done
 
     # su-exec is not setuid, and web-do switches users only as root
     local web_do=src/php/common/os/rootfs/usr/local/utils/web-do bin
