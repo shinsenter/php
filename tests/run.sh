@@ -166,6 +166,17 @@ test_lint() {
         "$(grep -lE 'matrix\.platform|inputs\.platform|setup-qemu-action' .github/workflows/*.yml .github/actions/*/action.yml |
             xargs grep -nE 'docker +(run|create|pull|inspect|image +inspect)( |$)' | grep -v -- '--platform')"
 
+    # GitHub wraps a longer one on a phone, and the Run button leaves the screen
+    check_eq "workflow_dispatch input descriptions over 30 characters" "" \
+        "$(awk '
+            FNR == 1 { on = 0 }
+            /^  workflow_dispatch:/ { on = 1; next }
+            on && /^  [^ ]/ { on = 0 }
+            on && /^ +description:/ {
+                text = $0; sub(/^ +description: */, "", text); gsub(/^["\047]|["\047]$/, "", text)
+                if (length(text) > 30) print FILENAME ":" FNR ": " text
+            }' .github/workflows/*.yml)"
+
     finish
 }
 

@@ -14,18 +14,21 @@ name: Compose test
 on:
   workflow_dispatch:
     inputs:
+      # "latest" tests the images tagged latest
       php_version:
-        description: "PHP version to test, or latest (the images tagged latest)"
+        description: "PHP version, or latest"
         required: false
         type: string
         default: "latest"
+      # Empty for a release, dev- for the images built from a branch
       tag_prefix:
-        description: "Tag prefix of the images: empty for a release, dev- for the images built from a branch"
+        description: "Tag prefix (empty = release)"
         required: false
         type: string
         default: ""
+      # Names in tests/docker-compose.yml, separated by spaces
       services:
-        description: "Services to test (names in tests/docker-compose.yml), separated by spaces (empty = all)"
+        description: "Services (empty = all)"
         required: false
         type: string
         default: ""

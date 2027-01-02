@@ -15,13 +15,15 @@ name: Test build
 on:
   workflow_dispatch:
     inputs:
+      # The names tests/build-test.sh takes, such as fpm with-nginx app-laravel
       apps:
-        description: "Images to build, by the names tests/build-test.sh takes, such as fpm with-nginx app-laravel"
+        description: "Images to build"
         required: true
         type: string
         default: "fpm"
+      # Empty builds the newest PHP that each image supports
       php_version:
-        description: "PHP version (empty = the newest that each image supports)"
+        description: "PHP version (empty = newest)"
         required: false
         type: string
         default: ""
