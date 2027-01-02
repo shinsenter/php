@@ -59,7 +59,7 @@ volumes:
 
 ## Real cron
 
-`WORDPRESS_CRON=1` runs due WP-Cron events every minute, with no visitor needed. It needs a root container, a non-root one logs a warning. To stop page visits from starting WP-Cron too, set this before you install WordPress, or add the `define` to your `wp-config.php`:
+`WORDPRESS_CRON=1` runs due WP-Cron events every minute, with no visitor needed. As root it runs through cron, and with `--user <uid>:0` from a service of the container. To stop page visits from starting WP-Cron too, set this before you install WordPress, or add the `define` to your `wp-config.php`:
 
 ```yaml
     environment:

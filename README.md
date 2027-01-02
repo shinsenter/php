@@ -277,8 +277,8 @@ In Compose, with your own user id so the files it writes stay yours:
 
 - Your project folder must be writable by that user or by group `0`. The image does not change its owner.
 - `APP_USER`, `APP_GROUP`, `APP_UID` and `APP_GID` are ignored.
-- `healthcheck`, `app-info`, `WAIT_FOR`, `WORKER_COMMAND` and the framework deploy tasks work the same.
-- Cron (also `WORDPRESS_CRON`), SSH, `phpaddmod` and package installs need root. Add them in a derived image. An application that needs `npm` or `git` at first start, such as Laravel for its front-end assets, skips that step.
+- `healthcheck`, `app-info`, `WAIT_FOR`, `WORKER_COMMAND`, `WORDPRESS_CRON` and the framework deploy tasks work the same.
+- Cron, SSH, `phpaddmod` and package installs need root. Add them in a derived image. An application that needs `npm` or `git` at first start, such as Laravel for its front-end assets, skips that step.
 - Where ports 80 and 443 are refused, set `SERVER_HTTP_PORT=8080` and `SERVER_HTTPS_PORT=8443`.
 
 

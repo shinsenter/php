@@ -694,10 +694,28 @@ test_defaults() {
     check_eq "apache: DEBUG runs one process" "-E /dev/stderr -DFOREGROUND -X" "$(run_apache 1)"
     check_eq "apache: which stops on SIGTERM, as it ignores SIGWINCH then" "SIGTERM" "$(cat "$bin/apache-svc/down-signal")"
 
-    # Symfony: the cache is rebuilt before migrations read it
-    local app="$bin/app-stubs"
+    # WordPress cron: crond as root, the service loop without root
+    local app="$bin/app-stubs" wp_cron wp_env
     mkdir "$app"
     cp src/php/common/os/rootfs/usr/local/utils/is-true "$app/"
+    printf '#!/bin/sh\necho "s6-svc $*"\n' >"$app/s6-svc"
+    printf '#!/bin/sh\necho "wp $*"\n' >"$app/wp"
+    # one turn of the loop, then the second sleep ends it
+    printf '#!/bin/sh\n[ ! -e "%s/slept" ] && touch "%s/slept"\n' "$app" "$app" >"$app/sleep"
+    chmod +x "$app"/*
+    wp_cron="$(awk "/s6-service wordpress-cron longrun '/{on=1; next} on && /^'\$/{exit} on" \
+        src/webapps/wordpress/wordpress.dockerfile)"
+    run_wp_cron() { rm -f "$app/slept"; FAKE_UID="$1" WORDPRESS_CRON="$2" PATH="$app:$bin:$PATH" bash -c "$wp_cron"; }
+    check_eq "wordpress: the cron service stays down as root, where crond runs" "s6-svc -Od ." "$(run_wp_cron 0 1)"
+    check_eq "wordpress: the cron service stays down without WORDPRESS_CRON" "s6-svc -Od ." "$(run_wp_cron 1000 '')"
+    check_eq "wordpress: without root the service runs the due events" \
+        "wp core is-installed"$'\n'"wp cron event run --due-now" "$(run_wp_cron 1000 1)"
+    wp_env="$(grep -o "ENABLE_CRONTAB *'.*'" src/webapps/wordpress/wordpress.dockerfile | sed "s/^ENABLE_CRONTAB *'//; s/'\$//")"
+    crontab_on() { FAKE_UID="$1" WORDPRESS_CRON="$2" PATH="$app:$bin:$PATH" bash -c "echo $wp_env"; }
+    check_eq "wordpress: WORDPRESS_CRON turns on crond as root" "1" "$(crontab_on 0 1)"
+    check_eq "wordpress: but not without root, which has no crond" "0" "$(crontab_on 1000 1)"
+
+    # Symfony: the cache is rebuilt before migrations read it
     mkdir -p "$app/sf/bin"
     touch "$app/sf/bin/console"
     printf '#!/bin/sh\n[ "$2" = --help ] || echo "$1"\n' >"$app/console"
