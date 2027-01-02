@@ -18,23 +18,30 @@ fail() {
     echo "FAIL: $*" >&2
 }
 
+# Indented, so that the output of a failed check stands apart
+quote() { printf '%s\n' "$1" | head -n "${2:-5}" | sed 's/^/    | /' >&2; }
+
+skip() { echo "skip: $*"; }
+
 # check "<description>" <command...>
 check() {
-    local description="$1"
+    local description="$1" output
     shift
-    if "$@" >/dev/null 2>&1; then
+    if output="$("$@" 2>&1)"; then
         PASSED=$((PASSED + 1))
     else
         fail "$description"
+        [ -z "$output" ] || quote "$output"
     fi
 }
 
 # check_not "<description>" <command...>
 check_not() {
-    local description="$1"
+    local description="$1" output
     shift
-    if "$@" >/dev/null 2>&1; then
+    if output="$("$@" 2>&1)"; then
         fail "$description"
+        [ -z "$output" ] || quote "$output"
     else
         PASSED=$((PASSED + 1))
     fi
@@ -44,6 +51,10 @@ check_not() {
 check_eq() {
     if [ "$2" = "$3" ]; then
         PASSED=$((PASSED + 1))
+    elif [[ "$2$3" == *$'\n'* ]]; then
+        fail "$1"
+        echo "    expected:" >&2; quote "$2" 20
+        echo "    got:" >&2; quote "$3" 20
     else
         fail "$1 (expected '$2', got '$3')"
     fi
