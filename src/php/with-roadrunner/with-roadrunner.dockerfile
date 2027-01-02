@@ -33,7 +33,6 @@ RUN env-default '# Other user-defined environment variables are from here'
 EXPOSE 80
 EXPOSE 443
 EXPOSE 443/udp
-EXPOSE 6001
 
 CMD []
 

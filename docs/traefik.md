@@ -69,7 +69,7 @@ Every web image (nginx, Apache, FrankenPHP and RoadRunner) answers `/readyz`, so
 
 | Setting | What it does | If you leave it out |
 |---|---|---|
-| `loadbalancer.server.port=80` | Tells Traefik which container port gets the traffic | The images expose several ports (22, 80, 443, 443/udp, plus 2019 on FrankenPHP and 6001 on RoadRunner). The Traefik documentation asks for this label when a container exposes more than one port |
+| `loadbalancer.server.port=80` | Tells Traefik which container port gets the traffic | The images expose several ports (22, 80, 443, 443/udp). The Traefik documentation asks for this label when a container exposes more than one port |
 | Send traffic to port 80, not 443 | Traefik ends TLS. The image port 443 has a self-signed certificate for local tests | Traffic to 443 fails verification unless you also set `insecureSkipVerify` in a `serversTransport`. There is no benefit in doing that |
 | `healthcheck.port=2020`, `healthcheck.path=/readyz` | Traefik asks the health server of the image (port 2020, not published) and sends traffic only to replicas that answer 200 | Traefik treats a container as ready as soon as it starts. During a slow start (for example `composer install` in the startup hook) visitors can get errors |
 | `TRUSTED_PROXIES=private` | The server uses the visitor address from `X-Forwarded-For` and the scheme from `X-Forwarded-Proto` when the request comes from a private address, which is where Traefik runs | `REMOTE_ADDR` is the Traefik address, `$_SERVER['HTTPS']` is empty, and apps can generate `http://` links behind HTTPS |

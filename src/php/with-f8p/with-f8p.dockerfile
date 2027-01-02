@@ -32,7 +32,6 @@ RUN env-default DISABLE_ONLIVE_HOOK '0'
 RUN env-default '# Other user-defined environment variables are from here'
 
 ################################################################################
-EXPOSE 2019
 EXPOSE 80
 EXPOSE 443
 EXPOSE 443/udp

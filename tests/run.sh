@@ -130,6 +130,10 @@ test_lint() {
     done
     check_eq "deploy labels missing from docs/settings.md" "" "${missing# }"
 
+    # A port that listens on localhost only would be published with -P for nothing
+    check_eq "EXPOSE of a port other than 22, 80 and 443" "" \
+        "$(git ls-files -z src/php | xargs -0 grep -nE '^EXPOSE' | grep -vE 'EXPOSE (22|80|443|443/udp)$' || true)"
+
     # Docker Hub cuts a longer description
     check_eq "READMEs over the Docker Hub limit of 25000 bytes" "" \
         "$(find README.md src -name README.md -size +25000c)"
