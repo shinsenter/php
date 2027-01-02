@@ -1038,8 +1038,59 @@ test_php() {
     ini_quoting
     ini_expression
     build_guard
+    php_restarts
     finish
 }
+
+# Each start runs PHP with the ini that the start before wrote,
+# so what it disables or sets must not change the next files
+php_restarts() {
+    local tmp script="$BASE_DIR/src/php/common/php/shell-php/php-envvars" case want action vars first
+    tmp="$(mktemp -d)"
+    mkdir "$tmp/bin" "$tmp/stop"
+    printf '#!/bin/sh\nexec "$@"\n' >"$tmp/bin/with-env"
+    printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/has-cmd"
+    printf '#!/bin/sh\nexit 1\n' >"$tmp/bin/is-debug"
+    printf '#!/bin/sh\nprintf "[global]\\ndaemonize = no\\n[www]\\nlisten = 9000\\npm = dynamic\\npm.max_children = 5\\n"\n' >"$tmp/bin/php-fpm"
+    # Stops PHP while it reads the FPM dump
+    printf '#!/bin/sh\nwhile [ ! -s "$PID_FILE" ]; do sleep 0.1; done\nkill -9 "$(cat "$PID_FILE")"\n' >"$tmp/stop/php-fpm"
+    chmod +x "$tmp"/bin/* "$tmp"/stop/*
+    start() { # <action> [VAR=value...]
+        local action="$1"
+        shift
+        env PATH="$tmp/bin:$PATH" PHP_INI_DIR="$tmp/php" PHP_INI_SCAN_DIR="$tmp/php/conf.d" ENV="$tmp/env" \
+            "$@" bash "$script" "$action" 2>&1
+    }
+    files() { sed '/^; Generated at/d' "$tmp"/php/conf.d/* "$tmp"/php-fpm.d/* 2>/dev/null; }
+
+    for case in 'memory_limit = 256M|write_static_config|PHP_MEMORY_LIMIT=256M' \
+        'pm.max_children = 7|write_static_config|PHP_POOL_NAME=app PHP_PM_MAX_CHILDREN=7' \
+        'disable_functions = exec,shell_exec,passthru,system,proc_open,popen|write_static_config|PHP_DISABLE_FUNCTIONS=exec,shell_exec,passthru,system,proc_open,popen' \
+        'disable_functions = ${PHP_DISABLE_FUNCTIONS}|write_dynamic_config|PHP_DISABLE_FUNCTIONS=exec,shell_exec,passthru,system,proc_open,popen'; do
+        IFS='|' read -r want action vars <<<"$case"
+        rm -rf "$tmp/php" "$tmp/php-fpm.d" "$tmp/env"
+        # shellcheck disable=SC2086
+        start "$action" $vars >/dev/null
+        first="$(files)"
+        check "php-envvars: the first start writes '$want'" grep -qxF "$want" <<<"$first"
+        # shellcheck disable=SC2086
+        check "php-envvars: a restart succeeds ($vars, $action)" start "$action" $vars
+        check_eq "php-envvars: a restart writes the same files ($vars, $action)" "$first" "$(files)"
+    done
+
+    rm -rf "$tmp/php" "$tmp/php-fpm.d"
+    start write_static_config PHP_POOL_NAME=app >/dev/null
+    first="$(files)"
+    (
+        env PATH="$tmp/stop:$tmp/bin:$PATH" PHP_INI_DIR="$tmp/php" PHP_INI_SCAN_DIR="$tmp/php/conf.d" PID_FILE="$tmp/pid" \
+            PHP_POOL_NAME=app bash "$script" write_static_config >/dev/null 2>&1 &
+        echo "$!" >"$tmp/pid"
+        wait "$!"
+    ) 2>/dev/null
+    check_eq "php-envvars: PHP stopped midway leaves the files whole" "$first" "$(files)"
+    rm -rf "$tmp"
+}
+
 
 test_fingerprint() {
     source "$BASE_DIR/build/helpers.sh"
@@ -1911,7 +1962,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
         sed 's/^skip: /    /' <<<"$skips"
         if grep -q 'no php' <<<"$skips"; then
             echo "    Run them in an image, an older PHP shows more:"
-            echo "    docker run --rm --network none -v \"\$PWD\":/repo:ro -w /repo --entrypoint /bin/bash shinsenter/php:8.1-fpm tests/run.sh php rector"
+            echo "    docker run --rm --network none -v \"\$PWD\":/repo:ro -w /repo --entrypoint /bin/bash shinsenter/php:8.1-fpm tests/run.sh php"
         fi
     fi
     exit $status
