@@ -24,10 +24,14 @@ if [ -f "$SYSTEM_ENV" ]; then
     set +a
 fi
 
-# The default env file computes APP_ROOT, another one may change it
+# The default env file computes APP_ROOT. Another env file may set it,
+# or change WEBHOME or DOCUMENT_ROOT, which needs a new value.
 root_set=0
 safe_source "$DEFAULT_ENV" && root_set=1
-[ -n "$ENV" ] && [ "$ENV" != "$DEFAULT_ENV" ] && safe_source "$ENV" && root_set=0
+root="$APP_ROOT"
+if [ -n "$ENV" ] && [ "$ENV" != "$DEFAULT_ENV" ] && safe_source "$ENV"; then
+    if [ "$APP_ROOT" = "$root" ]; then root_set=0; else root_set=1; fi
+fi
 
 if [ "$#" -eq 0 ]; then
     print_env | debug-echo -l

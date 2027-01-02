@@ -633,6 +633,22 @@ test_defaults() {
     check_eq "apache: DEBUG runs one process" "-E /dev/stderr -DFOREGROUND -X" "$(run_apache 1)"
     check_eq "apache: which stops on SIGTERM, as it ignores SIGWINCH then" "SIGTERM" "$(cat "$bin/apache-svc/down-signal")"
 
+    # with-env: APP_ROOT from the default env file, or from the file in ENV
+    local with_env
+    with_env="$(sed "s#/etc/environment#$bin/none#; s#/usr/local/etc/.env#$bin/default.env#" src/php/common/os/rootfs/usr/local/utils/with-env)"
+    printf '#!/bin/sh\necho "${WEBHOME:-/app}/$DOCUMENT_ROOT"\n' >"$bin/app-root"
+    chmod +x "$bin/app-root"
+    # shellcheck disable=SC2016
+    echo 'APP_ROOT="$(app-root)"' >"$bin/default.env"
+    app_root() { (cd "$bin" && ENV="$1" PATH="$bin:$PATH" bash -c "$with_env" with-env printenv APP_ROOT); }
+    check_eq "with-env: APP_ROOT from the default env file" "/app/" "$(app_root '')"
+    echo 'export APP_ROOT=/custom' >"$bin/set.env"
+    check_eq "with-env: an ENV file that sets APP_ROOT keeps it" "/custom" "$(app_root "$bin/set.env")"
+    echo 'export DOCUMENT_ROOT=web' >"$bin/root.env"
+    check_eq "with-env: an ENV file that sets DOCUMENT_ROOT changes APP_ROOT" "/app/web" "$(app_root "$bin/root.env")"
+    echo 'export WEBHOME=/srv' >"$bin/home.env"
+    check_eq "with-env: an ENV file that sets WEBHOME changes APP_ROOT" "/srv/" "$(app_root "$bin/home.env")"
+
     local utils="${web_do%/*}" dir="$bin/made"
     printf '#!/bin/sh\necho "$*" >&2\n' >"$bin/debug-echo"
     printf '#!/bin/sh\nexit 1\n' >"$bin/keep-owner"
