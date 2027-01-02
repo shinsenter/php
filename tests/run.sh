@@ -1039,6 +1039,7 @@ test_php() {
     ini_expression
     build_guard
     php_restarts
+    fpm_starts
     finish
 }
 
@@ -1091,6 +1092,39 @@ php_restarts() {
     rm -rf "$tmp"
 }
 
+# The start hook, then the config test, with the PHP-FPM of the image
+fpm_starts() {
+    if ! command -v php-fpm >/dev/null || [ ! -x /usr/local/utils/container-limits ] || [ "$(id -u)" != 0 ]; then
+        skip "php: PHP-FPM reads the generated files (run in an image with PHP-FPM)"
+        return
+    fi
+    # One container restarted with other values. The files go where
+    # FPM of the image reads them, next to its www.conf
+    local tmp pool dynamic pass common="$BASE_DIR/src/php/common/os/rootfs/etc/hooks"
+    tmp="$(mktemp -d)"
+    mkdir "$tmp/bin"
+    ln -s "$BASE_DIR/src/php/common/php/shell-php/php-envvars" "$tmp/bin/php-envvars"
+    in_container() { env PATH="$tmp/bin:$PATH" ENV="$tmp/env" "$@" 2>&1; }
+    local generated file
+    generated="$(in_container php-envvars php_conf) $(in_container php-envvars fpm_conf)"
+    for file in $generated; do
+        [ ! -e "$file" ] || cp -p "$file" "$tmp/${file##*/}"
+    done
+    for pool in www app my-pool pool_2; do
+        for dynamic in 0 1; do
+            for pass in 1 2; do
+                in_container PHP_POOL_NAME="$pool" ALLOW_RUNTIME_PHP_ENVVARS="$dynamic" ENABLE_TUNING_FPM=1 \
+                    with-env bash "$common/bootstrap/00-php-config" >/dev/null
+                check "php-fpm: PHP_POOL_NAME=$pool passes the config test, start $pass (runtime envvars $dynamic)" \
+                    in_container PHP_POOL_NAME="$pool" with-env bash "$common/config-test/20-php-fpm"
+            done
+        done
+    done
+    for file in $generated; do
+        if [ -e "$tmp/${file##*/}" ]; then cp -p "$tmp/${file##*/}" "$file"; else rm -f "$file"; fi
+    done
+    rm -rf "$tmp"
+}
 
 test_fingerprint() {
     source "$BASE_DIR/build/helpers.sh"
