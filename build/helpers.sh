@@ -51,7 +51,7 @@ fetch_with_cache() {
     url="${url%&}"
     url="${url%\/}"
 
-    local cache_dir="/tmp/helper_cache"
+    local cache_dir="$HELPER_CACHE_DIR"
     local today="$(date +"%Y%m%d")"
     local hash="$(echo -n "$url" | md5sum | awk '{print $1}')"
     local cache_file="${cache_dir}/${today}_${hash}.cache"

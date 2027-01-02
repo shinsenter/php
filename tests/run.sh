@@ -175,7 +175,7 @@ test_backports() {
 
 test_config() {
     config_value() {
-        BUILD_TAG_PREFIX=local- "$BASE_DIR/build/config.sh" "$@" 2>/dev/null
+        PATH="${STUBS:+$STUBS:}$net:$PATH" BUILD_TAG_PREFIX=local- "$BASE_DIR/build/config.sh" "$@" 2>/dev/null
     }
 
     for version in 5.6 7.0; do
@@ -185,6 +185,24 @@ test_config() {
         check_eq "alpine cli $version: BUILD_DOCKERFILE" "BUILD_DOCKERFILE=''" \
             "$(grep '^BUILD_DOCKERFILE=' <<<"$output")"
         check_eq "alpine cli $version: BUILD_TAG" \
+    # The lookups get fixed answers, and the local- images are not published
+    local net
+    net="$(mktemp -d)"
+    cat >"$net/curl" <<'EOF'
+#!/bin/sh
+out=/dev/stdout
+for arg; do [ "$prev" = -o ] && out="$arg"; prev="$arg"; done
+case "$arg" in
+    *api.github.com/*/tags*) echo '[{"name":"v1.2.3"}]' >"$out" ;;
+    *api.github.com/*/releases/latest) echo '{"tag_name":"v1.2.3"}' >"$out" ;;
+    */tags/local-*) echo '{"message":"httperror 404: not found"}' >"$out"; printf 404; exit 0 ;;
+    *registry.hub.docker.com/*/tags/*) echo '{"digest":"sha256:0123"}' >"$out" ;;
+    *) echo 'httperror 404: not found' >"$out"; printf 404; exit 0 ;;
+esac
+printf 200
+EOF
+    printf '#!/bin/sh\nexit 1\n' >"$net/docker"
+    chmod +x "$net"/*
             "BUILD_TAG='shinsenter/php:local-$version-cli-alpine'" \
             "$(grep '^BUILD_TAG=' <<<"$output")"
     done
@@ -197,7 +215,7 @@ test_config() {
 
     local stub fingerprint
     stub="$(mktemp -d)"
-    plan_of() { PATH="$stub:$PATH" config_value '' base-os '' | grep -v '^BUILD_DATE='; }
+    plan_of() { STUBS="$stub" config_value '' base-os '' | grep -v '^BUILD_DATE='; }
     fingerprint="$(SECURITY_TARGETS= config_value '' base-os '' | sed -n "s/^BUILD_FINGERPRINT='\(.*\)'$/\1/p")"
     printf '#!/bin/sh\necho %s\n' "'{\"annotations\":{\"org.shinsenter.build.fingerprint\":\"$fingerprint\"}}'" >"$stub/docker"
     chmod +x "$stub/docker"
@@ -210,7 +228,7 @@ test_config() {
     rm -rf "$stub"
 
     # No prefix: only released images get archive tags
-    fp() { BUILD_TAG_PREFIX= "$BASE_DIR/build/config.sh" '' cli 8.5 2>/dev/null | grep '^BUILD_FINGERPRINT='; }
+    fp() { PATH="$net:$PATH" BUILD_TAG_PREFIX= "$BASE_DIR/build/config.sh" '' cli 8.5 2>/dev/null | grep '^BUILD_FINGERPRINT='; }
     check_eq "the dated archive tags stay out of the fingerprint" \
         "$(ARCHIVES_REPO= fp)" "$(ARCHIVES_REPO=example/archives fp)"
 
@@ -249,6 +267,7 @@ test_ssh() {
     local utils="$BASE_DIR/src/php/common/os/rootfs/usr/local/utils"
     local tmp stub
     tmp="$(mktemp -d)"
+    rm -rf "$net"
     stub="$tmp/bin"
     mkdir -p "$stub"
     trap 'rm -rf "$tmp"' RETURN
@@ -1268,7 +1287,7 @@ EOF
     check_not "fetch_with_cache: a 500 fails" fetch "$url/500"
     check_not "fetch_with_cache: a curl failure fails" fetch "$url/000"
     check_eq "fetch_with_cache: neither is cached" "" \
-        "$(grep -lxE 'oops' /tmp/helper_cache/*.cache 2>/dev/null)"
+        "$(grep -lxE 'oops' "$HELPER_CACHE_DIR"/*.cache 2>/dev/null)"
     unset -f fetch
 
     local server
